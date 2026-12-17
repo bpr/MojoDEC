@@ -50,7 +50,6 @@ Examples
 # ===----------------------------------------------------------------------=== #
 # Stdlib
 # ===----------------------------------------------------------------------=== #
-from std.memory import UnsafePointer
 from std.memory.alloc import unsafe_alloc
 from std.python import Python, PythonObject
 from std.sys.info import size_of

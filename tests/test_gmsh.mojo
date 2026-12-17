@@ -537,7 +537,7 @@ def _parse_both(path: String) raises -> List[String]:
     threshold at 0, in chunks of a few bytes): each one's digest, or its
     error."""
     var out = List[String]()
-    for parallel_bytes in [Int.MAX, 0]:
+    for parallel_bytes in [Int.max, 0]:
         try:
             out.append(String(_digest(_parse(path, parallel_bytes))))
         except e:

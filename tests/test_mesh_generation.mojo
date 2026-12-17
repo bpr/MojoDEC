@@ -435,7 +435,7 @@ def test_morton_keys() raises:
     assert_equal(morton_keys(wide), [0, 1 << 62])
     with assert_raises(contains="1 to 63 coordinates"):
         _ = morton_keys(real_array(2, 64))
-    var bad = real_array_from_rows([[0.0, 0.0], [1.0, Float64.MAX * 2]])
+    var bad = real_array_from_rows([[0.0, 0.0], [1.0, Float64.max * 2]])
     with assert_raises(contains="coordinate 1 of point 1 is not finite"):
         _ = morton_keys(bad)
 

@@ -330,7 +330,6 @@ def whitney_innerproduct(sc: SimplicialComplex, k: Int) raises -> CSRMatrix:
         var dets = chunk_scratch[Float64](num_forms * num_forms, 1)
         var work = chunk_scratch[Float64](k * k, 0)
         var diag = chunk_scratch[Float64](p, 0)
-        var ep = edges.unsafe_ptr()
         var Dp = grads.unsafe_ptr()
         var mp = minors.unsafe_ptr()
         var dp = dets.unsafe_ptr()
@@ -356,6 +355,8 @@ def whitney_innerproduct(sc: SimplicialComplex, k: Int) raises -> CSRMatrix:
                 bad = _whitney_fixed[2, 3](k, lo, hi, args, d_indptr, d_indices)
             else:
                 bad = _whitney_fixed[2, 2](k, lo, hi, args, d_indptr, d_indices)
+            # args holds gp untracked: keep gidx alive until here
+            _ = gidx^
             if bad >= 0:
                 badp[unsafe_offset=chunk] = bad
             return
@@ -379,6 +380,8 @@ def whitney_innerproduct(sc: SimplicialComplex, k: Int) raises -> CSRMatrix:
                 ]
             if k > 0:
                 var v0 = Int(Sp[unsafe_offset=i * (p + 1)])
+                # frame_dual_basis takes edges mut, so take the pointer anew
+                var ep = edges.unsafe_ptr()
                 for r in range(p):
                     var v = Int(Sp[unsafe_offset=i * (p + 1) + r + 1])
                     for c in range(dim):
@@ -1122,7 +1125,7 @@ def _assemble(
     in parallel, each from the top simplices containing its face. Faces
     of codimension 1 take `_assemble_codim1` instead.
     """
-    if len(faces) > Int(Int32.MAX) or N > Int(Int32.MAX):
+    if len(faces) > Int(Int32.max) or N > Int(Int32.max):
         raise Error("whitney_innerproduct: too many faces for 32-bit indices")
     var fp = faces.unsafe_ptr()
     var vp = values.unsafe_ptr()

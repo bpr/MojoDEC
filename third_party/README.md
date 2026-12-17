@@ -11,8 +11,8 @@ or branch for Mojo 1.3 yet. `pixi run numojo` precompiles it to
 
 ## The patch
 
-`numojo-mojo-1.3.patch` is the complete diff against v0.12.0: 144 lines in
-21 files.
+`numojo-mojo-1.3.patch` is the complete diff against v0.12.0: 366 lines in
+31 files.
 
 - **Legacy closures** (135 sites). Mojo 1.3 removed the `capturing`
   function effect. In compile-time function parameters,
@@ -26,11 +26,28 @@ or branch for Mojo 1.3 yet. `pixi run numojo` precompiles it to
 - **`FileHandle.close()`** consumes the handle: `f.close()` becomes
   `f^.close()` in `routines/io/npy.mojo` and `routines/io/torch.mojo`.
 
+For Mojo 1.3.0rc4:
+
+- **`UnsafePointer`** is gone from `std.memory` (it is `Pointer` now, which
+  NuMojo never names), so the imports are dropped.
+- **`DeviceBuffer.context()`** is gone. `DeviceStorage`'s constructor from
+  a `DeviceBuffer` takes the owning `DeviceContext[]` too (as NuMojo's own
+  port does), and `AcceleratorNDArray` synchronizes through its storage's
+  `handle.device_context()`.
+- **`String.find()`** returns `Optional[Int]`: `_npy_header_dict_value`
+  in `routines/io/npy.mojo` tests and unwraps it.
+- **Aliasing**: `s = "-" + s` no longer compiles; `routines/io/formatting.mojo`
+  writes `s = String("-", s)`.
+- **Renames** of deprecated names: `StringSlice` to `StringSpan`,
+  `Ordering.RELAXED` (and the others) to `Ordering.relaxed`,
+  `AddressSpace.SHARED` to `AddressSpace.shared`.
+
 ## Verification
 
 NuMojo's own v0.12.0 test suite (`tests/core`, `tests/routines`) was run
-against the patched build on Mojo `1.3.0.dev2026110305`, with NumPy and
-SciPy available for its reference comparisons. Every test passes except:
+against the patched build on Mojo `1.3.0rc4` (and before that on
+`1.3.0.dev2026110305`), with NumPy and SciPy available for its reference
+comparisons. Every test passes except:
 
 - `test_fmax_fmin_against_numpy`, which fails identically with the official
   0.12.0 package on Mojo 1.2 (an existing NuMojo bug in signed-zero

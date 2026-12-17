@@ -125,10 +125,12 @@ struct ByteReader(Movable):
         Args:
             count: The number of tokens.
         """
-        var p = self.data.unsafe_ptr()
         var n = len(self.data)
         for _ in range(count):
             self.skip_space()
+            # after skip_space (mut self), which invalidates a pointer into
+            # self.data
+            var p = self.data.unsafe_ptr()
             while self.pos < n and not _is_space(p[unsafe_offset=self.pos]):
                 self.pos += 1
 
@@ -188,7 +190,7 @@ struct ByteReader(Movable):
         var r = self._token()
         try:
             # raises on bytes that are not UTF-8, as on any non-number
-            return atof(StringSlice(from_utf8=Span(self.data)[r[0] : r[1]]))
+            return atof(StringSpan(from_utf8=Span(self.data)[r[0] : r[1]]))
         except:
             raise self.err(String("not a number: ", self._text(r[0], r[1])))
 
@@ -213,7 +215,7 @@ struct ByteReader(Movable):
         if v:
             return v.value()
         try:
-            return atol(StringSlice(from_utf8=Span(self.data)[r[0] : r[1]]))
+            return atol(StringSpan(from_utf8=Span(self.data)[r[0] : r[1]]))
         except:
             raise self.err(String("not an integer: ", self._text(r[0], r[1])))
 
@@ -238,7 +240,7 @@ struct ByteReader(Movable):
             if v:
                 return Scalar[dtype](v.value())
             try:
-                var text = StringSlice(from_utf8=Span(self.data)[r[0] : r[1]])
+                var text = StringSpan(from_utf8=Span(self.data)[r[0] : r[1]])
                 if self._integral(r[0], r[1]):
                     # more digits than _digits takes
                     return Scalar[dtype](atol(text))
@@ -846,7 +848,7 @@ def _atof_token(
     """`_scan_number`'s result for a decimal outside the fast path."""
     try:
         var x = atof(
-            StringSlice(
+            StringSpan(
                 from_utf8=Span(
                     unsafe_ptr=p.unsafe_offset(start), length=end - start
                 )

@@ -18,10 +18,12 @@ pixi search -c https://conda.modular.com/max max-core
 pixi search -c https://prefix.dev/modular-community -c https://conda.modular.com/max numojo
 ```
 
-Status as of 2026-11-08: the stable channel has Mojo 1.2.0, and the newest
-`numojo` is 0.12.0 (Mojo 1.2). The recipe builds and passes its test from
-the working tree with the 1.3.0.dev2026110305 nightly and the vendored
-NuMojo (`numojo: vendored`).
+Status as of 2026-12-17: the stable channel has Mojo 1.2.0, and the newest
+`numojo` is 0.12.0 (Mojo 1.2). Mojo 1.3 is at its fourth release
+candidate, `1.3.0rc4` (on the nightly channel), which MojoDEC, molina,
+mogeometry and proptest are all pinned to. The recipe builds and passes its
+test from the working tree with `1.3.0rc4` and the vendored NuMojo
+(`numojo: vendored`).
 
 ## Checklist
 

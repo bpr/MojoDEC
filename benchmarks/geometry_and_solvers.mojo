@@ -31,7 +31,7 @@ def main() raises:
     var best_build = 1e9
     var best_cc = 1e9
     var best_vol = 1e9
-    var sc = SimplicialComplex(g320.vertices, g320.elements)
+    _ = SimplicialComplex(g320.vertices, g320.elements)  # a warm-up build
     for _ in range(5):
         var t = now()
         var s2 = SimplicialComplex(g320.vertices, g320.elements)

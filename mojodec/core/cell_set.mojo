@@ -339,7 +339,11 @@ struct CellSet(Copyable, Equatable, Movable, Sized, Writable):
     # Access
     # ===------------------------------------------------------------------=== #
 
-    def __getitem__(ref self, k: Int) raises -> ref[self.levels] Subset:
+    def __getitem__(
+        ref self, k: Int
+    ) raises -> ref[
+        List[Subset]._InteriorOrigin[origin_of(self.levels)]
+    ] Subset:
         """The k-cells in the set.
 
         Args:

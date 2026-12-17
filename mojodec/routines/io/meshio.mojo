@@ -107,9 +107,10 @@ def _find_tag(xml: String, name: String, start: Int) -> Int:
     """Offset of the first `<name` tag (followed by space, `>` or `/`)."""
     var pos = start
     while True:
-        var i = xml.find("<" + name, pos)
-        if i < 0:
+        var found = xml.find("<" + name, pos)
+        if not found:
             return -1
+        var i = found.value()
         var after = i + 1 + name.byte_length()
         if after < xml.byte_length():
             var c = xml[byte=after]
@@ -120,11 +121,11 @@ def _find_tag(xml: String, name: String, start: Int) -> Int:
 
 def _attribute(xml: String, tag_start: Int, name: String) -> String:
     # attribute values may be single- or double-quoted
-    var end = xml.find(">", tag_start)
+    var end = xml.find(">", tag_start).or_else(-1)
     var quotes: List[String] = ['"', "'"]
     for q in quotes:
         var key = name + "=" + q
-        var i = xml.find(key, tag_start)
+        var i = xml.find(key, tag_start).or_else(-1)
         # skip longer names ending in `name`, such as `filename=`
         while (
             i > 0
@@ -132,11 +133,11 @@ def _attribute(xml: String, tag_start: Int, name: String) -> String:
             and xml[byte=i - 1] != "\t"
             and xml[byte=i - 1] != "\n"
         ):
-            i = xml.find(key, i + 1)
+            i = xml.find(key, i + 1).or_else(-1)
         if i < 0 or (end >= 0 and i > end):
             continue
         var vstart = i + key.byte_length()
-        var vend = xml.find(q, vstart)
+        var vend = xml.find(q, vstart).or_else(-1)
         if vend < 0 or (end >= 0 and vend > end):
             continue
         return String(xml[byte=vstart:vend])
@@ -148,12 +149,12 @@ def _field_file(xml: String, field: String) raises -> String:
     if tag < 0:
         raise Error("read_mesh: missing <" + field + "> node")
     # the <file> must be inside this node, not a later one's
-    var open_end = xml.find(">", tag)
+    var open_end = xml.find(">", tag).or_else(-1)
     if open_end < 0:
         raise Error("read_mesh: unterminated <" + field + "> tag")
     var close = -1
     if xml[byte=open_end - 1] != "/":
-        close = xml.find("</" + field, open_end)
+        close = xml.find("</" + field, open_end).or_else(-1)
         if close < 0:
             raise Error("read_mesh: <" + field + "> node is not closed")
     var file_tag = _find_tag(xml, "file", open_end)
@@ -166,13 +167,15 @@ def _field_file(xml: String, field: String) raises -> String:
 
 
 def _dirname(path: String) -> String:
-    var i = path.rfind("/")
-    return String(path[byte=:i]) if i >= 0 else String("")
+    if case .some(i) = path.rfind("/"):
+        return String(path[byte=:i])
+    return ""
 
 
 def _basename(path: String) -> String:
-    var i = path.rfind("/")
-    return String(path[byte = i + 1 :]) if i >= 0 else path
+    if case .some(i) = path.rfind("/"):
+        return String(path[byte = i + 1 :])
+    return path
 
 
 def _join(dir: String, name: String) -> String:

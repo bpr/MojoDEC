@@ -150,7 +150,6 @@ def _faces_with_elements(
     var out = List[List[Int]]()
     for _ in range(sc[k].num_simplices):
         out.append(List[Int]())
-    var local = List[Int]()
     for t in range(sc[n].num_simplices):
         # every (k+1)-subset of the element's vertices
         for mask in range(1 << (n + 1)):

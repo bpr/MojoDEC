@@ -653,15 +653,15 @@ def _scan_bounds[
     var src = a.unsafe_ptr()
     comptime SERIAL_BELOW = 1 << 18
     var chunks = num_chunks(n, SERIAL_BELOW)
-    var los = List[Int](length=chunks, fill=Int.MAX)
-    var his = List[Int](length=chunks, fill=Int.MIN)
+    var los = List[Int](length=chunks, fill=Int.max)
+    var his = List[Int](length=chunks, fill=Int.min)
     var lp = los.unsafe_ptr()
     var hp = his.unsafe_ptr()
 
     def body(chunk: Int, start: Int, end: Int) {src, dst, lp, hp}:
         comptime W = 4
-        var mn = SIMD[DType.int, W](Int.MAX)
-        var mx = SIMD[DType.int, W](Int.MIN)
+        var mn = SIMD[DType.int, W](Int.max)
+        var mx = SIMD[DType.int, W](Int.min)
         var i = start
         while i + W <= end:
             var x = src.unsafe_load[width=W](i)
@@ -683,8 +683,8 @@ def _scan_bounds[
         hp[unsafe_offset=chunk] = m1
 
     parallel_ranges(n, SERIAL_BELOW, body)
-    lo = Int.MAX
-    hi = Int.MIN
+    lo = Int.max
+    hi = Int.min
     for c in range(chunks):
         lo = min(lo, los[c])
         hi = max(hi, his[c])

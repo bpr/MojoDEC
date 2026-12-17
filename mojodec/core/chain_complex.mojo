@@ -164,7 +164,11 @@ struct ChainComplex(CellComplex, Copyable, Movable, Sized, Writable):
             raise Error(String("ChainComplex: no ", k, "-cells"))
         return self._num_cells[k]
 
-    def boundary(self, k: Int) raises -> ref[self._boundary] CSRMatrix:
+    def boundary(
+        self, k: Int
+    ) raises -> ref[
+        List[CSRMatrix]._InteriorOrigin[origin_of(self._boundary)]
+    ] CSRMatrix:
         """The boundary operator `B_k`, from k-chains to (k-1)-chains.
 
         Args:
@@ -187,7 +191,11 @@ struct ChainComplex(CellComplex, Copyable, Movable, Sized, Writable):
             )
         return self._boundary.unsafe_ptr()[unsafe_offset=k - 1]
 
-    def coboundary(self, k: Int) raises -> ref[self._coboundary] CSRMatrix:
+    def coboundary(
+        self, k: Int
+    ) raises -> ref[
+        List[CSRMatrix]._InteriorOrigin[origin_of(self._coboundary)]
+    ] CSRMatrix:
         """The coboundary operator `d_k = B_{k+1}^T`, from k-cochains to
         (k+1)-cochains.
 

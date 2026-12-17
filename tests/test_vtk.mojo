@@ -28,9 +28,10 @@ def read(path: String) raises -> String:
 def block(xml: String, name: String) raises -> String:
     """The text of the DataArray named `name`."""
     var start = xml.find('Name="' + name + '"')
-    assert_true(start >= 0, "no DataArray " + name)
-    var body = xml.find(">", start) + 1
-    return String(xml[byte = body : xml.find("</DataArray>", body)].strip())
+    assert_true(Bool(start), "no DataArray " + name)
+    var body = xml.find(">", start.value()).value() + 1
+    var end = xml.find("</DataArray>", body).value()
+    return String(xml[byte=body:end].strip())
 
 
 def test_triangles() raises:
@@ -107,16 +108,18 @@ def test_appended() raises:
     var bytes: List[Byte]
     with open(TMP, "r") as f:
         bytes = f.read_bytes()
-    var text = String(unsafe_from_utf8=bytes)
+    # the raw data is not UTF-8; the XML before it is ASCII, so offsets
+    # into `text` up to the marker are offsets into `bytes`
+    var text = String(from_utf8_lossy=bytes)
     var marker = '<AppendedData encoding="raw">\n_'
     var at = text.find(marker)
-    assert_true(at >= 0)
-    var base = at + marker.byte_length()
+    assert_true(Bool(at))
+    var base = at.value() + marker.byte_length()
 
     def offset(name: String) raises {imm text} -> Int:
-        var tag = text.find('Name="' + name + '"')
-        var o = text.find('offset="', tag) + 8
-        return atol(text[byte = o : text.find('"', o)])
+        var tag = text.find('Name="' + name + '"').value()
+        var o = text.find('offset="', tag).value() + 8
+        return atol(text[byte = o : text.find('"', o).value()])
 
     check_block(
         bytes,

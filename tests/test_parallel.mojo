@@ -369,8 +369,8 @@ def test_large_reorder_vertices() raises:
     ):
         _ = reorder_vertices(bad)
     var far = mesh.vertices.copy()
-    fset(far, nv - 3, 0, Float64.MAX * 2)
-    fset(far, nv // 2, 1, Float64.MAX * 2)
+    fset(far, nv - 3, 0, Float64.max * 2)
+    fset(far, nv // 2, 1, Float64.max * 2)
     with assert_raises(
         contains=String("coordinate 1 of point ", nv // 2, " is not finite")
     ):

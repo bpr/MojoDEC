@@ -219,5 +219,5 @@ def _fixed(x: Float64) -> String:
     """`x` rounded to 6 decimals, right-aligned in 9 characters."""
     var s = String(Float64(Int(x * 1e6 + (0.5 if x >= 0 else -0.5))) / 1e6)
     while s.byte_length() < 9:
-        s = " " + s
+        s = String(" ", s)
     return s

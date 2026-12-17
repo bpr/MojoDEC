@@ -401,7 +401,9 @@ struct SimplicialComplex(
 
     def __getitem__(
         self, k: Int
-    ) raises -> ref[self._data[].levels] SimplexLevel:
+    ) raises -> ref[
+        List[SimplexLevel]._InteriorOrigin[origin_of(self._data[].levels)]
+    ] SimplexLevel:
         """The level of k-simplices, by reference.
 
         Args:

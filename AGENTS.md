@@ -72,10 +72,14 @@ there); `mojodec/prelude.mojo` is the small common subset.
 
 ## Tech stack and toolchain
 
-- `pixi.toml` asks for `mojo >=1.3.0.dev0` and `max-core >=26.8.0.dev0`
-  (plain `>=1.3` would exclude the 1.3 nightlies, which conda orders before
-  1.3.0); `pixi.lock` records the build actually tested. Don't pin exact
-  versions in `pixi.toml` except temporarily while testing one. `max-core`
+- MojoDEC targets Mojo 1.3, to be released on the modular-community
+  channel when 1.3.0 is the stable Mojo; it must not need a 1.4 nightly,
+  and neither may molina, mogeometry or proptest. `pixi.toml` pins the
+  newest 1.3 release candidate exactly (`mojo ==1.3.0rc4`, `max-core
+  ==26.8.0rc4`, and the same `mojo-compiler` build variant): conda orders
+  the `1.3.0.devN` nightlies after the release candidates, so no range
+  picks the candidate. Move all three to the next candidate, and to 1.3.0
+  when it is out. `max-core`
   is needed only by the vendored NuMojo (`max.algorithm`, `max.gpu`):
   molina's parallel loops run on its own POSIX-threads pool, and
   `benchmarks/parallel_for.mojo` times it against MAX's `parallelize`.
@@ -146,6 +150,22 @@ maintainers, in `third_party/numojo-bugs.md`; add new ones there.
   last bits. Where two code paths must agree bit for bit (the dual walk's
   `_walk` and `_walk_soa`), write the multiply-adds as explicit
   `x.fma(y, acc)`.
+- Mojo 1.3.0rc4 miscompiled two `__init__`s that grow a `List` field of
+  `out self` (`self.xs.append(...)` in a loop, before every field is
+  set): molina's `SparseLU` freed the last factor's lists a second time,
+  and MojoDEC's `_WhitneyElement` wrote past a buffer. Not reduced to a
+  minimal repro. Build such lists in locals and move them in at the end
+  (`self.xs = xs^`); `mojo build --sanitize address` finds the symptom.
+- A pointer cast to an untracked origin (`unsafe_origin_cast[
+  MutUntrackedOrigin]`, as `_ElementArgs` and the `simplex_array`
+  kernels hold) does not keep its list alive: Mojo frees a list after its
+  last direct use, so keep it with `_ = x^` after the pointer's last use
+  (on Mojo 1.3.0rc4 the Whitney inner product read freed scratch without
+  it).
+- Since Mojo 1.3, `find()` and `rfind()` on strings return
+  `Optional[Int]`. `s.find(x) == -1` and `s.find(x) != -1` still compile
+  but are always `False` and `True`; test the `Optional` instead (`if
+  case .some(i) = s.find(x):`), or `.or_else(-1)` to keep a sentinel.
 
 ## Architecture
 
@@ -424,7 +444,7 @@ plan). Key design points that span several files:
   against the bytes left before allocating for it, with
   `require_items(count, size)` rather than `require(count * size)`, which
   can overflow. File bytes need not be UTF-8: never build a `String` or
-  `StringSlice` from them with `unsafe_from_utf8` (an assertion, or worse,
+  `StringSpan` from them with `unsafe_from_utf8` (an assertion, or worse,
   on invalid input); use `from_utf8_lossy` for text and messages and the
   raising `from_utf8` where invalid bytes are an error (number fallbacks,
   Gmsh names), and search for ASCII markers by byte (`_find_byte`).

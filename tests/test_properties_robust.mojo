@@ -285,7 +285,7 @@ def test_lexsort_rows_is_a_stable_sort() raises:
         for i in range(n * width):
             var x = entries[i]
             if wide and x % 3 == 0:
-                x = Int.MIN + x if x % 2 == 0 else Int.MAX - x
+                x = Int.min + x if x % 2 == 0 else Int.max - x
             a.unsafe_set(i, Scalar[DType.int](x))
         var perm = lexsort_rows(a)
         assert_equal(len(perm), n)

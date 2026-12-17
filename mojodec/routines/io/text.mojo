@@ -66,8 +66,7 @@ def loadtxt[dtype: DType](path: String) raises -> NDArray[dtype]:
     # split on "\n": Mojo 1.2's `splitlines()` also broke lines at tabs
     for line in text.split("\n"):
         var body = line
-        var hash = line.find("#")
-        if hash >= 0:
+        if case .some(hash) = line.find("#"):
             body = line[byte=:hash]
         var n = 0
         for tok in body.split():
@@ -102,7 +101,7 @@ def loadtxt[dtype: DType](path: String) raises -> NDArray[dtype]:
     return out^
 
 
-def _parse_int(tok: StringSlice) raises -> Int:
+def _parse_int(tok: StringSpan) raises -> Int:
     """An integer token exactly, or a real one (`3.0`, `1e3`) truncated."""
     try:
         return atol(tok)

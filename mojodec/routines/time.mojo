@@ -125,7 +125,7 @@ struct Leapfrog(Movable):
         self._mp = Mp.copy()
         self._tq = real_vector(nq)
         self._tp = real_vector(np)
-        self.max_stable_dt = Float64.MAX
+        self.max_stable_dt = Float64.max
         var lam = self._max_eigenvalue()
         if lam > 0:
             self.max_stable_dt = 2 / sqrt(lam)

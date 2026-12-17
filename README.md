@@ -95,9 +95,8 @@ pixi run format
 ```
 
 Notes about installation:
-- `pixi.toml` accepts any Mojo from the 1.3 nightlies on (`>=1.3.0.dev0`);
-  `pixi.lock` holds the nightly it was tested with (`1.3.0.dev2026110305`),
-  and `pixi update` moves to a later one.
+- MojoDEC targets Mojo 1.3. `pixi.toml` pins the newest 1.3 release
+  candidate (`1.3.0rc4`, from the nightly channel) until 1.3.0 is out.
 - The published NuMojo 0.12 package requires Mojo < 1.3, so NuMojo v0.12.0
   is vendored in `third_party/numojo` with a small 1.3 patch; see
   `third_party/README.md`. The `test`, `examples`, and `package` tasks build

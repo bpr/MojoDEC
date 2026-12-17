@@ -10,8 +10,8 @@ MojoDEC is packaged as a conda package with
 - `mojo-compiler` and `max-core`, pinned exactly. A `.mojoc` only loads in
   the compiler that built it, and NuMojo imports `max.algorithm` and
   `max.gpu` (molina imports nothing from MAX), so `max-core` must be the
-  release that goes with the compiler (e.g. Mojo `1.3.0.dev2026110305`
-  with MAX `26.8.0.dev2026110305`).
+  release that goes with the compiler (e.g. Mojo `1.3.0rc4` with MAX
+  `26.8.0rc4`).
 - `numojo`. MojoDEC's API takes and returns NuMojo arrays.
 - molina, the linear algebra. It has no conda package yet, so the recipe
   takes its sources as a second `source` entry (git, at `molina_rev`,

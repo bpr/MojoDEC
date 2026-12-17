@@ -810,9 +810,9 @@ def _unique_rows(nodes: List[Int], w: Int, span: Int) raises -> List[Int]:
         for r in range(lo, hi):
             # a sorting network on four entries (the missing ones last)
             var x0 = np[unsafe_offset=r * w]
-            var x1 = np[unsafe_offset=r * w + 1] if w > 1 else Int.MAX
-            var x2 = np[unsafe_offset=r * w + 2] if w > 2 else Int.MAX
-            var x3 = np[unsafe_offset=r * w + 3] if w > 3 else Int.MAX
+            var x1 = np[unsafe_offset=r * w + 1] if w > 1 else Int.max
+            var x2 = np[unsafe_offset=r * w + 2] if w > 2 else Int.max
+            var x3 = np[unsafe_offset=r * w + 3] if w > 3 else Int.max
             _order(x0, x1)
             _order(x2, x3)
             _order(x0, x2)
@@ -1035,7 +1035,7 @@ struct _TagIndex(Movable):
 
     def __init__(out self, file_tags: List[Int]) raises:
         var n = len(file_tags)
-        self.lo = Int.MAX if n > 0 else 0
+        self.lo = Int.max if n > 0 else 0
         var hi = -1
         for i in range(n):
             var t = file_tags.unsafe_get(i)

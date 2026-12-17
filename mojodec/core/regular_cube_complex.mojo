@@ -137,7 +137,11 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
         for i in range(v.size):
             self.vertices.unsafe_set(i, Float64(Int(v.unsafe_get(i))))
 
-    def __getitem__(self, k: Int) raises -> ref[self.levels] CubeLevel:
+    def __getitem__(
+        self, k: Int
+    ) raises -> ref[
+        List[CubeLevel]._InteriorOrigin[origin_of(self.levels)]
+    ] CubeLevel:
         """The level of k-cubes.
 
         Args:

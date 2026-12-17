@@ -398,14 +398,15 @@ struct _WhitneyElement(Movable):
         ref V = sc.vertices()
         var N = cols_of(V)
         ref top = sc[n]
-        self.verts = List[Int](capacity=n + 1)
+        # the vertices in a local, moved into self below: appending to
+        # self.verts here made Mojo 1.3.0rc4 write past `pts`
+        var verts = List[Int](capacity=n + 1)
         var pts = real_array(n + 1, N)
         for j in range(n + 1):
-            self.verts.append(
-                Int(top.simplices.unsafe_get(element * (n + 1) + j))
-            )
+            verts.append(Int(top.simplices.unsafe_get(element * (n + 1) + j)))
             for col in range(N):
-                fset(pts, j, col, fget(V, self.verts[j], col))
+                fset(pts, j, col, fget(V, verts[j], col))
+        self.verts = verts^
         self.volume = abs(top.primal_volume.unsafe_get(element))
         var grads = barycentric_gradients(pts)
         var sets = form_index_sets(N, k)

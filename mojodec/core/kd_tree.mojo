@@ -87,7 +87,7 @@ struct KDTree(Copyable, Movable, Writable):
         self._root = self._build(ids^, 0)
 
     def nearest(
-        self, point: List[Float64], max_dist: Float64 = Float64.MAX
+        self, point: List[Float64], max_dist: Float64 = Float64.max
     ) raises -> Optional[Int]:
         """The value of the nearest point, or `None` if none is within `max_dist`.
 
@@ -107,7 +107,7 @@ struct KDTree(Copyable, Movable, Writable):
         return x[0]
 
     def in_sphere(
-        self, point: List[Float64], radius: Float64, max_points: Int = Int.MAX
+        self, point: List[Float64], radius: Float64, max_points: Int = Int.max
     ) raises -> List[Int]:
         """Values of all points strictly closer than `radius`, nearest first.
 
@@ -125,7 +125,7 @@ struct KDTree(Copyable, Movable, Writable):
         return self.nearest_n(point, max_points, radius)
 
     def nearest_n(
-        self, point: List[Float64], n: Int, max_dist: Float64 = Float64.MAX
+        self, point: List[Float64], n: Int, max_dist: Float64 = Float64.max
     ) raises -> List[Int]:
         """Values of the (at most) `n` nearest points within `max_dist`, nearest first.
 

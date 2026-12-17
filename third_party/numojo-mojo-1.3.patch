@@ -38,8 +38,21 @@ index b733e08..a78fc3d 100644
          return self.context.copy()
  
      def synchronize(self) raises:
+diff --git a/core/accelerator/kernels/reduction_ops.mojo b/core/accelerator/kernels/reduction_ops.mojo
+index 652152b..1b6f595 100644
+--- a/core/accelerator/kernels/reduction_ops.mojo
++++ b/core/accelerator/kernels/reduction_ops.mojo
+@@ -56,7 +56,7 @@ def sum_reduce_kernel[
+     (one element per block) into the final scalar result.
+     """
+     var smem = stack_allocation[
+-        block_size, Scalar[dtype], address_space=AddressSpace.SHARED
++        block_size, Scalar[dtype], address_space=AddressSpace.shared
+     ]()
+ 
+     var tid = Int64(thread_idx.x)
 diff --git a/core/accelerator_ndarray.mojo b/core/accelerator_ndarray.mojo
-index c3333c9..2e4bb34 100644
+index c3333c9..2b9d693 100644
 --- a/core/accelerator_ndarray.mojo
 +++ b/core/accelerator_ndarray.mojo
 @@ -284,7 +284,7 @@ struct AcceleratorNDArray[
@@ -51,11 +64,120 @@ index c3333c9..2e4bb34 100644
          """Return the `DeviceContext` backing this array's GPU storage."""
          return self._buf.device_storage.unsafe_value().handle.device_context()
  
+@@ -681,7 +681,7 @@ struct AcceleratorNDArray[
+             self._buf.device_storage.unsafe_value().get_buffer().enqueue_copy_to(
+                 out._buf.device_storage.unsafe_value().get_buffer()
+             )
+-            self._buf.device_storage.unsafe_value().get_buffer().context().synchronize()
++            self._buf.device_storage.unsafe_value().handle.device_context().synchronize()
+         return out^
+ 
+     def to_host(self) raises -> AcceleratorNDArray[Self.dtype, Device.CPU]:
+@@ -699,7 +699,7 @@ struct AcceleratorNDArray[
+             self._buf.device_storage.unsafe_value().get_buffer().enqueue_copy_to(
+                 out._buf.host_storage.unsafe_value().ptr
+             )
+-            self._buf.device_storage.unsafe_value().get_buffer().context().synchronize()
++            self._buf.device_storage.unsafe_value().handle.device_context().synchronize()
+ 
+         return out^
+ 
+@@ -726,7 +726,7 @@ struct AcceleratorNDArray[
+             out._buf.device_storage.unsafe_value().get_buffer().enqueue_copy_from(
+                 host._buf.host_storage.unsafe_value().ptr
+             )
+-            out._buf.device_storage.unsafe_value().get_buffer().context().synchronize()
++            out._buf.device_storage.unsafe_value().handle.device_context().synchronize()
+             return out^
+ 
+     def to[
+diff --git a/core/complex/complex_ndarray.mojo b/core/complex/complex_ndarray.mojo
+index c7b83f9..1e96f4a 100644
+--- a/core/complex/complex_ndarray.mojo
++++ b/core/complex/complex_ndarray.mojo
+@@ -35,7 +35,7 @@ from max.algorithm import parallelize
+ from std.algorithm import vectorize
+ from std.collections.optional import Optional
+ from std.math import log10, sqrt
+-from std.memory import UnsafePointer, unsafe_memcpy, unsafe_memset_zero
++from std.memory import unsafe_memcpy, unsafe_memset_zero
+ from std.python import Python, PythonObject
+ from std.sys import simd_width_of
+ from std.utils import Variant
+diff --git a/core/dtype/complex_dtype.mojo b/core/dtype/complex_dtype.mojo
+index 743fbf4..0c4a0b4 100644
+--- a/core/dtype/complex_dtype.mojo
++++ b/core/dtype/complex_dtype.mojo
+@@ -214,7 +214,7 @@ struct ComplexDType(
+         self.dtype = DType(mlir_value=mlir_value)
+ 
+     @staticmethod
+-    def _from_str(str: StringSlice) -> ComplexDType:
++    def _from_str(str: StringSpan) -> ComplexDType:
+         """Construct a ComplexDType from a string.
+ 
+         Args:
+diff --git a/core/indexing/index_buffer.mojo b/core/indexing/index_buffer.mojo
+index 8ebb721..6f74bc2 100644
+--- a/core/indexing/index_buffer.mojo
++++ b/core/indexing/index_buffer.mojo
+@@ -21,7 +21,7 @@ Exports
+ # ===----------------------------------------------------------------------=== #
+ # Stdlib
+ # ===----------------------------------------------------------------------=== #
+-from std.memory import UnsafePointer, unsafe_memcpy, unsafe_memset_zero
++from std.memory import unsafe_memcpy, unsafe_memset_zero
+ from std.memory.alloc import unsafe_alloc
+ from std.sys import simd_width_of
+ from std.algorithm.functional import vectorize
+diff --git a/core/memory/data_container.mojo b/core/memory/data_container.mojo
+index 4710ba2..a392517 100644
+--- a/core/memory/data_container.mojo
++++ b/core/memory/data_container.mojo
+@@ -272,10 +272,10 @@ struct DataContainer[dtype: DType](Copyable & Sized & Writable):
+         if not self.is_refcounted():
+             return
+ 
+-        if self._refcount[].fetch_sub[ordering=Ordering.RELEASE](1) != 1:
++        if self._refcount[].fetch_sub[ordering=Ordering.release](1) != 1:
+             return
+ 
+-        fence[ordering=Ordering.ACQUIRE]()
++        fence[ordering=Ordering.acquire]()
+         if self.size > 0:
+             self.ptr.unsafe_free()
+         self._refcount.unsafe_free()
+@@ -437,7 +437,7 @@ struct DataContainer[dtype: DType](Copyable & Sized & Writable):
+         """
+         if not self.is_refcounted():
+             return 0
+-        return self._refcount[].load[ordering=Ordering.RELAXED]()
++        return self._refcount[].load[ordering=Ordering.relaxed]()
+ 
+     def share(self) raises -> DataContainer[Self.dtype]:
+         """
+@@ -459,7 +459,7 @@ struct DataContainer[dtype: DType](Copyable & Sized & Writable):
+                 )
+             )
+ 
+-        _ = self._refcount[].fetch_add[ordering=Ordering.RELAXED](1)
++        _ = self._refcount[].fetch_add[ordering=Ordering.relaxed](1)
+ 
+         var result = DataContainer[Self.dtype](
+             ptr=self.ptr,
 diff --git a/core/memory/dlpack.mojo b/core/memory/dlpack.mojo
-index 2017598..4a047bc 100644
+index 2017598..5edaf35 100644
 --- a/core/memory/dlpack.mojo
 +++ b/core/memory/dlpack.mojo
-@@ -350,7 +350,7 @@ struct DLTensor(ImplicitlyCopyable, Movable):
+@@ -50,7 +50,6 @@ Examples
+ # ===----------------------------------------------------------------------=== #
+ # Stdlib
+ # ===----------------------------------------------------------------------=== #
+-from std.memory import UnsafePointer
+ from std.memory.alloc import unsafe_alloc
+ from std.python import Python, PythonObject
+ from std.sys.info import size_of
+@@ -350,7 +349,7 @@ struct DLTensor(ImplicitlyCopyable, Movable):
  
  comptime DLManagedTensorDeleter = def(
      Pointer[DLManagedTensor, MutUntrackedOrigin]
@@ -64,7 +186,7 @@ index 2017598..4a047bc 100644
  
  
  # TODO: This is the old API, current API requires using DLManagedTensorVersioned which has a version field for future compatibility.
-@@ -457,7 +457,7 @@ def _dlpack_deleter_impl[
+@@ -457,7 +456,7 @@ def _dlpack_deleter_impl[
      dtype: DType
  ](
      managed_tensor_ptr: Pointer[DLManagedTensor, MutUntrackedOrigin]
@@ -73,6 +195,80 @@ index 2017598..4a047bc 100644
      """Type-specific deleter callback for DLManagedTensor."""
      if Int(managed_tensor_ptr) == 0:
          return
+diff --git a/core/memory/storage.mojo b/core/memory/storage.mojo
+index 1b876a8..1dad4e0 100644
+--- a/core/memory/storage.mojo
++++ b/core/memory/storage.mojo
+@@ -24,7 +24,7 @@ Exports
+ # ===----------------------------------------------------------------------=== #
+ from std.atomic import Atomic, Ordering, fence
+ from std.collections.optional import Optional
+-from std.memory import UnsafePointer, unsafe_memcpy
++from std.memory import unsafe_memcpy
+ from std.memory.alloc import unsafe_alloc
+ from std.os import abort
+ from std.sys.info import has_accelerator
+@@ -232,10 +232,10 @@ struct HostStorage[dtype: DType](Copyable & Sized & Writable):
+         if not self.is_refcounted():
+             return
+ 
+-        if self._refcount[].fetch_sub[ordering=Ordering.RELEASE](1) != 1:
++        if self._refcount[].fetch_sub[ordering=Ordering.release](1) != 1:
+             return
+ 
+-        fence[ordering=Ordering.ACQUIRE]()
++        fence[ordering=Ordering.acquire]()
+         if self.size > 0:
+             self.ptr.unsafe_free()
+         self._refcount.unsafe_free()
+@@ -415,7 +415,7 @@ struct HostStorage[dtype: DType](Copyable & Sized & Writable):
+         """
+         if not self.is_refcounted():
+             return 0
+-        return self._refcount[].load[ordering=Ordering.RELAXED]()
++        return self._refcount[].load[ordering=Ordering.relaxed]()
+ 
+     def share(self) raises -> HostStorage[Self.dtype]:
+         """Create a new handle that shares this container's data and refcount.
+@@ -438,7 +438,7 @@ struct HostStorage[dtype: DType](Copyable & Sized & Writable):
+                 )
+             )
+ 
+-        _ = self._refcount[].fetch_add[ordering=Ordering.RELAXED](1)
++        _ = self._refcount[].fetch_add[ordering=Ordering.relaxed](1)
+ 
+         var result = HostStorage[Self.dtype](
+             ptr=self.ptr,
+@@ -502,14 +502,17 @@ struct DeviceStorage[dtype: DType, device: Device](Copyable, Movable):
+         out self,
+         buffer: DeviceBuffer[Self.dtype],
+         size: Int,
++        var context: DeviceContext[],
+     ) raises:
+         """Wrap an existing `DeviceBuffer`.
+ 
+         Args:
+             buffer: An already-allocated device buffer.
+             size: Number of elements accessible in `buffer`.
++            context: The device context that owns `buffer`. `DeviceBuffer`
++                no longer exposes a way to recover its owning context, so
++                the caller must supply it.
+         """
+-        var context = buffer.context()
+         self.handle = DeviceHandle[Self.device](context^)
+         self.buffer = buffer
+         self.size = size
+@@ -613,7 +616,9 @@ struct DeviceStorage[dtype: DType, device: Device](Copyable, Movable):
+     def share(self) raises -> DeviceStorage[Self.dtype, Self.device]:
+         """Create a shallow handle sharing this device buffer."""
+         var shared_buffer = self.buffer.copy()
+-        return DeviceStorage[Self.dtype, Self.device](shared_buffer, self.size)
++        return DeviceStorage[Self.dtype, Self.device](
++            shared_buffer, self.size, self.handle.device_context()
++        )
+ 
+ 
+ # ===----------------------------------------------------------------------=== #
 diff --git a/core/ndarray.mojo b/core/ndarray.mojo
 index 236abc8..07d4e0c 100644
 --- a/core/ndarray.mojo
@@ -203,6 +399,18 @@ index 236abc8..07d4e0c 100644
              type, simd_w
          ]:
              return a % b
+diff --git a/routines/creation.mojo b/routines/creation.mojo
+index d4aa7b2..743f5b5 100644
+--- a/routines/creation.mojo
++++ b/routines/creation.mojo
+@@ -40,7 +40,6 @@ from std.math import pow
+ from std.collections import Dict
+ from std.collections.optional import Optional
+ from std.memory import (
+-    UnsafePointer,
+     unsafe_memset_zero,
+     unsafe_memset,
+     unsafe_memcpy,
 diff --git a/routines/functional.mojo b/routines/functional.mojo
 index e9d1f46..88fb0c5 100644
 --- a/routines/functional.mojo
@@ -261,11 +469,119 @@ index e9d1f46..88fb0c5 100644
  ](a: NDArray[dtype], axis: Int) raises -> NDArray[DType.int]:
      """
      Applies a function to a NDArray by axis without reducing that dimension.
+diff --git a/routines/io/files.mojo b/routines/io/files.mojo
+index c5b9226..7d5e819 100644
+--- a/routines/io/files.mojo
++++ b/routines/io/files.mojo
+@@ -23,7 +23,6 @@ Exports
+ # ===----------------------------------------------------------------------=== #
+ from std.collections.optional import Optional
+ from std.python import Python, PythonObject
+-from std.memory import UnsafePointer
+ from std.collections.span import Span
+ 
+ from numojo.core.dtype import f64
+diff --git a/routines/io/formatting.mojo b/routines/io/formatting.mojo
+index 50e8df1..d240505 100644
+--- a/routines/io/formatting.mojo
++++ b/routines/io/formatting.mojo
+@@ -430,7 +430,7 @@ def format_floating_precision[
+ 
+     var result = String(integer_part)
+     if Scalar[dtype](0) > rounded_value > Scalar[dtype](-1):
+-        result = "-" + result
++        result = String("-", result)
+ 
+     if precision > 0:
+         result += "."
+@@ -442,7 +442,7 @@ def format_floating_precision[
+             fractional_part -= Scalar[dtype](digit)
+ 
+     if sign and value > 0:
+-        result = "+" + result
++        result = String("+", result)
+ 
+     return result
+ 
+@@ -533,7 +533,7 @@ def format_value[
+     else:
+         var formatted = String(value)
+         if sign and value > 0:
+-            formatted = "+" + formatted
++            formatted = String("+", formatted)
+         return formatted.ascii_rjust(formatted_width)
+ 
+ 
+@@ -587,7 +587,7 @@ def format_value[
+     else:
+         re_str = String(value.re)
+         if sign and value.re >= 0:
+-            re_str = "+" + re_str
++            re_str = String("+", re_str)
+ 
+     # Decide sign for imaginary component and format magnitude
+     var imag_sign_char: String = "+"
 diff --git a/routines/io/npy.mojo b/routines/io/npy.mojo
-index 7764e8e..b0bd983 100644
+index 7764e8e..57de2b7 100644
 --- a/routines/io/npy.mojo
 +++ b/routines/io/npy.mojo
-@@ -393,7 +393,7 @@ def save_npy[dtype: DType](path: String, A: NDArray[dtype]) raises:
+@@ -166,8 +166,8 @@ def _npy_header_dict_value(header: String, key: String) raises -> String:
+         `shape`: the tuple text including its parentheses, e.g. `(2, 3)`.
+         `fortran_order`: the bare token, e.g. `False`.
+     """
+-    var key_pos = header.find(String("'", key, "'"))
+-    if key_pos < 0:
++    var key_pos_opt = header.find(String("'", key, "'"))
++    if not key_pos_opt:
+         raise Error(
+             NumojoError(
+                 category="value",
+@@ -175,8 +175,9 @@ def _npy_header_dict_value(header: String, key: String) raises -> String:
+                 location="npy._npy_header_dict_value()",
+             )
+         )
+-    var colon_pos = header.find(":", key_pos)
+-    if colon_pos < 0:
++    var key_pos = key_pos_opt.value()
++    var colon_pos_opt = header.find(":", key_pos)
++    if not colon_pos_opt:
+         raise Error(
+             NumojoError(
+                 category="value",
+@@ -186,6 +187,7 @@ def _npy_header_dict_value(header: String, key: String) raises -> String:
+                 location="npy._npy_header_dict_value()",
+             )
+         )
++    var colon_pos = colon_pos_opt.value()
+ 
+     var bytes = header.as_bytes()
+     var value_start = colon_pos + 1
+@@ -231,21 +233,21 @@ def _npy_header_dict_value(header: String, key: String) raises -> String:
+ 
+     if strip_opener:
+         return String(
+-            StringSlice(
++            StringSpan(
+                 unsafe_from_utf8=Span(bytes)[value_start + 1 : value_end]
+             )
+         )
+     elif closer == UInt8(ord(",")):
+         return String(
+             String(
+-                StringSlice(unsafe_from_utf8=Span(bytes)[value_start:value_end])
++                StringSpan(unsafe_from_utf8=Span(bytes)[value_start:value_end])
+             ).strip()
+         )
+     else:
+         # Include the parentheses -- `_parse_shape_tuple` wants the full
+         # tuple text.
+         return String(
+-            StringSlice(
++            StringSpan(
+                 unsafe_from_utf8=Span(bytes)[value_start : value_end + 1]
+             )
+         )
+@@ -393,7 +395,7 @@ def save_npy[dtype: DType](path: String, A: NDArray[dtype]) raises:
          _append_scalar_bytes[dtype](Ac.unsafe_get(i), payload)
      if len(payload) > 0:
          f.write_bytes(Span(payload))
@@ -274,7 +590,7 @@ index 7764e8e..b0bd983 100644
  
  
  def load_npy[dtype: DType](path: String) raises -> NDArray[dtype]:
-@@ -440,7 +440,7 @@ def load_npy[dtype: DType](path: String) raises -> NDArray[dtype]:
+@@ -440,7 +442,7 @@ def load_npy[dtype: DType](path: String) raises -> NDArray[dtype]:
  
      var f = open(path, "r")
      var data = f.read_bytes()
@@ -283,10 +599,46 @@ index 7764e8e..b0bd983 100644
  
      var magic = _npy_magic()
      if len(data) < 10:
+@@ -509,7 +511,7 @@ def load_npy[dtype: DType](path: String) raises -> NDArray[dtype]:
+         )
+ 
+     var header = String(
+-        StringSlice(
++        StringSpan(
+             unsafe_from_utf8=Span(data)[
+                 header_start : header_start + header_len
+             ]
 diff --git a/routines/io/torch.mojo b/routines/io/torch.mojo
-index a74e333..8aff70b 100644
+index a74e333..fcc19f0 100644
 --- a/routines/io/torch.mojo
 +++ b/routines/io/torch.mojo
+@@ -367,7 +367,7 @@ def _zip_extract(data: List[UInt8], name_suffix: String) raises -> List[UInt8]:
+         var comment_len = _get_u16(data, pos + 32)
+         var local_offset = _get_u32(data, pos + 42)
+         var name = String(
+-            StringSlice(
++            StringSpan(
+                 unsafe_from_utf8=Span(data)[pos + 46 : pos + 46 + name_len]
+             )
+         )
+@@ -522,7 +522,7 @@ def _pickle_read_line(data: List[UInt8], mut pos: Int) raises -> String:
+                 location="torch._pickle_read_line()",
+             )
+         )
+-    var s = String(StringSlice(unsafe_from_utf8=Span(data)[start:pos]))
++    var s = String(StringSpan(unsafe_from_utf8=Span(data)[start:pos]))
+     pos += 1
+     return s^
+ 
+@@ -548,7 +548,7 @@ def _pickle_read_binunicode(data: List[UInt8], mut pos: Int) raises -> String:
+         )
+     var n = _get_u32(data, pos)
+     pos += 4
+-    var s = String(StringSlice(unsafe_from_utf8=Span(data)[pos : pos + n]))
++    var s = String(StringSpan(unsafe_from_utf8=Span(data)[pos : pos + n]))
+     pos += n
+     return s^
+ 
 @@ -948,7 +948,7 @@ def load_torch[dtype: DType](path: String) raises -> NDArray[dtype]:
  
      var f = open(path, "r")
@@ -503,6 +855,19 @@ index 405b151..e5acc42 100644
          DType.bool, width
      ]:
          return SIMD[DType.bool, width](a ^ b)
+diff --git a/routines/manipulation.mojo b/routines/manipulation.mojo
+index a9eeaa6..653e5b1 100644
+--- a/routines/manipulation.mojo
++++ b/routines/manipulation.mojo
+@@ -34,7 +34,7 @@ Exports
+ # ===----------------------------------------------------------------------=== #
+ from std.algorithm import vectorize
+ from std.collections.optional import Optional
+-from std.memory import UnsafePointer, unsafe_memcpy
++from std.memory import unsafe_memcpy
+ from std.sys import simd_width_of
+ 
+ # ===----------------------------------------------------------------------=== #
 diff --git a/routines/math/arithmetic.mojo b/routines/math/arithmetic.mojo
 index 5e79d36..af0b4ac 100644
 --- a/routines/math/arithmetic.mojo

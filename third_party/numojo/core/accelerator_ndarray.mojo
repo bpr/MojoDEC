@@ -681,7 +681,7 @@ struct AcceleratorNDArray[
             self._buf.device_storage.unsafe_value().get_buffer().enqueue_copy_to(
                 out._buf.device_storage.unsafe_value().get_buffer()
             )
-            self._buf.device_storage.unsafe_value().get_buffer().context().synchronize()
+            self._buf.device_storage.unsafe_value().handle.device_context().synchronize()
         return out^
 
     def to_host(self) raises -> AcceleratorNDArray[Self.dtype, Device.CPU]:
@@ -699,7 +699,7 @@ struct AcceleratorNDArray[
             self._buf.device_storage.unsafe_value().get_buffer().enqueue_copy_to(
                 out._buf.host_storage.unsafe_value().ptr
             )
-            self._buf.device_storage.unsafe_value().get_buffer().context().synchronize()
+            self._buf.device_storage.unsafe_value().handle.device_context().synchronize()
 
         return out^
 
@@ -726,7 +726,7 @@ struct AcceleratorNDArray[
             out._buf.device_storage.unsafe_value().get_buffer().enqueue_copy_from(
                 host._buf.host_storage.unsafe_value().ptr
             )
-            out._buf.device_storage.unsafe_value().get_buffer().context().synchronize()
+            out._buf.device_storage.unsafe_value().handle.device_context().synchronize()
             return out^
 
     def to[
