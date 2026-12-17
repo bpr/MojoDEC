@@ -101,6 +101,17 @@ there); `mojodec/prelude.mojo` is the small common subset.
   DEC systems; use molina's `dense` (pivoted LU, Householder/QL `eigh`)
   and `linalg` (`cg`, `minres`, `lsqr`, dense `spsolve`,
   `eigh_generalized`).
+- Modular's official agent skills
+  ([modular/skills](https://github.com/modular/skills)) are cloned at
+  `~/src/mojo/repos/skills` and linked into `~/.claude/skills/`;
+  elsewhere, install them with `npx skills add modular/skills`.
+  `mojo-syntax` corrects outdated Mojo: read it before writing Mojo here;
+  `mojo-python-interop` covers the matplotlib calls in `mojodec/vis/` and
+  the example drivers. This repository's own skills,
+  `.claude/skills/mojo-code-style` and
+  `.claude/skills/mojo-docstring-style`, apply Modular's stdlib code and
+  docstring style guides with this project's exceptions; other agents can
+  read their `SKILL.md` files directly.
 
 ### Known toolchain bugs
 
@@ -549,6 +560,10 @@ exactly; the other tests' meshes run serially.
 
 ## Coding standards
 
+- Follow Modular's stdlib code and docstring style guides as
+  `.claude/skills/mojo-code-style/SKILL.md` and
+  `.claude/skills/mojo-docstring-style/SKILL.md` apply them here: they
+  hold the current guides and list where this project departs from them.
 - Use American spelling everywhere (code, comments, doc strings, docs,
   commit messages): "-ize", not "-ise" (`normalize`, `initialize`).
 - Return a small struct with named fields (`SimplicialMesh`,
