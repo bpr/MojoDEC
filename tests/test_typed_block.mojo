@@ -91,7 +91,7 @@ def test_solve_with_fixed_unknowns() raises:
     var dense = spsolve(
         A, b, values=known, fixed_first=boundary, fixed_second=pinned
     )
-    for method in [DirectMethod.DENSE_LU, DirectMethod.SPARSE_LDLT]:
+    for method in [DirectMethod.dense_lu, DirectMethod.sparse_ldlt]:
         var x = spsolve(
             A,
             b,
@@ -132,7 +132,7 @@ def test_solve_whole_system() raises:
     )
     var x0 = _pair(tc, 5)
     var b = A @ x0
-    for method in [DirectMethod.DENSE_LU, DirectMethod.SPARSE_LDLT]:
+    for method in [DirectMethod.dense_lu, DirectMethod.sparse_ldlt]:
         var x = spsolve(A, b, method=method)
         var e = (x - x0).stacked()
         for i in range(e.size):
@@ -147,7 +147,7 @@ def test_solve_whole_system() raises:
         ).to_matrix_op(),
     )
     with assert_raises(contains="not symmetric"):
-        _ = spsolve(B, b, method=DirectMethod.SPARSE_LDLT)
+        _ = spsolve(B, b, method=DirectMethod.sparse_ldlt)
 
 
 def test_minres_on_blocks() raises:

@@ -386,7 +386,7 @@ the published mathematics:
   and column. `spsolve(A, b, values=..., fixed_first=..., fixed_second=...)`
   solves it with some unknowns given (Dirichlet data, a pinned pressure),
   dropping the equations on the same cells, which needs each equation to be
-  of the dual kind of its unknown; `method=DirectMethod.SPARSE_LDLT`
+  of the dual kind of its unknown; `method=DirectMethod.sparse_ldlt`
   factors a symmetric system sparsely, and `BlockSparseLDLT(A)` factors
   it once for many solves (`TypedSparseLDLT`, `TypedSparseCholesky` for
   a `MatrixOp`). DarcyFlow's mixed system:
@@ -681,7 +681,7 @@ the published mathematics:
   - `dense.eigh` and `eigh_generalized` return an `EighResult` (`values`,
     `vectors`);
   - `cg` and `lsqr` return a `SolveResult` whose `stop` is a `StopReason`
-    (`.CONVERGED`, `.MAX_ITER`, `.BREAKDOWN`), where SciPy's `info` cannot
+    (`.converged`, `.max_iter`, `.breakdown`), where SciPy's `info` cannot
     tell a CG breakdown from the iteration limit. `residual_norm` is
     `||b - A x||` for both, LSQR also reports `normal_residual_norm`
     (`||A^T r||`), and `res^.take_x()` moves the solution out;

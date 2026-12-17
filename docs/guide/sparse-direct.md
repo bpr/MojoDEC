@@ -163,7 +163,7 @@ rises with the size: 2.0 times on 8 cores for the 2D grid, 4.7 for 30³,
 5.2 for 40³ (best of several runs; on a busy machine the 8-thread times
 vary by a third).
 
-**Which to use.** `layout=FactorLayout.AUTO` (the default) counts the
+**Which to use.** `layout=FactorLayout.auto` (the default) counts the
 flops, $\sum_j (c_j + c_j(c_j+1)/2)$ over the column counts, and goes
 supernodal above 20 flops per entry of $L$ (faer's rule, with its 40
 lowered to where MojoDEC's kernels measured even). Measured, one thread
@@ -189,7 +189,7 @@ agree to rounding, not bit for bit.
 
 ## Orderings
 
-The fill of $L$ depends entirely on $P$. `FillOrdering.AMD` (the default)
+The fill of $L$ depends entirely on $P$. `FillOrdering.amd` (the default)
 is Amestoy, Davis, and Duff's approximate minimum degree: at each step,
 eliminate a vertex of nearly least degree in the graph of the remaining
 Schur complement. It works on a quotient graph that never forms the fill
@@ -206,7 +206,7 @@ faer's order, so ties break the same way, and its permutations equal
 faer's entry for entry (`test_amd_matches_faer`, against
 `tests/data/amd/`).
 
-`FillOrdering.NATURAL` keeps $A$'s order, and `perm=` takes any
+`FillOrdering.natural` keeps $A$'s order, and `perm=` takes any
 permutation, such as one `amd_ordering` already computed.
 
 `cholesky_nonzeros(A, perm)` counts the entries of $L$ from the
@@ -288,7 +288,7 @@ replaced pivots. Without `signs`, a small pivot keeps its sign.
 
 ### Through `spsolve`
 
-`spsolve` takes `method=DirectMethod.SPARSE_LDLT` on a `CSRMatrix`, a
+`spsolve` takes `method=DirectMethod.sparse_ldlt` on a `CSRMatrix`, a
 `MatrixOp`, and a `BlockOp` (with or without fixed cells, whose reduced
 matrix keeps the same rows as columns and so stays symmetric). DarcyFlow
 solves its mixed system that way:
@@ -296,11 +296,11 @@ solves its mixed system that way:
 ```mojo
 var solution = spsolve(
     A, zero, values=known, fixed_first=boundary, fixed_second=pinned,
-    method=DirectMethod.SPARSE_LDLT,
+    method=DirectMethod.sparse_ldlt,
 )
 ```
 
-The default, `DirectMethod.DENSE_LU`, is the dense pivoted LU, for any
+The default, `DirectMethod.dense_lu`, is the dense pivoted LU, for any
 non-singular matrix of a few thousand unknowns.
 
 ## Several right-hand sides
@@ -348,12 +348,12 @@ $A$, computed on the same core as that column's solves, in the order
 ```mojo
 var F = SparseLDLT(
     A,                                   # both triangles stored
-    ordering=FillOrdering.AMD,           # or .NATURAL
+    ordering=FillOrdering.amd,           # or .natural
     perm=None,                           # or a permutation, replacing it
     signs=None,                          # +-1 per row, for regularization
     regularization=0,                    # delta; 0 turns it off
     refinement_steps=1,                  # per solve; 0 for bare solves
-    layout=FactorLayout.AUTO,            # or .SIMPLICIAL, .SUPERNODAL
+    layout=FactorLayout.auto,            # or .simplicial, .supernodal
 )
 F.solve(b)                # A x = b
 F.solve(B)                # A X = B, B n x m: every column at once
@@ -405,7 +405,7 @@ $k$-cochains to dual $(n-k)$-cochains or the reverse, and each block
 system's equations are of the dual kind of their unknowns. Anything else
 does not compile. A cochain from another complex is refused at the
 solve. For one solve with some unknowns given, as in DarcyFlow, use
-`spsolve(..., fixed_first=, fixed_second=, method=DirectMethod.SPARSE_LDLT)`.
+`spsolve(..., fixed_first=, fixed_second=, method=DirectMethod.sparse_ldlt)`.
 
 `SparseCholesky` is a `Preconditioner`, so it can be a block of
 `BlockDiagonal`: the Arnold–Falk–Winther preconditioner of the mixed
@@ -454,7 +454,7 @@ instead of dense exact blocks.
     against the factor, `perm=`, and its errors;
   - `test_supernodal_agrees_with_simplicial`: every degree in 2D and 3D,
     Darcy in both block orders, an indefinite shifted Laplacian: the
-    same fill and inertia, solutions to rounding, and `AUTO`'s choice;
+    same fill and inertia, solutions to rounding, and `auto`'s choice;
   - `test_supernodal_regularization_and_errors`; `test_etree_postorder`;
   - `test_multiple_right_hand_sides`: columns of `solve(B)` against
     single solves, bit for bit, both layouts, a refined saddle point,

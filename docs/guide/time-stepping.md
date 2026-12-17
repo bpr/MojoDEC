@@ -371,7 +371,7 @@ the Whitney mass on the interior edges:
 | heat, 32³ | 29,791 | 28.0 | 650 ms | 100 + 525 ms |
 | heat, 36³ | 42,875 | | 975 ms | 198 + 1070 ms |
 
-The factorizations are supernodal where `FactorLayout.AUTO` picks it (the
+The factorizations are supernodal where `FactorLayout.auto` picks it (the
 larger 2D grids and every 3D one; see
 [Sparse direct solvers](sparse-direct.md#supernodes)). In 2D the factor
 is 15–32 times faster over 100 steps, and its setup is repaid within a

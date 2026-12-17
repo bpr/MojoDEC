@@ -89,7 +89,7 @@ level does not shrink; the coarsest matrix is factored by
 
 ## Smoothers
 
-- **`Relaxation.CHEBYSHEV`** (default): the Chebyshev polynomial of
+- **`Relaxation.chebyshev`** (default): the Chebyshev polynomial of
   degree `degree` (default 2) in $D^{-1} A$ that is smallest on
   $[0.1, 1.1]\,\lambda_{\max}$ (PETSc's interval; the 1.1 covers the
   estimate being low). It damps the upper part of the spectrum and leaves
@@ -97,7 +97,7 @@ level does not shrink; the coarsest matrix is factored by
   vector updates, no sweep order, so it parallelizes like the matrix
   product. The same polynomial before and after keeps the cycle
   symmetric.
-- **`Relaxation.GAUSS_SEIDEL`**: forward sweeps before the coarse
+- **`Relaxation.gauss_seidel`**: forward sweeps before the coarse
   correction, backward after: symmetric, about as strong, and serial.
 
 `sweeps` (default 1) applications before and after each correction.
@@ -162,7 +162,7 @@ var res = cg(K, b, M=SmoothedAggregation(K), nullspace=NullSpace.constants(n))
   level, the exact factorization: CG converges in one step.
 - **Serial setup.** Aggregation, the smoothed prolongation, and
   $P^T A P$ run on one thread; the cycle's products with $A$ go parallel
-  above `PARALLEL_NNZ` like any matrix product.
+  above `parallel_nnz` like any matrix product.
 
 ## The API
 
@@ -172,7 +172,7 @@ var amg = SmoothedAggregation(
     strength=0.08,                     # amgcl's eps_strong
     coarse_size=1000,                  # factor at or below this size
     max_levels=25,
-    relaxation=Relaxation.CHEBYSHEV,   # or .GAUSS_SEIDEL
+    relaxation=Relaxation.chebyshev,   # or .gauss_seidel
     degree=2,                          # Chebyshev degree
     sweeps=1,                          # before and after the correction
 )

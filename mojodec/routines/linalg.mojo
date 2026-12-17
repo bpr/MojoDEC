@@ -327,7 +327,7 @@ def spsolve(
     A: CSRMatrix,
     b: RealArray,
     *,
-    method: DirectMethod = DirectMethod.DENSE_LU,
+    method: DirectMethod = DirectMethod.dense_lu,
 ) raises -> RealArray:
     """A direct solve of `A x = b`: `molina.linalg.spsolve`, which documents
     it.
@@ -942,7 +942,7 @@ def spsolve[
     A: MatrixOp[n, in_k, in_primal, out_k, out_primal],
     b: TypedCochain[n, out_k, out_primal],
     *,
-    method: DirectMethod = DirectMethod.DENSE_LU,
+    method: DirectMethod = DirectMethod.dense_lu,
 ) raises -> TypedCochain[n, in_k, in_primal]:
     """Solve `A x = b` on cochains directly; see the untyped overload.
 
@@ -956,7 +956,7 @@ def spsolve[
     Args:
         A: A non-singular operator with as many output as input cells.
         b: The right-hand side, of `A`'s output kind.
-        method: `DirectMethod.DENSE_LU` or `DirectMethod.SPARSE_LDLT`.
+        method: `DirectMethod.dense_lu` or `DirectMethod.sparse_ldlt`.
 
     Returns:
         The solution, of `A`'s input kind.
@@ -1084,7 +1084,7 @@ def spsolve[
     A: BlockOp[n, in1_k, in1_p, in2_k, in2_p, out1_k, out1_p, out2_k, out2_p],
     b: CochainPair[n, out1_k, out1_p, out2_k, out2_p],
     *,
-    method: DirectMethod = DirectMethod.DENSE_LU,
+    method: DirectMethod = DirectMethod.dense_lu,
 ) raises -> CochainPair[n, in1_k, in1_p, in2_k, in2_p]:
     """Solve the block system `A x = b` directly; see the untyped overload.
 
@@ -1103,7 +1103,7 @@ def spsolve[
         A: A non-singular block operator with as many equations as
             unknowns.
         b: The right-hand side, of `A`'s output kinds.
-        method: `DirectMethod.DENSE_LU` or `DirectMethod.SPARSE_LDLT`.
+        method: `DirectMethod.dense_lu` or `DirectMethod.sparse_ldlt`.
 
     Returns:
         The unknowns, of `A`'s input kinds.
@@ -1135,7 +1135,7 @@ def spsolve[
     values: CochainPair[n, in1_k, in1_p, in2_k, in2_p],
     fixed_first: TypedSubset[n, in1_k, in1_p],
     fixed_second: TypedSubset[n, in2_k, in2_p],
-    method: DirectMethod = DirectMethod.DENSE_LU,
+    method: DirectMethod = DirectMethod.dense_lu,
 ) raises -> CochainPair[n, in1_k, in1_p, in2_k, in2_p]:
     """Solve the block system `A x = b` with some unknowns given.
 
@@ -1172,9 +1172,9 @@ def spsolve[
         values: The unknowns, read only on the fixed cells.
         fixed_first: The cells where the first unknown is given.
         fixed_second: The cells where the second unknown is given.
-        method: How to factor the reduced system: `DirectMethod.DENSE_LU`
+        method: How to factor the reduced system: `DirectMethod.dense_lu`
             or, for a symmetric `A` (a mixed formulation), the sparse
-            `DirectMethod.SPARSE_LDLT`; the reduced matrix keeps the same
+            `DirectMethod.sparse_ldlt`; the reduced matrix keeps the same
             rows as columns, so it stays symmetric.
 
     Returns:

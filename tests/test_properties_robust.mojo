@@ -851,10 +851,10 @@ def test_sparse_cholesky_matches_dense_solves() raises:
         for which in range(4):
             var F = SparseCholesky(
                 A,
-                FillOrdering.AMD if which % 2 == 0 else FillOrdering.NATURAL,
+                FillOrdering.amd if which % 2 == 0 else FillOrdering.natural,
                 layout=(
-                    FactorLayout.SIMPLICIAL if which
-                    < 2 else FactorLayout.SUPERNODAL
+                    FactorLayout.simplicial if which
+                    < 2 else FactorLayout.supernodal
                 ),
             )
             _close(F.solve(b), exact, 1e-10, "cholesky")
@@ -894,7 +894,7 @@ def test_sparse_ldlt_solves_many_right_hand_sides() raises:
             var b = _vector(n, ints, c + 1)
             for i in range(n):
                 fset(B, i, c, b.unsafe_get(i))
-        for layout in [FactorLayout.SIMPLICIAL, FactorLayout.SUPERNODAL]:
+        for layout in [FactorLayout.simplicial, FactorLayout.supernodal]:
             var F = SparseLDLT(A, layout=layout)
             var X = F.solve(B)
             if rows_of(X) != n or cols_of(X) != m:
@@ -1053,8 +1053,8 @@ def test_sparse_ldlt_solves_saddle_points() raises:
         var F = SparseLDLT(
             A,
             layout=(
-                FactorLayout.SUPERNODAL if ints[0] % 2
-                == 0 else FactorLayout.SIMPLICIAL
+                FactorLayout.supernodal if ints[0] % 2
+                == 0 else FactorLayout.simplicial
             ),
         )
         if F.num_regularized != 0:
@@ -1172,7 +1172,7 @@ def test_amg_cycle_is_a_valid_preconditioner() raises:
     def prop(ints: List[Int], n: Int, gs: Bool, coarse: Int) raises:
         var D = _graph(n, ints, True)
         var A = _csr(D)
-        var relax = Relaxation.GAUSS_SEIDEL if gs else Relaxation.CHEBYSHEV
+        var relax = Relaxation.gauss_seidel if gs else Relaxation.chebyshev
         var amg = SmoothedAggregation(A, relaxation=relax, coarse_size=coarse)
         var x = _vector(n, ints, 1)
         var y = _vector(n, ints, 2)

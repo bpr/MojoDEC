@@ -109,7 +109,7 @@ and assembly sound, and the solvers the limit:
   spectrum at 66k vertices was out of reach; only Rayleigh quotients
   could be checked.
 - **Mixed problems:** DarcyFlow now solves with `SparseLDLT`
-  (`spsolve(..., method=DirectMethod.SPARSE_LDLT)`); the block preconditioner above needs scalable H(grad) and H(curl)
+  (`spsolve(..., method=DirectMethod.sparse_ldlt)`); the block preconditioner above needs scalable H(grad) and H(curl)
   inverses.
 
 Decisions (2026-11-14):
@@ -590,7 +590,7 @@ codes for reading only.
    `docs/guide/sparse-direct.md`. 2D Laplacian, 90,601 unknowns: 128 ms
    to factor, 4 ms per solve (Jacobi-CG 249 ms); 3D 30³: 2.3 s, 11.9 M
    entries in L (supernodal territory). DarcyFlow on `SparseLDLT`
-   through `spsolve(..., method=DirectMethod.SPARSE_LDLT)`: one
+   through `spsolve(..., method=DirectMethod.sparse_ldlt)`: one
    refinement step per solve (now the default) takes its pressure error
    from 2.2e-14 to 4.4e-16 (dense LU: 7.8e-15). Implicit time steppers
    factor once (`StepSolver.AUTO`: when nnz(L) <= 8 nnz(S), i.e. 2D),
@@ -631,7 +631,7 @@ codes for reading only.
    Not yet: parallel (additive, colored multiplicative) smoothing, W
    cycles, typed overloads.
 6. **Supernodal factorization** when 3D factorization time matters.
-   **Done (2026-11-16):** `layout=FactorLayout.AUTO|SIMPLICIAL|SUPERNODAL`
+   **Done (2026-11-16):** `layout=FactorLayout.auto|SIMPLICIAL|SUPERNODAL`
    on `SparseLDLT`/`SparseCholesky` and the typed wrappers
    (`routines/supernodal.mojo`: faer's supernode partition, relaxation
    and patterns; left-looking with our own 8 x 4 register-tiled kernel).

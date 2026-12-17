@@ -39,7 +39,7 @@ docs = { cmd = "python docs/gen_api.py", depends-on = ["numojo"] }
 mojo = ">=1.3.0.dev0"
 # the linear algebra (github.com/bpr/molina); to work on both at once,
 # use { path = "../molina" } locally and don't commit it
-molina = { git = "https://github.com/bpr/molina", rev = "9e87f60a2724616cde61ed9be01af9356cf509b3" }
+molina = { git = "https://github.com/bpr/molina", rev = "1596aac70db4a918008098873910714b76cbe062" }
 max-core = ">=26.8.0.dev0"
 python = ">=3.12,<3.14"
 numpy = ">=2.5.4,<3"

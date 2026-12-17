@@ -115,7 +115,7 @@ def main() raises:
         values=known,
         fixed_first=boundary,
         fixed_second=pinned,
-        method=DirectMethod.SPARSE_LDLT,
+        method=DirectMethod.sparse_ldlt,
     )
     ref fluxes = solution.first  # TypedCochain[2, 1, PRIMAL]
     ref pressures = solution.second  # TypedCochain[2, 0, DUAL]

@@ -144,12 +144,12 @@ struct TypedSparseLDLT[
             Self.n, Self.in_k, Self.in_primal, Self.out_k, Self.out_primal
         ],
         *,
-        ordering: FillOrdering = FillOrdering.AMD,
+        ordering: FillOrdering = FillOrdering.amd,
         perm: Optional[List[Int]] = None,
         signs: Optional[List[Int]] = None,
         regularization: Float64 = 0,
         refinement_steps: Int = 1,
-        layout: FactorLayout = FactorLayout.AUTO,
+        layout: FactorLayout = FactorLayout.auto,
     ) raises:
         """Factor `A`; the options are `SparseLDLT`'s.
 
@@ -160,7 +160,7 @@ struct TypedSparseLDLT[
             signs: The expected sign of each pivot, by cell.
             regularization: The `delta` of dynamic regularization.
             refinement_steps: Iterative refinement steps per solve.
-            layout: Simplicial or supernodal `L`, or `AUTO` to choose.
+            layout: Simplicial or supernodal `L`, or `auto` to choose.
 
         Raises:
             As `SparseLDLT`.
@@ -267,10 +267,10 @@ struct TypedSparseCholesky[
         A: MatrixOp[
             Self.n, Self.in_k, Self.in_primal, Self.out_k, Self.out_primal
         ],
-        ordering: FillOrdering = FillOrdering.AMD,
+        ordering: FillOrdering = FillOrdering.amd,
         *,
         perm: Optional[List[Int]] = None,
-        layout: FactorLayout = FactorLayout.AUTO,
+        layout: FactorLayout = FactorLayout.auto,
     ) raises:
         """Factor `A`.
 
@@ -279,7 +279,7 @@ struct TypedSparseCholesky[
                 dual kind.
             ordering: The fill-reducing permutation.
             perm: A permutation to use instead of `ordering`.
-            layout: Simplicial or supernodal `L`, or `AUTO` to choose.
+            layout: Simplicial or supernodal `L`, or `auto` to choose.
 
         Raises:
             As `SparseCholesky`.
@@ -388,11 +388,11 @@ struct BlockSparseLDLT[
             Self.out2_p,
         ],
         *,
-        ordering: FillOrdering = FillOrdering.AMD,
+        ordering: FillOrdering = FillOrdering.amd,
         signs: Optional[List[Int]] = None,
         regularization: Float64 = 0,
         refinement_steps: Int = 1,
-        layout: FactorLayout = FactorLayout.AUTO,
+        layout: FactorLayout = FactorLayout.auto,
     ) raises:
         """Assemble and factor `A`; the options are `SparseLDLT`'s.
 
@@ -402,7 +402,7 @@ struct BlockSparseLDLT[
             signs: The expected sign of each pivot, by stacked unknown.
             regularization: The `delta` of dynamic regularization.
             refinement_steps: Iterative refinement steps per solve.
-            layout: Simplicial or supernodal `L`, or `AUTO` to choose.
+            layout: Simplicial or supernodal `L`, or `auto` to choose.
 
         Raises:
             As `SparseLDLT`.

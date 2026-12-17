@@ -39,8 +39,8 @@ def run(A: CSRMatrix, name: String, lay: FactorLayout, steps: Int) raises:
 
 def main() raises:
     var A2 = lap(SimplicialComplex(kuhn_grid([300, 300])), 0)
-    run(A2, "2d 300", FactorLayout.SUPERNODAL, 0)
-    run(A2, "2d 300", FactorLayout.SIMPLICIAL, 1)
+    run(A2, "2d 300", FactorLayout.supernodal, 0)
+    run(A2, "2d 300", FactorLayout.simplicial, 1)
     var A3 = lap(SimplicialComplex(kuhn_grid([30, 30, 30])), 0)
-    run(A3, "3d 30", FactorLayout.SUPERNODAL, 0)
-    run(A3, "3d 30", FactorLayout.SUPERNODAL, 1)
+    run(A3, "3d 30", FactorLayout.supernodal, 0)
+    run(A3, "3d 30", FactorLayout.supernodal, 1)

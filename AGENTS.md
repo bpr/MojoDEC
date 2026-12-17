@@ -325,7 +325,7 @@ plan). Key design points that span several files:
   cochains from another complex at `solve`; they overload `solve` on a
   `List` of cochains (`BlockSparseLDLT`: of `CochainPair`s), packed into
   one n x m solve (`_typed_solve_many`, `_columns_of`, `_column`).
-  `spsolve(..., method=DirectMethod.SPARSE_LDLT)` (CSR, `MatrixOp`,
+  `spsolve(..., method=DirectMethod.sparse_ldlt)` (CSR, `MatrixOp`,
   `BlockOp`, fixed cells) uses `SparseLDLT`; DarcyFlow does, and its
   pressures need the default refinement step to agree to 1e-14.
 - **Geometric multigrid** (`routines/gmg.mojo`, from the papers):
@@ -600,6 +600,6 @@ exactly; the other tests' meshes run serially.
   with `exclude_subset(fixed.dual())` plus `tc.dual_diagonal[...]`
   restricted to the same cells; DarcyFlow solves the mixed `BlockOp` with
   `spsolve(..., values=, fixed_first=, fixed_second=,
-  method=DirectMethod.SPARSE_LDLT)`: PyDEC's elimination (the same rows
+  method=DirectMethod.sparse_ldlt)`: PyDEC's elimination (the same rows
   and columns dropped, the same right-hand side), then the reduced saddle
   point factored sparsely with one refinement step (pressures to 4e-16).

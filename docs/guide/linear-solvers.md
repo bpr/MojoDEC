@@ -282,7 +282,7 @@ and $a_{21} = a_{12}^T$. Scaling one off-diagonal block breaks that, and
 `minres` raises. The DarcyFlow example prescribes some unknowns (boundary
 fluxes, one pressure). That reduced system is solved by the
 `spsolve(..., values=, fixed_first=, fixed_second=)` overload, with
-`method=DirectMethod.SPARSE_LDLT` (see [Sparse direct](sparse-direct.md));
+`method=DirectMethod.sparse_ldlt` (see [Sparse direct](sparse-direct.md));
 `minres` has no such overload yet.
 
 ### Preconditioned MINRES
@@ -492,9 +492,9 @@ largest Krylov space there is.
 
 The result's `stop` says why the iteration ended:
 
-- `StopReason.CONVERGED`: the test passed.
-- `StopReason.MAX_ITER`: the limit came first. The `x` is the last iterate.
-- `StopReason.BREAKDOWN`: the iteration cannot go on.
+- `StopReason.converged`: the test passed.
+- `StopReason.max_iter`: the limit came first. The `x` is the last iterate.
+- `StopReason.breakdown`: the iteration cannot go on.
   - In `cg`, $p^T A p \le 0$: $A$ is not positive definite on the Krylov
     space. A stiffness matrix with a negative Hodge-star entry (a mesh that
     is not well-centered) can do this; use `minres`.
