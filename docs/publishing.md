@@ -13,15 +13,15 @@ MojoDEC is packaged as a conda package with
   release that goes with the compiler (e.g. Mojo `1.3.0rc4` with MAX
   `26.8.0rc4`).
 - `numojo`. MojoDEC's API takes and returns NuMojo arrays.
-- molina, the linear algebra. It has no conda package yet, so the recipe
-  takes its sources as a second `source` entry (git, at `molina_rev`,
-  the commit `pixi.toml` pins), precompiles them, and ships
-  `molina.mojoc` and molina's NOTICE in the MojoDEC package. Once molina
-  is on a channel, depend on it instead.
+- `molina`, the linear algebra, pinned exactly (`molina_version`):
+  `mojodec.mojoc` is compiled against `molina.mojoc`, so it needs the
+  molina build made with the same compiler. molina has its own recipe
+  (`conda.recipe/` in the molina repository). molina is x86-64 Linux
+  only, so the recipe skips every other platform.
 - `python`, `numpy` and `matplotlib-base`, for `mojodec.vis`, which plots
   through Python interop. Code that doesn't plot never loads Python.
 
-Both `max-core` and `numojo` are listed under `build` as well as `host`
+`max-core`, `molina` and `numojo` are listed under `build` as well as `host`
 because the compiler only searches its own environment for imported
 `.mojoc` files.
 
@@ -41,12 +41,20 @@ against the patched copy in `third_party/numojo` (see
 
 ## Building locally
 
+Until molina is on modular-community, build its package first, from a
+molina checkout next to this one, and use its output directory as a
+channel:
+
 ```sh
+(cd ../molina && rattler-build build --recipe conda.recipe/recipe.yaml \
+  -c conda-forge -c https://conda.modular.com/max-nightly)
 rattler-build build --recipe conda.recipe/recipe.yaml \
-  -c conda-forge -c https://conda.modular.com/max-nightly
+  -c conda-forge -c https://conda.modular.com/max-nightly \
+  -c ../molina/output
 ```
 
-This builds the working tree, runs `conda.recipe/test_package.mojo` against
+The molina package must be built from the commit `pixi.toml` pins, with
+the same compiler. The second command builds the working tree, runs `conda.recipe/test_package.mojo` against
 the installed package, and writes `output/linux-64/mojodec-<version>-*.conda`.
 
 ## The modular-community channel
@@ -63,6 +71,8 @@ So MojoDEC can be submitted once both of these hold:
 
 1. `mojo-compiler 1.3.0` (and its `max-core`) is on the stable `max` channel.
 2. A `numojo` release supporting Mojo 1.3 is on modular-community.
+3. molina, built with that compiler, is on modular-community (submit it
+   first; see molina's `docs/publishing.md`).
 
 proptest, used by `tests/test_properties*.mojo`, is a test-only dependency
 and isn't needed by the package.
@@ -79,7 +89,7 @@ and isn't needed by the package.
        - git: https://github.com/bpr/MojoDEC.git
          rev: <full 40-character commit SHA>
      ```
-     and keep the second (molina);
+   - set `molina_version` to the molina release on modular-community;
    - set `numojo: package`, and `numojo_version` to the NuMojo release;
    - set `mojo_version` and `max_version` to the stable releases, e.g.
      `"1.3.0"` and `"26.8.0"`.
@@ -100,4 +110,5 @@ contain Python or other languages shouldn't apply.
 Bump `version` in `conda.recipe/recipe.yaml` and `pixi.toml`, set
 `build.number` back to 0, and update `rev` in the modular-community recipe.
 To rebuild the same version for a new Mojo release, change `mojo_version`
-and `max_version` and increment `build.number`.
+and `max_version` and increment `build.number`, after molina (and NuMojo)
+have been rebuilt for that release.

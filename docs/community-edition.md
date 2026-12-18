@@ -22,8 +22,9 @@ Status as of 2026-12-17: the stable channel has Mojo 1.2.0, and the newest
 `numojo` is 0.12.0 (Mojo 1.2). Mojo 1.3 is at its fourth release
 candidate, `1.3.0rc4` (on the nightly channel), which MojoDEC, molina,
 mogeometry and proptest are all pinned to. The recipe builds and passes its
-test from the working tree with `1.3.0rc4` and the vendored NuMojo
-(`numojo: vendored`).
+test from the working tree with `1.3.0rc4`, the vendored NuMojo
+(`numojo: vendored`), and a molina package built locally from molina's
+own recipe. molina is not on modular-community yet: it goes first.
 
 ## Checklist
 
@@ -44,11 +45,13 @@ test from the working tree with `1.3.0rc4` and the vendored NuMojo
 
 ### 2. Update for Mojo 1.3.0
 
-- [ ] In `pixi.toml`, raise the floors to the releases:
-      `mojo = ">=1.3.0,<2"` and `max-core = ">=26.8.0,<27"` (check the
-      MAX version that pairs with Mojo 1.3.0), and move `channels` to
-      `https://conda.modular.com/max` (keep `max-nightly` if you still
-      want nightlies).
+- [ ] In `pixi.toml`, move the pins from the release candidate to the
+      releases: `mojo = "==1.3.0"`, `max-core = "==26.8.0"` (check the
+      MAX version that pairs with Mojo 1.3.0), and the `mojo-compiler`
+      build variant `["1.3.0"]`; and move `channels` to
+      `https://conda.modular.com/max`. Keep the exact pins: with
+      `max-nightly` in `channels`, a range would pick up 1.4 nightlies.
+      Bump molina's `rev` to the commit released for 1.3.0.
 - [ ] Run `pixi install`, `pixi run test`, and `pixi run examples`, and fix
       anything 1.3.0 broke. The property tests need a proptest checkout
       (or the proptest package, once it's published).
@@ -65,14 +68,23 @@ test from the working tree with `1.3.0rc4` and the vendored NuMojo
 - [ ] Commit and push. Note the full 40-character hash: `git rev-parse HEAD`.
 - [ ] Optional: tag it, `git tag v0.1.0 && git push --tags`.
 
-### 3. Add the recipe to your modular-community fork
+### 3. Wait for molina
+
+- [ ] molina's recipe must be merged into modular-community, built with
+      Mojo 1.3.0, before MojoDEC's PR (see molina's
+      `docs/community-edition.md`). Check:
+      `pixi search -c https://prefix.dev/modular-community molina`.
+- [ ] Set `molina_version` in `conda.recipe/recipe.yaml` to that release,
+      and build the package against the channels above, without
+      `-c ../molina/output`.
+
+### 4. Add the recipe to your modular-community fork
 
 - [ ] Sync the fork with upstream and create a branch, e.g. `add-mojodec`.
 - [ ] Create `recipes/mojodec/` with copies of
       `conda.recipe/recipe.yaml` and `conda.recipe/test_package.mojo`.
 - [ ] In `recipes/mojodec/recipe.yaml`:
-  - [ ] Replace the first `source` entry (`path: ..`) with the pushed
-        commit, keeping the second (molina, at `molina_rev`):
+  - [ ] Replace the `source` entry (`path: ..`) with the pushed commit:
         ```yaml
         source:
           - git: https://github.com/bpr/MojoDEC.git
@@ -86,7 +98,7 @@ test from the working tree with `1.3.0rc4` and the vendored NuMojo
         -c https://prefix.dev/modular-community
       ```
 
-### 4. Open the pull request
+### 5. Open the pull request
 
 - [ ] Commit `recipes/mojodec/` and open a PR against
       `modular/modular-community`.
@@ -98,7 +110,7 @@ test from the working tree with `1.3.0rc4` and the vendored NuMojo
       be needed. If reviewers count the `docs/*.py` build scripts, set up
       CodeQL for the repository.
 
-### 5. After it's merged
+### 6. After it's merged
 
 - [ ] In `README.md`, replace the installation notes that build from a
       clone with install instructions: add
@@ -110,8 +122,9 @@ test from the working tree with `1.3.0rc4` and the vendored NuMojo
 - New MojoDEC version: bump `version` (recipe and `pixi.toml`), set
   `build.number: 0`, push, then update `rev` (and `version`) in
   `recipes/mojodec/recipe.yaml` and open a new PR.
-- New Mojo release, same MojoDEC: change `mojo_version` and `max_version`
-  (and `numojo_version` if NuMojo needed a new build), increment
+- New Mojo release, same MojoDEC: once molina (and NuMojo) are rebuilt
+  for it, change `mojo_version` and `max_version` (and `molina_version`
+  or `numojo_version` if they needed a new version), increment
   `build.number`, and open a PR. The compiler and MAX are pinned exactly
   because a `.mojoc` only loads in the compiler that built it.
 

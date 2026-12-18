@@ -88,8 +88,9 @@ there); `mojodec/prelude.mojo` is the small common subset.
   self-update`) and installs as `molina.mojoc` in the environment, so it
   needs no `-I`. `[workspace.build-variants] mojo-compiler` must equal
   the locked `mojo` version (a `.mojoc` loads only in the compiler that
-  built it): update both together, and `molina_rev` in
-  `conda.recipe/recipe.yaml` with the `rev`. To change molina: commit
+  built it): update both together. The conda package depends on the
+  `molina` package instead (`molina_version` in
+  `conda.recipe/recipe.yaml`; see `docs/publishing.md`). To change molina: commit
   and push there, then bump `rev` here and `pixi install`. To work on
   both at once, set `molina = { path = "../molina" }` and don't commit
   it.

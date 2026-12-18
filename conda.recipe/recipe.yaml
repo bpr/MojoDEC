@@ -1,9 +1,13 @@
 # rattler-build recipe for MojoDEC. See docs/publishing.md.
 #
-# Local build (from the repository root; builds the working tree):
+# MojoDEC depends on the molina package. Until molina is on
+# modular-community, build molina's package first (in ../molina, with its
+# own conda.recipe) and add its output directory as a channel. Local build
+# (from the repository root; builds the working tree):
 #
 #   rattler-build build --recipe conda.recipe/recipe.yaml \
-#     -c conda-forge -c https://conda.modular.com/max-nightly
+#     -c conda-forge -c https://conda.modular.com/max-nightly \
+#     -c ../molina/output
 #
 # NuMojo: with `numojo: vendored` (the default here) the package is built
 # against third_party/numojo and also installs its numojo.mojoc, because no
@@ -24,8 +28,9 @@ context:
   numojo: vendored
   # placeholder: set to the first NuMojo release that supports Mojo 1.3
   numojo_version: "0.13.0"
-  # molina, the linear algebra: the commit pixi.toml's dependency names
-  molina_rev: "16e96049959a9957519d718001b77710a03f4b9c"
+  # molina, the linear algebra: mojodec.mojoc is compiled against
+  # molina.mojoc, so molina is pinned exactly (built with the same compiler)
+  molina_version: "0.1.0"
 
 package:
   name: mojodec
@@ -34,18 +39,14 @@ package:
 source:
   - path: ..
     use_gitignore: true
-  - git: https://github.com/bpr/molina.git
-    rev: ${{ molina_rev }}
-    target_directory: molina
 
 build:
   number: 0
+  skip:
+    # molina, which MojoDEC builds on, is x86-64 Linux only
+    - not (linux and x86_64)
   script:
     - mkdir -p build ${{ PREFIX }}/lib/mojo
-    # molina, the linear algebra MojoDEC builds on, ships in this package
-    # until it has a conda package of its own (its sources are in molina/)
-    - mojo precompile molina/molina -o build/molina.mojoc
-    - cp build/molina.mojoc ${{ PREFIX }}/lib/mojo/molina.mojoc
     - if: numojo == "vendored"
       then:
         - mojo precompile third_party/numojo -o build/numojo.mojoc
@@ -56,22 +57,25 @@ build:
 
 requirements:
   # the compiler finds imported .mojoc files in its own environment, so
-  # what mojodec imports (max, numojo) is in build as well as host
+  # what mojodec imports (max, molina, numojo) is in build as well as host
   build:
     - mojo-compiler ==${{ mojo_version }}
     - max-core ==${{ max_version }}
+    - molina ==${{ molina_version }}
     - if: numojo == "package"
       then:
         - numojo ==${{ numojo_version }}
   host:
     - mojo-compiler ==${{ mojo_version }}
     - max-core ==${{ max_version }}
+    - molina ==${{ molina_version }}
     - if: numojo == "package"
       then:
         - numojo ==${{ numojo_version }}
   run:
     - mojo-compiler ==${{ mojo_version }}
     - max-core ==${{ max_version }}
+    - molina ==${{ molina_version }}
     - if: numojo == "package"
       then:
         - numojo ==${{ numojo_version }}
@@ -91,7 +95,6 @@ tests:
   - package_contents:
       files:
         - lib/mojo/mojodec.mojoc
-        - lib/mojo/molina.mojoc
 
 about:
   homepage: https://github.com/bpr/MojoDEC
@@ -101,7 +104,6 @@ about:
   license_file:
     - LICENSE
     - NOTICE
-    - molina/NOTICE
   summary: Discrete exterior calculus for Mojo, largely inspired by PyDEC
   description: |
     MojoDEC implements Discrete Exterior Calculus (DEC) and lowest order
