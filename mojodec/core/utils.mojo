@@ -8,7 +8,7 @@ Array helpers (`mojodec.core.utils`).
 Small conveniences over the arrays used throughout MojoDEC.
 
 MojoDEC stores integer arrays (simplex arrays, cube arrays, index lists) as
-NuMojo's `NDArray[DType.int]` and real arrays (vertices, volumes, cochain
+`IntArray` (`mojodec.core.iarray`) and real arrays (vertices, volumes, cochain
 values) as `RealArray` (`molina.real_array`, the linear algebra's
 type). All arrays built here are C-contiguous, so element `(i, j)` of an
 `r x c` array lives at flat offset `i * c + j`. The `RealArray` builders
@@ -17,9 +17,9 @@ are `molina.utils`'s, re-exported here.
 """
 
 from std.math import sqrt
-import numojo as nm
-from numojo.prelude import *
+from std.random import randint, random_float64
 
+from mojodec.core.iarray import IArray, IntArray
 from molina.parallel import chunk_scratch, num_chunks, parallel_ranges
 from molina.real_array import RealArray
 from molina.utils import (
@@ -36,9 +36,6 @@ from molina.utils import (
     scaled,
 )
 
-comptime IntArray = NDArray[DType.int]
-"""A C-contiguous array of machine integers."""
-
 
 def int_array(rows: Int, cols: Int) raises -> IntArray:
     """A zero-filled `rows x cols` integer array.
@@ -51,9 +48,9 @@ def int_array(rows: Int, cols: Int) raises -> IntArray:
         A `rows x cols` array of zeros.
 
     Raises:
-        If NuMojo cannot allocate the array.
+        If a dimension is negative.
     """
-    return nm.zeros[DType.int](Shape(rows, cols))
+    return IntArray.zeros(rows, cols)
 
 
 def int_vector(n: Int) raises -> IntArray:
@@ -66,9 +63,9 @@ def int_vector(n: Int) raises -> IntArray:
         A length-`n` array of zeros.
 
     Raises:
-        If NuMojo cannot allocate the array.
+        If a dimension is negative.
     """
-    return nm.zeros[DType.int](Shape(n))
+    return IntArray.zeros(n)
 
 
 def int_array_from_rows(rows: List[List[Int]], cols: Int) raises -> IntArray:
@@ -82,8 +79,7 @@ def int_array_from_rows(rows: List[List[Int]], cols: Int) raises -> IntArray:
         A `len(rows) x cols` integer array.
 
     Raises:
-        If a row does not have `cols` entries, or NuMojo cannot allocate
-            the array.
+        If a row does not have `cols` entries.
     """
     var a = int_array(len(rows), cols)
     for i in range(len(rows)):
@@ -94,39 +90,9 @@ def int_array_from_rows(rows: List[List[Int]], cols: Int) raises -> IntArray:
     return a^
 
 
-def from_ndarray(a: NDArray[DType.float64]) raises -> RealArray:
-    """A `RealArray` copy of a NuMojo array of rank 1 or 2.
-
-    Args:
-        a: The NuMojo array (any layout).
-
-    Returns:
-        The same entries and shape, C-contiguous.
-
-    Raises:
-        If `a` has rank 0 or above 2.
-    """
-    if a.ndim == 1:
-        var n = Int(a.shape.unsafe_get(0))
-        var out = RealArray.zeros(n)
-        for i in range(n):
-            out.unsafe_set(i, a.item(i))
-        return out^
-    if a.ndim == 2:
-        var r = Int(a.shape.unsafe_get(0))
-        var c = Int(a.shape.unsafe_get(1))
-        var out = RealArray.zeros(r, c)
-        for i in range(r):
-            for j in range(c):
-                out.unsafe_set(i * c + j, a.item(i, j))
-        return out^
-    raise Error(String("from_ndarray: rank ", a.ndim, " (1 or 2 needed)"))
-
-
 def real_array_from_string(text: String) raises -> RealArray:
-    """A real array from NumPy-style text, `"[[0, 0], [1, 0]]"` or
-    `"[1.5, 2]"`, parsed by NuMojo's `fromstring` (so write no exponents:
-    it reads `1e4` as 14).
+    """Parses a real array from NumPy-style text, `"[[0, 0], [1, 0]]"` or
+    `"[1.5, 2]"`.
 
     Args:
         text: Nested brackets of numbers, rank 1 or 2.
@@ -135,29 +101,143 @@ def real_array_from_string(text: String) raises -> RealArray:
         The array.
 
     Raises:
-        If the text does not parse, or has rank above 2.
+        Error: If the text does not parse, or has rank 0 or above 2.
     """
-    return from_ndarray(nm.fromstring[DType.float64](text))
+    var a = IArray[DType.float64].from_string(text)
+    if a.ndim == 1:
+        return RealArray(values=a.to_list())
+    if a.ndim == 2:
+        return RealArray(a.rows(), a.cols(), values=a.to_list())
+    raise Error(t"real_array_from_string: rank {a.ndim} (1 or 2 needed)")
 
 
-def to_ndarray(a: RealArray) raises -> NDArray[DType.float64]:
-    """A NuMojo copy of a `RealArray`, for NuMojo's routines and I/O.
+def real_array_from_iarray(a: IArray[DType.float64]) raises -> RealArray:
+    """Copies a `Float64` array of rank 1 or 2 into a `RealArray`.
 
     Args:
         a: The array.
 
     Returns:
-        The same entries and shape, as `NDArray[DType.float64]`.
+        The same entries and shape.
 
     Raises:
-        If NuMojo cannot allocate the array.
+        Error: If `a` has rank 0 or above 2.
     """
-    var out = nm.zeros[DType.float64](
-        Shape(a.rows()) if a.ndim == 1 else Shape(a.rows(), a.cols())
-    )
+    if a.ndim == 1:
+        return RealArray(values=a.to_list())
+    if a.ndim == 2:
+        return RealArray(a.rows(), a.cols(), values=a.to_list())
+    raise Error(t"real_array_from_iarray: rank {a.ndim} (1 or 2 needed)")
+
+
+def iarray_from_real_array(a: RealArray) raises -> IArray[DType.float64]:
+    """Copies a `RealArray` into an `IArray[DType.float64]`, for the array
+    writers.
+
+    Args:
+        a: The array.
+
+    Returns:
+        The same entries and shape.
+
+    Raises:
+        Error: Never in practice; the shape is that of `a`.
+    """
+    var values = List[Float64](capacity=a.size)
     for i in range(a.size):
-        out.unsafe_set(i, a.unsafe_get(i))
+        values.append(a.unsafe_get(i))
+    if a.ndim == 1:
+        return IArray[DType.float64](values=values^)
+    return IArray[DType.float64]([a.rows(), a.cols()], values=values^)
+
+
+def random_real_vector(n: Int) raises -> RealArray:
+    """Returns a vector of `n` samples from the uniform distribution on
+    `[0, 1)`, drawn from `std.random`'s global generator.
+
+    The samples are `random_float64(0, 1)` in order, as NuMojo's
+    `random.rand` drew them, so a `std.random.seed(s)` call before gives
+    the arrays NuMojo gave after `numojo.random.seed(s)`.
+
+    Args:
+        n: The length.
+
+    Returns:
+        The random vector.
+
+    Raises:
+        Error: If `n` is negative.
+    """
+    var out = RealArray.zeros(n)
+    for i in range(n):
+        out.unsafe_set(i, random_float64(0, 1))
     return out^
+
+
+def random_real_array(rows: Int, cols: Int) raises -> RealArray:
+    """Returns a `rows x cols` matrix of samples from the uniform
+    distribution on `[0, 1)`, drawn row by row from `std.random`'s global
+    generator as `random_real_vector` draws them.
+
+    Args:
+        rows: The number of rows.
+        cols: The number of columns.
+
+    Returns:
+        The random matrix.
+
+    Raises:
+        Error: If `rows` or `cols` is negative.
+    """
+    var out = RealArray.zeros(rows, cols)
+    for i in range(rows * cols):
+        out.unsafe_set(i, random_float64(0, 1))
+    return out^
+
+
+def random_int_array(
+    rows: Int, cols: Int, low: Int, high: Int
+) raises -> IntArray:
+    """Returns a `rows x cols` matrix of integers drawn uniformly from
+    `[low, high)` by `std.random`'s global generator.
+
+    The entries come from one `randint` call over the whole array, as
+    NuMojo's `random.randint` drew them.
+
+    Args:
+        rows: The number of rows.
+        cols: The number of columns.
+        low: The smallest value.
+        high: One past the largest value.
+
+    Returns:
+        The random matrix.
+
+    Raises:
+        Error: If `rows` or `cols` is negative, or `high <= low`.
+    """
+    if high <= low:
+        raise Error(t"random_int_array: empty range [{low}, {high})")
+    var out = IntArray(unsafe_uninit_shape=[rows, cols])
+    randint[DType.int](
+        ptr=out.unsafe_ptr(), size=out.size, low=low, high=high - 1
+    )
+    return out^
+
+
+def int_array_from_string(text: String) raises -> IntArray:
+    """Parses an integer array from NumPy-style text, `"[[0, 1], [1, 2]]"`.
+
+    Args:
+        text: Nested brackets of integers, of any rank.
+
+    Returns:
+        The array.
+
+    Raises:
+        Error: If the text does not parse.
+    """
+    return IntArray.from_string(text)
 
 
 def int_vector_from_list(values: List[Int]) raises -> IntArray:
@@ -170,7 +250,7 @@ def int_vector_from_list(values: List[Int]) raises -> IntArray:
         A 1-D array of length `len(values)`.
 
     Raises:
-        If NuMojo cannot allocate the array.
+        If a dimension is negative.
     """
     var a = int_vector(len(values))
     for i in range(len(values)):
@@ -179,7 +259,7 @@ def int_vector_from_list(values: List[Int]) raises -> IntArray:
 
 
 @always_inline
-def rows_of[dt: DType](a: NDArray[dt]) -> Int:
+def rows_of[dt: DType](a: IArray[dt]) -> Int:
     """Length of the first axis (0 for a 0-d array).
 
     Parameters:
@@ -221,7 +301,7 @@ def cols_of(a: RealArray) -> Int:
 
 
 @always_inline
-def cols_of[dt: DType](a: NDArray[dt]) -> Int:
+def cols_of[dt: DType](a: IArray[dt]) -> Int:
     """Length of the second axis (1 for a 1-D array).
 
     Parameters:
@@ -330,7 +410,7 @@ def take_int_rows(a: IntArray, rows: List[Int]) raises -> IntArray:
         A `len(rows) x cols_of(a)` array.
 
     Raises:
-        If NuMojo cannot allocate the array.
+        If a dimension is negative.
     """
     var c = cols_of(a)
     var out = int_array(len(rows), c)
@@ -595,7 +675,7 @@ def unique_sorted_rows(a: IntArray) raises -> IntArray:
         The distinct rows of `a`, in order.
 
     Raises:
-        If NuMojo cannot allocate the array.
+        If a dimension is negative.
     """
     var keep = List[Int]()
     for i in range(rows_of(a)):
@@ -608,11 +688,7 @@ def _copy_with_bounds(a: IntArray, mut lo: Int, mut hi: Int) raises -> IntArray:
     """A copy of the non-empty array `a`, setting `lo` and `hi` to its
     smallest and largest entries: one pass, in SIMD, and in parallel for
     large arrays."""
-    if not a.flags.C_CONTIGUOUS:
-        lo = min_entry(a)
-        hi = max_entry(a)
-        return a.copy()
-    var out = IntArray(a.shape)
+    var out = IntArray(unsafe_uninit_shape=a.shape.copy())
     var dst = out.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
     _scan_bounds[True](a, dst, lo, hi)
     return out^
@@ -621,10 +697,6 @@ def _copy_with_bounds(a: IntArray, mut lo: Int, mut hi: Int) raises -> IntArray:
 def _bounds(a: IntArray, mut lo: Int, mut hi: Int) raises:
     """Set `lo` and `hi` to the smallest and largest entries of the
     non-empty array `a`, in SIMD, and in parallel for large arrays."""
-    if not a.flags.C_CONTIGUOUS:
-        lo = min_entry(a)
-        hi = max_entry(a)
-        return
     _scan_bounds[False](a, _no_copy(a), lo, hi)
 
 
@@ -733,7 +805,7 @@ def vstack_int(a: IntArray, b: IntArray) raises -> IntArray:
         A `(rows_of(a) + rows_of(b)) x cols_of(a)` array.
 
     Raises:
-        If the column counts differ, or NuMojo cannot allocate the array.
+        If the column counts differ.
     """
     if cols_of(a) != cols_of(b):
         raise Error("vstack_int: column counts differ")

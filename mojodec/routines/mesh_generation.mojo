@@ -31,8 +31,6 @@ print(torus.betti_numbers())                            # [1, 2, 1]
 from std.bit import pop_count
 from std.math import cos, isfinite, pi, sin, sqrt
 
-import numojo as nm
-from numojo.prelude import *
 
 from mojodec.core.mesh import SimplicialMesh
 from molina.parallel import chunk_scratch, num_chunks, parallel_ranges
@@ -156,7 +154,7 @@ def cube_grid(dims: List[Int]) raises -> CubeGrid:
     shape.append(num_cubes)
     for _ in range(N):
         shape.append(2)
-    var indices = nm.zeros[DType.int](NDArrayShape(shape))
+    var indices = IntArray.zeros(shape^)
     var corners = 1 << N
     var corner = List[Int](length=N, fill=0)
     for c in range(num_cubes):

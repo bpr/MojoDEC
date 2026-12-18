@@ -7,9 +7,9 @@ from std.testing import (
     assert_true,
 )
 
-import numojo as nm
-from numojo.prelude import *
 
+from mojodec.core.iarray import IntArray
+from mojodec.core.utils import int_array_from_string
 from mojodec.core.abstract_simplicial_complex import AbstractSimplicialComplex
 from mojodec.core.mesh import RegularCubeMesh
 from mojodec.core.regular_cube_complex import RegularCubeComplex
@@ -100,14 +100,14 @@ def test_euler_characteristic() raises:
         ).euler_characteristic(),
         0,
     )
-    var bitmap = nm.ones[DType.int](Shape(3, 3))
-    bitmap[Item(1, 1)] = 0  # an annulus
+    var bitmap = IntArray.ones([3, 3])
+    bitmap[1, 1] = 0  # an annulus
     assert_equal(
         RegularCubeComplex(RegularCubeMesh(bitmap)).euler_characteristic(), 0
     )
     # the boundary of a triangle: a circle
-    var circle = List[nm.NDArray[DType.int]]()
-    circle.append(nm.fromstring[DType.int]("[[0,1],[1,2],[0,2]]"))
+    var circle = List[IntArray]()
+    circle.append(int_array_from_string("[[0,1],[1,2],[0,2]]"))
     assert_equal(AbstractSimplicialComplex(circle).euler_characteristic(), 0)
 
 
@@ -186,7 +186,7 @@ def test_quality() raises:
         real_array_from_string(
             "[[0,0],[1,0],[0.5,0.8660254037844386],[2,0],[2,1],[4,0],[3,0.2]]"
         ),
-        nm.fromstring[DType.int]("[[0,1,2],[1,3,4],[3,5,6]]"),
+        int_array_from_string("[[0,1,2],[1,3,4],[3,5,6]]"),
     )
     var w = well_centeredness(sc)
     # equilateral
@@ -197,7 +197,7 @@ def test_quality() raises:
     # stored circumcenters (geometry) and recomputed ones (none) agree,
     # whatever the vertex order of the elements
     var verts = sc.vertices().copy()
-    var flipped = nm.fromstring[DType.int]("[[2,1,0],[4,1,3],[6,5,3]]")
+    var flipped = int_array_from_string("[[2,1,0],[4,1,3],[6,5,3]]")
     var with_geometry = well_centeredness(SimplicialComplex(verts, flipped))
     var without = well_centeredness(
         SimplicialComplex(verts, flipped, compute_geometry=False)
@@ -256,7 +256,7 @@ def test_unused_vertices_and_small_angles() raises:
     for i in range(4):
         W.unsafe_set((i + 1) * 2, cos(angles[i]))
         W.unsafe_set((i + 1) * 2 + 1, sin(angles[i]))
-    var F = nm.zeros[DType.int](Shape(4, 3))
+    var F = IntArray.zeros(4, 3)
     for i in range(4):
         F.unsafe_set(i * 3 + 1, Scalar[DType.int](i + 1))
         F.unsafe_set(i * 3 + 2, Scalar[DType.int]((i + 1) % 4 + 1))

@@ -7,9 +7,8 @@ from std.testing import (
     assert_true,
 )
 
-import numojo as nm
-from numojo.prelude import *
 
+from mojodec.core.utils import int_array_from_string
 from molina.diagonal import DiagonalOperator
 from mojodec.core.mesh import SimplicialMesh
 from molina.sparse import CSRMatrix
@@ -99,7 +98,7 @@ def equilateral(subdivisions: Int) raises -> TypedComplex[2]:
     """An equilateral triangle of side 1 cut into equilateral triangles."""
     var mesh = SimplicialMesh(
         real_array_from_string("[[0, 0], [1, 0], [0.5, 0.8660254037844386]]"),
-        nm.fromstring[DType.int]("[[0, 1, 2]]"),
+        int_array_from_string("[[0, 1, 2]]"),
     )
     for _ in range(subdivisions):
         mesh = loop_subdivision(mesh)

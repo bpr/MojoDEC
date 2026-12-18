@@ -3,6 +3,10 @@
 Topics that go beyond the API reference: the mathematics behind a feature,
 how to use it, and what can go wrong.
 
+- **[Arrays](arrays.md)**: `RealArray` for reals, `IntArray` and
+  `IArray[dtype]` for integers and file I/O; layout, checked and flat
+  access, building, reading and writing any dtype, seeded random arrays,
+  and moving code from NuMojo.
 - **[Orientation and pseudomanifolds](orientation.md)**: what a coherent
   orientation is, why DEC's dual operators need it, what the
   `SimplicialComplex` constructor checks, and fixing a mesh with

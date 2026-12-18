@@ -5,7 +5,7 @@
 Runs that are minutes apart differ by up to 30% on a desktop; alternating
 the two binaries in one session is what makes a 10% change visible.
 Build OLD_BIN from a git worktree of the earlier commit with
-`mojo build -D ASSERT=none -I . -I build benchmarks/compare/mojodec_bench.mojo`.
+`mojo build -D ASSERT=none -I . benchmarks/compare/mojodec_bench.mojo`.
 """
 import json
 import os

@@ -6,9 +6,8 @@ from std.testing import (
     assert_true,
 )
 
-import numojo as nm
-from numojo.prelude import *
 
+from mojodec.core.utils import int_array_from_string
 from mojodec.core.abstract_simplicial_complex import AbstractSimplicialComplex
 from mojodec.core.cell_set import CellComplex, CellSet
 from mojodec.core.chain_complex import ChainComplex
@@ -50,7 +49,7 @@ from mojodec.core.utils import real_array, real_array_from_string
 def triangle() raises -> SimplicialComplex:
     return SimplicialComplex(
         real_array_from_string("[[0,0],[1,0],[0,1]]"),
-        nm.fromstring[DType.int]("[[0,1,2]]"),
+        int_array_from_string("[[0,1,2]]"),
     )
 
 
@@ -248,9 +247,7 @@ def test_chain_complex() raises:
 def test_other_complexes() raises:
     # a 3x3 grid of squares: the link of the middle vertex is the ring of
     # 8 vertices and 8 edges around its 4 squares
-    var rcc = RegularCubeComplex(
-        RegularCubeMesh(nm.ones[DType.int](Shape(3, 3)))
-    )
+    var rcc = RegularCubeComplex(RegularCubeMesh(IntArray.ones([3, 3])))
     var middle = -1
     for v in range(rcc[0].cube_array.shape[0]):
         if (
@@ -266,8 +263,8 @@ def test_other_complexes() raises:
     assert_true(lk == link_of(rcc.chain_complex(), cells(rcc, [[middle]])))
     # the boundary of a triangle, as an abstract complex: a vertex's link
     # is the two other vertices
-    var circle = List[nm.NDArray[DType.int]]()
-    circle.append(nm.fromstring[DType.int]("[[0,1],[1,2],[0,2]]"))
+    var circle = List[IntArray]()
+    circle.append(int_array_from_string("[[0,1],[1,2],[0,2]]"))
     var asc = AbstractSimplicialComplex(circle)
     assert_cells(asc.link(cells(asc, [[0]])), [[1, 2], []])
     # top simplices keep their given order, so edge 2 is [0, 2]
@@ -335,15 +332,13 @@ def test_boundary_of_a_solid() raises:
 
 
 def test_cube_boundary() raises:
-    var rcc = RegularCubeComplex(
-        RegularCubeMesh(nm.ones[DType.int](Shape(3, 3)))
-    )
+    var rcc = RegularCubeComplex(RegularCubeMesh(IntArray.ones([3, 3])))
     var bd = rcc.boundary_cells()
     assert_equal(len(bd[0]), 12)
     assert_equal(len(bd[1]), 12)
     assert_equal(len(rcc.interior_cells()[0]), 4)
-    var circle = List[nm.NDArray[DType.int]]()
-    circle.append(nm.fromstring[DType.int]("[[0,1],[1,2],[0,2]]"))
+    var circle = List[IntArray]()
+    circle.append(int_array_from_string("[[0,1],[1,2],[0,2]]"))
     assert_cells(AbstractSimplicialComplex(circle).boundary_cells(), [[], []])
 
 
@@ -436,11 +431,11 @@ def test_orientation_of_pieces() raises:
     # two triangles touching at a vertex (no shared edge), and a separate
     # coherent pair
     var V = real_array(8, 2)
-    var S = nm.fromstring[DType.int]("[[0,1,2],[2,3,4],[5,6,7],[6,5,4]]")
+    var S = int_array_from_string("[[0,1,2],[2,3,4],[5,6,7],[6,5,4]]")
     assert_true(all_ones(coherent_orientation(S).value()))
     _ = SimplicialComplex(SimplicialMesh(V, S), compute_geometry=False)
     # the second pair with one triangle reversed
-    var T = nm.fromstring[DType.int]("[[0,1,2],[2,3,4],[5,6,7],[5,6,4]]")
+    var T = int_array_from_string("[[0,1,2],[2,3,4],[5,6,7],[5,6,4]]")
     with assert_raises(contains="elements 2 and 3 induce the same"):
         _ = SimplicialComplex(SimplicialMesh(V, T), compute_geometry=False)
     var signs = coherent_orientation(T).value().copy()
@@ -456,9 +451,7 @@ def test_orientation_of_pieces() raises:
 def test_moebius_band_is_rejected() raises:
     # the 5-vertex Moebius band: triangles {i, i+1, i+2} mod 5
     var V = real_array(5, 3)
-    var S = nm.fromstring[DType.int](
-        "[[0,1,2],[1,2,3],[2,3,4],[3,4,0],[4,0,1]]"
-    )
+    var S = int_array_from_string("[[0,1,2],[1,2,3],[2,3,4],[3,4,0],[4,0,1]]")
     var mesh = SimplicialMesh(V, S)
     assert_false(Bool(coherent_orientation(S)))
     with assert_raises(contains="not orientable"):
@@ -470,7 +463,7 @@ def test_moebius_band_is_rejected() raises:
 def test_non_pseudomanifold_is_rejected() raises:
     # three triangles on one edge
     var V = real_array(5, 3)
-    var S = nm.fromstring[DType.int]("[[0,1,2],[1,0,3],[0,1,4]]")
+    var S = int_array_from_string("[[0,1,2],[1,0,3],[0,1,4]]")
     with assert_raises(contains="the face [0, 1] is shared by 3 elements"):
         _ = SimplicialComplex(SimplicialMesh(V, S), compute_geometry=False)
     with assert_raises(contains="not a pseudomanifold"):
@@ -478,17 +471,17 @@ def test_non_pseudomanifold_is_rejected() raises:
     with assert_raises(contains="not a pseudomanifold"):
         _ = orient_coherently(SimplicialMesh(V, S))
     # three edges at a vertex
-    var E = nm.fromstring[DType.int]("[[0,1],[0,2],[0,3]]")
+    var E = int_array_from_string("[[0,1],[0,2],[0,3]]")
     with assert_raises(contains="the face [0] is shared by 3"):
         _ = SimplicialComplex(SimplicialMesh(V, E), compute_geometry=False)
     # a path of edges must run head to tail
-    var path = nm.fromstring[DType.int]("[[0,1],[2,1],[2,3]]")
+    var path = int_array_from_string("[[0,1],[2,1],[2,3]]")
     with assert_raises(contains="orient_coherently"):
         _ = SimplicialComplex(SimplicialMesh(V, path), compute_geometry=False)
     var fixed = orient_coherently(SimplicialMesh(V, path))
     _ = SimplicialComplex(fixed, compute_geometry=False)
     # dimension 0: points are trivially oriented
-    var P = nm.fromstring[DType.int]("[[0],[1],[2]]")
+    var P = int_array_from_string("[[0],[1],[2]]")
     assert_equal(len(coherent_orientation(P).value()), 3)
     _ = SimplicialComplex(SimplicialMesh(V, P), compute_geometry=False)
 

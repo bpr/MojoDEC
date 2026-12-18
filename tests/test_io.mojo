@@ -1,3 +1,4 @@
+from std.random import random_float64, seed
 from std.testing import (
     TestSuite,
     assert_equal,
@@ -8,9 +9,8 @@ from std.testing import (
 )
 
 from std.memory import bitcast
-import numojo as nm
-from numojo.prelude import *
 
+from mojodec.core.iarray import IArray
 from mojodec.core.simplex import Simplex
 from mojodec.core.simplicial_complex import SimplicialComplex
 from molina.sparse import CSRMatrix
@@ -129,7 +129,7 @@ def test_geometry_on_meshes() raises:
 
 
 def test_dense_roundtrip() raises:
-    nm.random.seed(0)
+    seed(0)
     var shapes: List[List[Int]] = [
         [2, 2],
         [3, 3],
@@ -140,9 +140,11 @@ def test_dense_roundtrip() raises:
     ]
     var formats: List[ArrayFormat] = [.BINARY, .ASCII, .BASIC]
     for ref sh in shapes:
-        # NuMojo arrays, of any rank (RealArray is rank 1 or 2)
-        var A = nm.random.rand[f64](NDArrayShape(sh))
-        var Ai = nm.zeros[DType.int32](NDArrayShape(sh))
+        # IArrays, of any rank (RealArray is rank 1 or 2)
+        var A = IArray[DType.float64].zeros(sh.copy())
+        for j in range(A.size):
+            A.unsafe_set(j, random_float64(0, 1))
+        var Ai = IArray[DType.int32].zeros(sh.copy())
         for j in range(Ai.size):
             Ai.unsafe_set(j, Int32(j * 7 - 3))
         for ref fmt in formats:
@@ -161,7 +163,7 @@ def test_dense_roundtrip() raises:
 
 def test_int64_precision() raises:
     # integers above 2^53 do not survive a trip through Float64
-    var A = nm.zeros[DType.int64](Shape(3))
+    var A = IArray[DType.int64].zeros(3)
     A.unsafe_set(0, Int64(1) << 62)
     A.unsafe_set(1, (Int64(1) << 53) + 1)
     A.unsafe_set(2, -((Int64(1) << 60) + 7))
@@ -177,8 +179,8 @@ def test_int64_precision() raises:
 
 def test_binary_conversions() raises:
     # stored float32 and int32 read as float64 and int; float64 as int32
-    var F = nm.zeros[DType.float32](Shape(2, 2))
-    var I = nm.zeros[DType.int32](Shape(4))
+    var F = IArray[DType.float32].zeros(2, 2)
+    var I = IArray[DType.int32].zeros(4)
     for j in range(4):
         F.unsafe_set(j, Float32(j) + 0.5)
         I.unsafe_set(j, Int32(-j * 1000))
@@ -444,7 +446,7 @@ def test_hostile_dims_and_narrow_types() raises:
     with assert_raises(contains="negative dims"):
         _ = read_array(TMP)
     # a float32 that Mojo prints with a digit too few
-    var A = nm.zeros[DType.float32](Shape(1, 1))
+    var A = IArray[DType.float32].zeros(1, 1)
     A.unsafe_set(0, bitcast[DType.float32](UInt32(4274181095)))
     var formats: List[ArrayFormat] = [.ASCII, .BASIC]
     for fmt in formats:

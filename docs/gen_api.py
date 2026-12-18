@@ -13,7 +13,7 @@ link to their pages; molina's (its own package, with its own reference)
 appear as code. The pages read on GitHub as they are, and `pixi run
 docs-site` builds them into a searchable site with MkDocs.
 
-Run from the repository root, after `pixi run numojo`.
+Run from the repository root.
 """
 
 import json
@@ -44,11 +44,11 @@ def load(json_paths=()):
         for name in PACKAGE_NAMES:
             out = os.path.join(tmp, name + ".json")
             proc = subprocess.run(
-                ["mojo", "doc", "-I", ".", "-I", "build", "-o", out, name],
+                ["mojo", "doc", "-I", ".", "-o", out, name],
                 cwd=ROOT, capture_output=True, text=True,
             )
             if proc.returncode != 0:
-                sys.exit(proc.stdout + proc.stderr + "\nmojo doc failed (did `pixi run numojo` run?)")
+                sys.exit(proc.stdout + proc.stderr + "\nmojo doc failed")
             with open(out) as f:
                 docs.append(json.load(f))
     return docs

@@ -14,8 +14,6 @@
 
 from std.python import Python
 
-import numojo as nm
-from numojo.prelude import *
 
 from mojodec import (
     DUAL,

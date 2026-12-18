@@ -8,8 +8,9 @@ CLAUDE.md.
 
 MojoDEC is largely inspired by PyDEC (Discrete Exterior Calculus). It runs
 on Mojo 1.3, using
-its own `RealArray` (real vectors and matrices) and NuMojo integer arrays
-in place of PyDEC's NumPy arrays, and its own `CSRMatrix` in place of
+its own `RealArray` (real vectors and matrices) and `IntArray` (integer
+arrays; `IArray[dtype]` for the other dtypes) in place of PyDEC's NumPy
+arrays, and its own `CSRMatrix` in place of
 PyDEC's `scipy.sparse` matrices. README.md has the full MojoDEC ↔
 PyDEC file mapping, the list of deliberate differences from PyDEC, and the
 features added beyond PyDEC.
@@ -19,9 +20,8 @@ features added beyond PyDEC.
 All tooling runs through pixi (linux-64 only):
 
 ```sh
-pixi install                          # Mojo 1.3.0 + MAX, molina, Python, NumPy, matplotlib
-pixi run numojo                       # precompile vendored NuMojo -> build/numojo.mojoc
-pixi run test                         # every tests/test_*.mojo (builds numojo first)
+pixi install                          # Mojo 1.3.0, molina, Python, NumPy, matplotlib
+pixi run test                         # every tests/test_*.mojo
 pixi run examples                     # all examples; figures saved as PNG
 pixi run examples DarcyFlow --show    # one example, figures in windows
 pixi run test-release                 # tests with -D ASSERT=none (also examples-release)
@@ -34,10 +34,10 @@ pixi run docs                         # API reference -> docs/api/ (Markdown, no
 pixi run docs-site                    # MkDocs site -> build/site (pixi's `docs` env)
 ```
 
-Run a single test file from the repo root (after `pixi run numojo`):
+Run a single test file from the repo root:
 
 ```sh
-pixi run mojo run -I . -I build tests/test_cochain.mojo
+pixi run mojo run -I . tests/test_cochain.mojo
 ```
 
 The property tests need proptest at `../proptest`; set `PROPTEST_PATH` to
@@ -57,7 +57,6 @@ there); `mojodec/prelude.mojo` is the small common subset.
 - `examples/`: each example runs from its own directory
   (`examples/run.sh` cds into it) and writes outputs that `.gitignore`
   excludes.
-- `third_party/numojo`: vendored NuMojo (see Toolchain).
 - `tools/export_molina_fixtures.mojo`: writes the Whitney-form matrices
   molina's tests read into `../molina/tests/data/matrices` (see the
   README there); add a spec there when a molina test needs a new one.
@@ -75,13 +74,16 @@ there); `mojodec/prelude.mojo` is the small common subset.
 - MojoDEC targets Mojo 1.3.0, the stable release (2026-12-17), for the
   modular-community channel; it must not need a 1.4 nightly, and neither
   may molina, mogeometry or proptest. `pixi.toml` takes Mojo from the
-  stable channel and pins it exactly (`mojo ==1.3.0`, `max-core
-  ==26.8.0`, and the same `mojo-compiler` build variant), as the recipe
-  does: a `.mojoc` only loads in the compiler that built it, so moving to
-  a new Mojo means moving all three together, and molina with them. `max-core`
-  is needed only by the vendored NuMojo (`max.algorithm`, `max.gpu`):
-  molina's parallel loops run on its own POSIX-threads pool, and
-  `benchmarks/parallel_for.mojo` times it against MAX's `parallelize`.
+  stable channel and pins it exactly (`mojo ==1.3.0` and the same
+  `mojo-compiler` build variant), as the recipe does: a `.mojoc` only
+  loads in the compiler that built it, so moving to a new Mojo means
+  moving both together, and molina with them. MojoDEC needs nothing but
+  the standard library and molina (and Python for `mojodec.vis`): no
+  NuMojo and no MAX. `max-core` (pinned to `==26.8.0`, the release that
+  goes with Mojo 1.3.0) is only in the `bench` environment, for
+  `benchmarks/parallel_for.mojo`, which times molina's POSIX-threads
+  pool against MAX's `parallelize` (`pixi run -e bench mojo run -D
+  ASSERT=none -I . benchmarks/parallel_for.mojo`).
 - molina is a git dependency, pinned by commit (`rev`), which pixi
   compiles from source (pixi-build; pixi 0.84 or newer, `pixi
   self-update`) and installs as `molina.mojoc` in the environment, so it
@@ -96,15 +98,10 @@ there); `mojodec/prelude.mojo` is the small common subset.
 - `-D ASSERT=none` removes `debug_assert` bounds checks. `mojo run`/`build`
   accept it (the `*-release` tasks pass it via `MOJO_FLAGS`); `mojo
   precompile` does not, so it applies only to code compiled from source.
-- NuMojo v0.12.0 is vendored in `third_party/numojo` with a Mojo 1.3 patch
-  (`third_party/numojo-mojo-1.3.patch`; see `third_party/README.md`) because
-  the published package requires Mojo < 1.3. Code is compiled against
-  `build/numojo.mojoc`, so rebuild it after touching the vendored copy, and
-  keep the patch file in sync with any change there.
-- NuMojo's `linalg.solve` (no pivoting) and Jacobi `eigh` are unsuitable for
-  DEC systems; use molina's `dense` (pivoted LU, Householder/QL `eigh`)
-  and `linalg` (`cg`, `minres`, `lsqr`, dense `spsolve`,
-  `eigh_generalized`).
+- MojoDEC used NuMojo (vendored, patched for Mojo 1.3) until
+  `IArray` replaced it; don't bring it back. Dense linear algebra is
+  molina's `dense` (pivoted LU, Householder/QL `eigh`) and `linalg`
+  (`cg`, `minres`, `lsqr`, dense `spsolve`, `eigh_generalized`).
 - Modular's official agent skills
   ([modular/skills](https://github.com/modular/skills)) are cloned at
   `~/src/mojo/repos/skills` and linked into `~/.claude/skills/`;
@@ -119,26 +116,20 @@ there); `mojodec/prelude.mojo` is the small common subset.
 
 ### Known toolchain bugs
 
-NuMojo bugs MojoDEC has found are written up, with repros for its
-maintainers, in `third_party/numojo-bugs.md`; add new ones there.
-
 - Write floats as text with `io/scan.mojo`'s `write_float`, not
   `String(x)`: Mojo prints about one in five integral doubles between
   ~1.8e16 and 1e23 with a digit too few, so they don't read back, and
   some Float32 values too (widen them to Float64 first). Parse integer
   text with `atol`, not `atof`, which loses digits past 2^53.
-- `nm.fromstring` (and `real_array_from_string`, which parses with it)
-  reads `1e4` as 14 (it drops the `e`); write test literals without
-  exponents or use `real_array_from_rows`.
 - `assert_almost_equal` has a default `rtol=1e-5` on top of `atol`, so
   every call passes `rtol` explicitly (normally `rtol=0`, with an `atol`
   from the problem's conditioning); `tests/run_all.sh` fails on a call
   without one.
-- NuMojo's elementwise array arithmetic was slow (0.63 ms for 4,000
-  entries, 50 times the sparse product itself). Real arrays are now
-  `RealArray`, whose `+`, `-`, and scaling are plain loops, but each
-  still allocates its result: in hot loops, write the loop over
-  `unsafe_get`/`unsafe_set` (the AMG cycle went from 3 ms to 0.09).
+- `RealArray`'s `+`, `-`, and scaling are plain loops, but each
+  allocates its result (NuMojo's arithmetic, which MojoDEC used before,
+  took 0.63 ms for 4,000 entries, 50 times the sparse product itself):
+  in hot loops, write the loop over `unsafe_get`/`unsafe_set` (the AMG
+  cycle went from 3 ms to 0.09).
 - Write `sqrt(x)` (`std.math`), never `x ** 0.5`: Mojo's `**` with a
   fractional exponent is off by up to ~5e-12 relative, which Cholesky and
   Gram-matrix solves amplify (it cost DarcyFlow two digits and Sphere's
@@ -182,7 +173,7 @@ plan). Key design points that span several files:
   it too) holds `real_array`, `utils`, `parallel`, `index_set`,
   `operator`, `diagonal`, `sparse`, `dense`, `ordering`, `supernodal`,
   `sparse_ldlt`, `linalg`, `lanczos`, and `amg`. It imports nothing from
-  MojoDEC (no complexes, cochains, subsets, or typed layer), NuMojo, or
+  MojoDEC (no complexes, cochains, subsets, typed layer, or `IArray`) or
   MAX. Its tests read DEC matrices that `tools/export_molina_fixtures.mojo`
   writes; MojoDEC's tests cover only what it adds (the typed solvers and
   factorizations, the Hodge stars as operators). Real vectors and dense
@@ -190,10 +181,11 @@ plan). Key design points that span several files:
   method names for flat access, `+`/`-`/scaling entrywise, `to_numpy`),
   which the rest of MojoDEC uses too
   (`mojodec.core.utils` re-exports it and `molina.utils`'s builders and
-  kernels, `real_vector`, `real_array`, `dot`, ...; `from_ndarray`/`to_ndarray` and
-  `real_array_from_string` convert to and from NuMojo, which integer
-  arrays still are). `read_array(path)` and `loadtxt(path)` without a
-  dtype give a `RealArray`; with one, a NuMojo array of that dtype.
+  kernels, `real_vector`, `real_array`, `dot`, ...;
+  `real_array_from_iarray`/`iarray_from_real_array` convert to and from
+  `IArray[DType.float64]`). `read_array(path)` and `loadtxt(path)`
+  without a dtype give a `RealArray`; with one, an `IArray` of that
+  dtype.
   `CSRMatrix` and `DiagonalOperator`'s
   `exclude_subset`/`restrict_to_subset` take any `IndexSet`
   (molina's `index_set`: `universe_size()` and `in`), which `Subset`
@@ -210,6 +202,22 @@ plan). Key design points that span several files:
   `__init__` re-exports its public names, and `mojodec/__init__.mojo`
   re-exports them too (from the typed modules where there are overloads).
 
+- **`IArray[dtype]`** (`core/iarray.mojo`): MojoDEC's own C-contiguous
+  array of any rank, which replaced NuMojo's `NDArray` under the same
+  method names (`unsafe_get`/`unsafe_set`/`unsafe_load`/`unsafe_store`/
+  `unsafe_ptr`, `size`, `ndim`, `shape` as a `List[Int]`); `IntArray` is
+  `IArray[DType.int]` (a bare `IArray` is not a type: Mojo does not fill
+  in a default parameter). Simplex arrays, parities, cube arrays, and
+  bitmaps are `IntArray`; other dtypes are for `read_array`,
+  `write_array`, `loadtxt`, and file scratch. No arithmetic: storage and
+  checked (`a[i, j, ...]`, raising) or flat unchecked access only.
+  `unsafe_uninit_shape=` for outputs a loop writes in full; `from_string`
+  (`int_array_from_string`, `real_array_from_string`) parses NumPy
+  brackets with `atol`/`atof`. Tests build random arrays with
+  `random_real_vector`/`random_real_array`/`random_int_array`
+  (`core/utils.mojo`), which draw from `std.random` in NuMojo's order, so
+  seeded results did not change. `docs/guide/arrays.md` is the user
+  guide.
 - **`SimplicialComplex`** (`core/simplicial_complex.mojo`) stores its
   `ComplexData` (mesh + one `SimplexLevel` per dimension) behind an
   `ArcPointer`, so copies and cochains share one complex like Python

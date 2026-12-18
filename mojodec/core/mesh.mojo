@@ -9,8 +9,6 @@ Largely inspired by `pydec.mesh.simplex.simplicial_mesh` and
 `pydec.mesh.regular_cube.regular_cube_mesh`.
 """
 
-import numojo as nm
-from numojo.prelude import *
 
 from mojodec.core.simplex import Simplex
 from mojodec.core.utils import (
@@ -34,7 +32,7 @@ struct SimplicialMesh(Copyable, Movable, Writable):
 
     ```mojo
     var V = real_array_from_string("[[0,0],[1,0],[0,1]]")
-    var E = nm.fromstring[DType.int]("[[0,1,2]]")
+    var E = int_array_from_string("[[0,1,2]]")
     var mesh = SimplicialMesh(V, E)
     ```
     """
@@ -202,11 +200,11 @@ struct SimplicialMesh(Copyable, Movable, Writable):
 struct RegularCubeMesh(Copyable, Movable):
     """A regular grid of hypercubes given by a boolean occupancy bitmap.
 
-    The bitmap is an N-dimensional NuMojo array; nonzero entries are cubes.
+    The bitmap is an N-dimensional `IntArray`; nonzero entries are cubes.
 
     ```mojo
-    var bitmap = nm.ones[DType.int](Shape(3, 3))
-    bitmap[Item(1, 1)] = 0   # a 3x3 grid with a center hole
+    var bitmap = IntArray.ones(3, 3)
+    bitmap[1, 1] = 0   # a 3x3 grid with a center hole
     var mesh = RegularCubeMesh(bitmap)
     ```
     """
@@ -241,7 +239,7 @@ struct RegularCubeMesh(Copyable, Movable):
             A `num_cubes x 2N` integer array.
 
         Raises:
-            If NuMojo cannot allocate the array.
+            If an axis of the bitmap has negative length.
         """
         var N = self.bitmap.ndim
         var shape = List[Int](capacity=N)

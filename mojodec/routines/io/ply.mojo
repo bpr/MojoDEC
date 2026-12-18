@@ -18,9 +18,8 @@ with more than three vertices are split into fans of triangles.
 
 from std.sys import size_of
 
-import numojo as nm
-from numojo.prelude import *
 
+from mojodec.core.iarray import IArray
 from mojodec.core.mesh import SimplicialMesh
 from mojodec.core.utils import (
     IntArray,
@@ -434,7 +433,7 @@ def _read_vertices(
         r.binary_into(vertices, 0, n * cols)
         return vertices^
     if plain and element.properties[0].type == _FLOAT32:
-        var block = nm.zeros[DType.float32](Shape(n * cols))
+        var block = IArray[DType.float32].zeros(n * cols)
         r.binary_into(block, 0, n * cols)
         var vertices = real_array(n, cols)
         for i in range(n * cols):

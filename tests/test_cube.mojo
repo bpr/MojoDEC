@@ -1,8 +1,7 @@
 from std.testing import TestSuite, assert_equal
 
-import numojo as nm
-from numojo.prelude import *
 
+from mojodec.core.utils import int_array_from_string
 from mojodec.core.mesh import RegularCubeMesh
 from mojodec.core.regular_cube_complex import RegularCubeComplex
 from molina.sparse import CSRMatrix
@@ -11,8 +10,8 @@ from mojodec.routines.cube_array import cube_array_search, cube_array_boundary
 from mojodec.core.utils import real_array_from_string
 
 
-def I(s: String) raises -> NDArray[DType.int]:
-    return nm.fromstring[DType.int](s)
+def I(s: String) raises -> IntArray:
+    return int_array_from_string(s)
 
 
 def assert_int_array(a: IntArray, s: String) raises:
@@ -84,8 +83,8 @@ def test_boundary_3d() raises:
 
 
 def test_complex_exactness() raises:
-    var bitmap = nm.ones[DType.int](Shape(3, 3, 2))
-    bitmap[Item(1, 1, 0)] = 0
+    var bitmap = IntArray.ones([3, 3, 2])
+    bitmap[1, 1, 0] = 0
     var rcc = RegularCubeComplex(RegularCubeMesh(bitmap))
     var b = rcc.chain_complex()
     for k in range(1, b.complex_dimension()):

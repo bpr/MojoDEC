@@ -9,7 +9,6 @@ Largely inspired by `pydec.dec.simplex_array`. A simplex array is an
 `N x (k+1)` integer array whose rows are the vertex lists of `N` k-simplices.
 """
 
-from numojo.prelude import Shape
 from molina.parallel import num_chunks, parallel_ranges
 from molina.sparse import CSRMatrix
 from mojodec.core.utils import (
@@ -908,7 +907,7 @@ def _boundary_by_buckets(
     # entry i at r * K + K - 1 - i, in increasing face index.
     # every entry is written in the parallel loops below, which then also
     # touch the pages first
-    var faces = IntArray(Shape(F, fw))
+    var faces = IntArray(unsafe_uninit_shape=[F, fw])
     var fp = faces.unsafe_ptr()
     var b_indptr = List[Int](unsafe_uninit_length=F + 1)
     b_indptr[F] = M

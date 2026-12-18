@@ -1,3 +1,4 @@
+from std.random import seed
 from std.testing import (
     TestSuite,
     assert_equal,
@@ -7,9 +8,12 @@ from std.testing import (
 )
 from std.collections import Set
 
-import numojo as nm
-from numojo.prelude import *
 
+from mojodec.core.utils import (
+    int_array_from_string,
+    random_real_array,
+    random_real_vector,
+)
 from mojodec.core.abstract_simplicial_complex import AbstractSimplicialComplex
 from mojodec.core.kd_tree import KDTree
 from mojodec.core.rips_complex import (
@@ -29,11 +33,11 @@ from mojodec.core.utils import (
     int_array,
     lexsort_rows,
 )
-from mojodec.core.utils import from_ndarray, real_array, real_array_from_string
+from mojodec.core.utils import real_array, real_array_from_string
 
 
-def I(s: String) raises -> NDArray[DType.int]:
-    return nm.fromstring[DType.int](s)
+def I(s: String) raises -> IntArray:
+    return int_array_from_string(s)
 
 
 def assert_int_array(a: IntArray, s: String) raises:
@@ -167,11 +171,11 @@ def check_exactness(cc: ChainComplex) raises:
 
 
 def test_rips_random() raises:
-    nm.random.seed(0)
+    seed(0)
     for dim in range(2, 4):
         var N = 200
         var R = 0.2 if dim == 2 else 0.25
-        var pts = from_ndarray(nm.random.rand[f64](Shape(N, dim)))
+        var pts = random_real_array(N, dim)
         var rc = RipsComplex(pts, R)
         var edges = Set[Int]()
         for r in range(rows_of(rc.simplices[1])):
@@ -203,11 +207,11 @@ def test_kd_tree() raises:
     assert_equal(kdt.nearest([0.1, 0.2]).value(), 0)
     assert_equal(kdt.nearest([0.9, 0.0]).value(), 1)
     assert_equal(kdt.nearest([0.4, 0.6]).value(), 4)
-    nm.random.seed(0)
+    seed(0)
     for dim in range(1, 5):
         var sizes: List[Int] = [1, 2, 5, 10, 50]
         for num_pts in sizes:
-            var pts = from_ndarray(nm.random.rand[f64](Shape(num_pts, dim)))
+            var pts = random_real_array(num_pts, dim)
             # separate loops, as NuMojo's `* 20.0 - 10.0` rounded twice
             for i in range(pts.size):
                 pts.unsafe_set(i, pts.unsafe_get(i) * 20.0)
@@ -218,13 +222,7 @@ def test_kd_tree() raises:
                 var sample = List[Float64]()
                 for _ in range(dim):
                     sample.append(
-                        Float64(
-                            from_ndarray(
-                                nm.random.rand[f64](Shape(1))
-                            ).unsafe_get(0)
-                        )
-                        * 20
-                        - 10
+                        Float64(random_real_vector(1).unsafe_get(0)) * 20 - 10
                     )
                 var dist = List[Float64]()
                 for i in range(num_pts):

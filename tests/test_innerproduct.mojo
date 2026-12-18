@@ -5,9 +5,9 @@ from std.testing import (
     assert_raises,
 )
 
-import numojo as nm
-from numojo.prelude import *
 
+from mojodec.core.iarray import IntArray
+from mojodec.core.utils import int_array_from_string
 from mojodec.core.mesh import RegularCubeMesh
 from mojodec.core.regular_cube_complex import RegularCubeComplex
 from mojodec.core.simplex import Simplex
@@ -30,8 +30,8 @@ from mojodec.routines.innerproduct import (
 from mojodec.core.utils import real_array, real_array_from_string
 
 
-def I(s: String) raises -> NDArray[DType.int]:
-    return nm.fromstring[DType.int](s)
+def I(s: String) raises -> IntArray:
+    return int_array_from_string(s)
 
 
 def R(s: String) raises -> RealArray:
@@ -212,7 +212,7 @@ def test_whitney() raises:
 
 
 def get_K(var shape: List[Int], k: Int) raises -> RealArray:
-    var bitmap = nm.ones[DType.int](NDArrayShape(shape))
+    var bitmap = IntArray.ones(shape^)
     var rcc = RegularCubeComplex(RegularCubeMesh(bitmap))
     return regular_cube_innerproduct(rcc, k).todense()
 
@@ -306,7 +306,7 @@ def test_whitney_extreme_degrees() raises:
 def test_whitney_needs_geometry() raises:
     var sc = SimplicialComplex(
         real_array_from_string("[[0,0],[1,0],[0,1]]"),
-        nm.fromstring[DType.int]("[[0,1,2]]"),
+        int_array_from_string("[[0,1,2]]"),
         compute_geometry=False,
     )
     for k in range(3):

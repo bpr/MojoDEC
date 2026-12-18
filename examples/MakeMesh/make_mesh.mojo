@@ -6,8 +6,6 @@
 # or from this directory:  pixi run mojo run -I ../.. -I ../../build make_mesh.mojo [--show]
 # --show also opens the figures in windows (see examples/README.md).
 
-import numojo as nm
-from numojo.prelude import *
 
 from mojodec import SimplicialMesh, loadtxt, read_mesh, write_mesh
 from mojodec.core.utils import rows_of

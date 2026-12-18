@@ -9,8 +9,8 @@ from std.testing import (
 )
 
 from std.math import sqrt
-import numojo as nm
 
+from mojodec.core.utils import int_array_from_string
 from mojodec import (
     CSRMatrix,
     DiagonalOperator,
@@ -24,7 +24,7 @@ from mojodec.core.utils import real_array_from_string
 
 def test_hodge_stars_are_diagonal() raises:
     var V = real_array_from_string("[[0,0],[1,0],[1,1],[0,1]]")
-    var S = nm.fromstring[DType.int]("[[0,1,3],[1,2,3]]")
+    var S = int_array_from_string("[[0,1,3],[1,2,3]]")
     var sc = SimplicialComplex(V, S)
     # star on a cochain agrees with the operator applied to its values
     var c = sc.get_cochain(1)

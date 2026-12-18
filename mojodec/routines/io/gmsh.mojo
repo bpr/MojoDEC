@@ -40,9 +40,8 @@ from std.bit import pop_count
 from std.memory import unsafe_memcpy
 from std.sys import stderr
 
-import numojo as nm
-from numojo.prelude import *
 
+from mojodec.core.iarray import IArray
 from mojodec.core.mesh import SimplicialMesh
 from molina.parallel import num_chunks, parallel_ranges
 from mojodec.core.simplex import Simplex
@@ -1281,13 +1280,13 @@ def _read_nodes_v4(mut cur: _Cursor, mut raw: _Raw) raises:
         if cur.binary:
             # the tags, then the coordinates, as contiguous blocks
             cur.r.require_items(n, 8)
-            var tags = nm.zeros[DType.uint64](Shape(n))
+            var tags = IArray[DType.uint64].zeros(n)
             cur.r.binary_into(tags, 0, n)
             for i in range(n):
                 raw.node_tags.append(Int(tags.unsafe_get(i)))
             if parametric == 0:
                 cur.r.require_items(n, 24)
-                var xyz = nm.zeros[DType.float64](Shape(3 * n))
+                var xyz = IArray[DType.float64].zeros(3 * n)
                 cur.r.binary_into(xyz, 0, 3 * n)
                 _reserve_more(raw.coords, 3 * n)
                 for i in range(3 * n):
@@ -1345,7 +1344,7 @@ def _read_elements_v4(
         block.nodes.reserve(min(n, len(cur.r.data)) * nn)
         if cur.binary:
             # each element is its tag and its nodes, all size_t
-            var rows = nm.zeros[DType.uint64](Shape(n * (nn + 1)))
+            var rows = IArray[DType.uint64].zeros(n * (nn + 1))
             cur.r.binary_into(rows, 0, n * (nn + 1))
             for e in range(n):
                 for j in range(nn):
@@ -1385,7 +1384,7 @@ def _read_elements_v2(mut cur: _Cursor, mut raw: _Raw) raises:
                     for _ in range(nn):
                         raw.blocks[b].nodes.append(cur.i32())
             else:
-                var rows = nm.zeros[DType.int32](Shape(count * width))
+                var rows = IArray[DType.int32].zeros(count * width)
                 cur.r.binary_into(rows, 0, count * width)
                 for e in range(count):
                     var phys = (

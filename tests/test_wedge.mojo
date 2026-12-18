@@ -1,3 +1,4 @@
+from std.random import seed
 from std.testing import (
     TestSuite,
     assert_almost_equal,
@@ -5,9 +6,8 @@ from std.testing import (
     assert_raises,
 )
 
-import numojo as nm
-from numojo.prelude import *
 
+from mojodec.core.utils import random_real_vector
 from mojodec.core.cochain import Cochain, d
 from mojodec.core.simplicial_complex import SimplicialComplex
 from mojodec.core.typed import PRIMAL, TypedCochain, TypedComplex
@@ -15,7 +15,6 @@ from mojodec.core.utils import fget, iget, rows_of
 from mojodec.routines.io.meshio import read_mesh
 from mojodec.routines.mesh_generation import simplicial_grid_2d
 from mojodec.routines.wedge import wedge
-from mojodec.core.utils import from_ndarray
 
 
 def grid() raises -> SimplicialComplex:
@@ -32,10 +31,12 @@ def tets() raises -> SimplicialComplex:
     return SimplicialComplex(mesh.vertices, mesh.elements)
 
 
-def random_cochain(sc: SimplicialComplex, k: Int, seed: Int) raises -> Cochain:
-    nm.random.seed(seed)
+def random_cochain(
+    sc: SimplicialComplex, k: Int, random_seed: Int
+) raises -> Cochain:
+    seed(random_seed)
     var c = sc.get_cochain(k)
-    c.v = from_ndarray(nm.random.rand[f64](Shape(c.v.size)))
+    c.v = random_real_vector(c.v.size)
     return c^
 
 

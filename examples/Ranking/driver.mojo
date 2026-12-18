@@ -8,8 +8,6 @@
 # Run from the repository root:  pixi run examples Ranking
 # or from this directory:  pixi run mojo run -I ../.. -I ../../build driver.mojo
 
-import numojo as nm
-from numojo.prelude import *
 
 from mojodec import AbstractSimplicialComplex, IntArray, loadtxt, lsqr
 from mojodec.core.utils import int_array, iget, iset, rows_of, real_vector

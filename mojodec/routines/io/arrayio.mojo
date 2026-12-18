@@ -17,17 +17,18 @@ lines) followed by data:
 - `type=sparse`: `sptype` is `csr`, `csc`, or `coo`; the three component
   arrays follow as nested array files.
 
-Dense arrays are converted to the requested NuMojo dtype on reading.
+Dense arrays are converted to the requested dtype on reading, as an
+`IArray[dtype]` (`mojodec.core.iarray`), or a `RealArray` when none is
+given.
 """
 
 from std.sys import size_of
 
-import numojo as nm
-from numojo.prelude import *
 
 from molina.real_array import RealArray
 from molina.sparse import CSRMatrix
-from mojodec.core.utils import from_ndarray, to_ndarray
+from mojodec.core.iarray import IArray
+from mojodec.core.utils import iarray_from_real_array, real_array_from_iarray
 from mojodec.routines.io.scan import ByteReader, append_le_array, write_float
 
 
@@ -140,12 +141,12 @@ def read_array(path: String) raises -> RealArray:
     Raises:
         As `read_array[dtype]`, or if the array has rank above 2.
     """
-    return from_ndarray(read_array[DType.float64](path))
+    return real_array_from_iarray(read_array[DType.float64](path))
 
 
-def read_array[dtype: DType](path: String) raises -> NDArray[dtype]:
-    """Read a dense array written by PyDEC's `write_array`, as a NuMojo
-    array of `dtype`; `read_array(path)`, without a `dtype`, gives a
+def read_array[dtype: DType](path: String) raises -> IArray[dtype]:
+    """Read a dense array written by PyDEC's `write_array`, as an
+    `IArray[dtype]`; `read_array(path)`, without a `dtype`, gives a
     `RealArray`.
 
     ```mojo
@@ -244,7 +245,7 @@ def write_array(
     path: String, A: RealArray, format: ArrayFormat = .BINARY
 ) raises:
     """Write a real array in PyDEC's format (as `float64`); see the
-    `NDArray` overload.
+    `IArray` overload.
 
     Args:
         path: The file to write; an existing file is replaced.
@@ -255,12 +256,12 @@ def write_array(
     Raises:
         If the file cannot be written.
     """
-    write_array(path, to_ndarray(A), format)
+    write_array(path, iarray_from_real_array(A), format)
 
 
 def write_array[
     dtype: DType
-](path: String, A: NDArray[dtype], format: ArrayFormat = .BINARY) raises:
+](path: String, A: IArray[dtype], format: ArrayFormat = .BINARY) raises:
     """Write a dense array in PyDEC's format.
 
     A rank-1 array in `BASIC` format is written as a single row.
@@ -306,9 +307,9 @@ def write_sparse(
     header["dims"] = String(A.nrows, ",", A.ncols)
     header["format"] = String(format)
     _write_header(out, header^)
-    var data = nm.zeros[DType.float64](Shape(A.nnz()))
-    var indices = nm.zeros[DType.int32](Shape(A.nnz()))
-    var indptr = nm.zeros[DType.int32](Shape(A.nrows + 1))
+    var data = IArray[DType.float64].zeros(A.nnz())
+    var indices = IArray[DType.int32].zeros(A.nnz())
+    var indptr = IArray[DType.int32].zeros(A.nrows + 1)
     for k in range(A.nnz()):
         data.unsafe_set(k, A.data.unsafe_get(k))
         indices.unsafe_set(k, Int32(A.indices.unsafe_get(k)))
@@ -351,9 +352,7 @@ def _read_header(mut reader: ByteReader) raises -> Dict[String, String]:
 
 def _read_dense[
     dtype: DType
-](mut reader: ByteReader, header: Dict[String, String]) raises -> NDArray[
-    dtype
-]:
+](mut reader: ByteReader, header: Dict[String, String]) raises -> IArray[dtype]:
     var format = _get(header, "format")
     if format not in ("", "basic", "ascii", "binary"):
         raise Error("arrayio: unknown format [" + format + "]")
@@ -374,8 +373,10 @@ def _read_dense[
                     "arrayio: too little data for dims " + _get(header, "dims")
                 )
             count *= x
-    var shape = NDArrayShape(dims) if len(dims) > 0 else NDArrayShape(1)
-    var out = nm.zeros[dtype](shape)
+    var shape = dims.copy()
+    if len(shape) == 0:
+        shape = [1]
+    var out = IArray[dtype].zeros(shape^)
     if format == "basic" and len(dims) != 2:
         raise Error("arrayio: basic format only supports 2d arrays")
     if format != "basic" and _get(header, "type") != "ndarray":
@@ -418,7 +419,7 @@ def _read_dense[
 
 def _read_binary[
     stored: DType, dtype: DType
-](mut reader: ByteReader, mut out: NDArray[dtype], count: Int) raises:
+](mut reader: ByteReader, mut out: IArray[dtype], count: Int) raises:
     """Read `count` values stored as `stored` into `out`, converting."""
     if reader.pos + size_of[stored]() * count > len(reader.data):
         raise Error("arrayio: binary data truncated")
@@ -431,7 +432,7 @@ def _read_binary[
     ):
         # e.g. int64 in the file and DType.int in memory: copy the block,
         # then convert
-        var block = nm.zeros[stored](Shape(count))
+        var block = IArray[stored].zeros(count)
         reader.binary_into(block, 0, count)
         for i in range(count):
             out.unsafe_set(i, block.unsafe_get(i).cast[dtype]())
@@ -453,14 +454,14 @@ def _split_dims(s: String) raises -> List[Int]:
     return out^
 
 
-def _to_floats(A: NDArray[DType.float64]) -> List[Float64]:
+def _to_floats(A: IArray[DType.float64]) -> List[Float64]:
     var out = List[Float64](capacity=A.size)
     for i in range(A.size):
         out.append(A.unsafe_get(i))
     return out^
 
 
-def _to_ints(A: NDArray[DType.int]) -> List[Int]:
+def _to_ints(A: IArray[DType.int]) -> List[Int]:
     var out = List[Int](capacity=A.size)
     for i in range(A.size):
         out.append(Int(A.unsafe_get(i)))
@@ -494,7 +495,7 @@ def _write_header(mut out: List[Byte], var header: Dict[String, String]):
 
 def _write_dense[
     dtype: DType
-](mut out: List[Byte], A: NDArray[dtype], format: ArrayFormat) raises:
+](mut out: List[Byte], A: IArray[dtype], format: ArrayFormat) raises:
     var header = Dict[String, String]()
     var dims = String()
     for d in range(A.ndim):
@@ -535,7 +536,7 @@ def _write_dense[
         return
     comptime if dtype == DType.int:
         # DType.int is written as int64
-        var wide = nm.zeros[DType.int64](Shape(A.size))
+        var wide = IArray[DType.int64].zeros(A.size)
         for i in range(A.size):
             wide.unsafe_set(i, Int64(A.unsafe_get(i)))
         append_le_array(out, wide)

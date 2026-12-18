@@ -6,14 +6,12 @@
 Simplex geometry (`mojodec.routines.geometry`).
 ===============================================
 Volumes and circumcenters of simplices, largely inspired by `pydec.math.volume`
-and `pydec.math.circumcenter`. A simplex is given as an `(M+1) x N` NuMojo
-array whose rows are the coordinates of its `M+1` vertices in `N`-space; the
-dense small dense solves use the pivoted LU of `molina.dense`.
+and `pydec.math.circumcenter`. A simplex is given as an `(M+1) x N`
+`RealArray` whose rows are the coordinates of its `M+1` vertices in
+`N`-space; the small dense solves use the pivoted LU of `molina.dense`.
 """
 
 from std.math import sqrt
-import numojo as nm
-from numojo.prelude import *
 
 from mojodec.core.utils import (
     RealArray,
@@ -34,7 +32,8 @@ def unsigned_volume(pts: RealArray) raises -> Float64:
     Zero-dimensional simplices (points) have unit volume.
 
     ```mojo
-    unsigned_volume(nm.array[f64]("[[0, 0, 0], [0, 1, 0], [1, 0, 0]]"))  # 0.5
+    var tri = real_array_from_string("[[0, 0, 0], [0, 1, 0], [1, 0, 0]]")
+    unsigned_volume(tri)  # 0.5
     ```
 
     Args:
@@ -71,7 +70,7 @@ def signed_volume(pts: RealArray) raises -> Float64:
     """Signed volume of an M-simplex embedded in M-space.
 
     ```mojo
-    signed_volume(nm.array[f64]("[[0, 0], [1, 0], [0, 1]]"))  # 0.5
+    signed_volume(real_array_from_string("[[0, 0], [1, 0], [0, 1]]"))  # 0.5
     ```
 
     Args:
@@ -96,7 +95,7 @@ def circumcenter_barycentric(pts: RealArray) raises -> RealArray:
     `pts` is `N x K` with `1 <= N <= K + 1`; the result has length `N`.
 
     ```mojo
-    circumcenter_barycentric(nm.array[f64]("[[0, 0], [4, 0], [0, 4]]"))
+    circumcenter_barycentric(real_array_from_string("[[0, 0], [4, 0], [0, 4]]"))
     # [0, 0.5, 0.5]
     ```
 
@@ -163,7 +162,7 @@ def circumcenter(pts: RealArray) raises -> Circumsphere:
     """Circumcenter and circumradius of a simplex.
 
     ```mojo
-    var s = circumcenter(nm.array[f64]("[[0, 0], [1, 0], [0, 1]]"))
+    var s = circumcenter(real_array_from_string("[[0, 0], [1, 0], [0, 1]]"))
     # s.center == [0.5, 0.5], s.radius == 0.7071...
     ```
 

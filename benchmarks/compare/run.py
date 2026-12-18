@@ -66,10 +66,10 @@ def listed_meshes():
 def prepare(libs, wanted):
     listed = listed_meshes()
     if not listed or any(m not in listed for m in wanted):
-        sh(["mojo", "run", "-I", ".", "-I", "build",
+        sh(["mojo", "run", "-I", ".",
             "benchmarks/compare/meshes.mojo", str(MESHES)], cwd=ROOT)
     if "mojodec" in libs:
-        sh(["mojo", "build", "-D", "ASSERT=none", "-I", ".", "-I", "build",
+        sh(["mojo", "build", "-D", "ASSERT=none", "-I", ".",
             "benchmarks/compare/mojodec_bench.mojo", "-o", str(MOJO_BIN)],
            cwd=ROOT)
     if {"dexterior", "formoniq"} & set(libs):

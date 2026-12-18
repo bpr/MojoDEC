@@ -3,10 +3,11 @@
 MojoDEC is largely inspired by [PyDEC](https://github.com/hirani/pydec).
 It implements Discrete Exterior Calculus (DEC) and lowest order finite element
 exterior calculus (FEEC), i.e., Whitney forms. It runs on Mojo 1.3, with
-its own `RealArray` for real vectors and matrices and
-[NuMojo](https://github.com/Mojo-Numerics-and-Algorithms-group/NuMojo)
+its own `RealArray` for real vectors and matrices and `IntArray` for
 integer arrays in place of PyDEC's NumPy arrays, and its own `CSRMatrix`
-in place of PyDEC's `scipy.sparse` matrices. The main functionality, as in PyDEC:
+in place of PyDEC's `scipy.sparse` matrices. It needs nothing but Mojo's
+standard library and [molina](https://github.com/bpr/molina), its linear
+algebra (and Python, NumPy, and matplotlib for plotting). The main functionality, as in PyDEC:
 - simplicial complexes of dimension n embedded in dimension N >= n
 - abstract simplicial complexes (no embedding needed), and Rips complexes
 - cubical complexes in all dimensions
@@ -61,13 +62,12 @@ Mathematical Software, Vol. 39, No. 1, pp. 3:1-3:41, 2012,
 [DOI: 10.1145/2382585.2382588](http://dx.doi.org/10.1145/2382585.2382588).
 
 ```mojo
-import numojo as nm
 from mojodec import SimplicialComplex, d, delta, cg
-from mojodec.core.utils import real_array_from_string
+from mojodec.core.utils import int_array_from_string, real_array_from_string
 
 def main() raises:
     var V = real_array_from_string("[[0,0],[1,0],[1,1],[0,1]]")
-    var S = nm.fromstring[DType.int]("[[0,1,3],[1,2,3]]")
+    var S = int_array_from_string("[[0,1,3],[1,2,3]]")
     var sc = SimplicialComplex(V, S)
     print(sc[1].num_simplices)                              # 5 edges
     var L = delta(d(sc.get_cochain_basis(0))).v.copy()      # 0-form Laplacian
@@ -77,9 +77,8 @@ def main() raises:
 Installation (linux-64; everything runs through [pixi](https://pixi.sh),
 0.84 or newer: `pixi self-update`):
 - `cd` to the folder where you cloned MojoDEC
-- `pixi install` (Mojo 1.3.0 + MAX, Python, NumPy, matplotlib, and
+- `pixi install` (Mojo 1.3.0, Python, NumPy, matplotlib, and
   [molina](https://github.com/bpr/molina), which pixi builds from git)
-- `pixi run numojo` (builds `build/numojo.mojoc` from the vendored NuMojo)
 - `pixi run package` (builds `build/mojodec.mojoc`)
 
 Other tasks:
@@ -95,23 +94,19 @@ pixi run format
 ```
 
 Notes about installation:
-- MojoDEC targets Mojo 1.3. `pixi.toml` pins Mojo 1.3.0 and MAX 26.8.0,
-  from the stable channel.
-- The published NuMojo 0.12 package requires Mojo < 1.3, so NuMojo v0.12.0
-  is vendored in `third_party/numojo` with a small 1.3 patch; see
-  `third_party/README.md`. The `test`, `examples`, and `package` tasks build
-  it first.
-- To use MojoDEC from another project, put both `build/numojo.mojoc` and
-  `build/mojodec.mojoc` (or `-I /path/to/MojoDEC -I /path/to/MojoDEC/build`)
-  on the import path.
-- There is also a conda recipe (`conda.recipe/`), built for Mojo 1.3.0;
-  MojoDEC will go on the modular-community channel once NuMojo publishes
-  a release for Mojo 1.3 (see `docs/publishing.md`).
+- MojoDEC targets Mojo 1.3. `pixi.toml` pins Mojo 1.3.0 from the stable
+  channel. MAX is needed only by `benchmarks/parallel_for.mojo`, in the
+  `bench` environment.
+- To use MojoDEC from another project, put `build/mojodec.mojoc` (or
+  `-I /path/to/MojoDEC`) on the import path, with molina's package
+  installed.
+- There is also a conda recipe (`conda.recipe/`), built for Mojo 1.3.0,
+  for the modular-community channel (see `docs/publishing.md`).
 
 ## Layout
 
 The linear algebra is [molina](https://github.com/bpr/molina), a
-separate package that imports nothing from MojoDEC or NuMojo, so other
+separate package that imports nothing from MojoDEC, so other
 projects can use it alone; pixi builds it from git (`pixi.toml`), and
 `mojodec` re-exports its public names. The rest is modeled on
 NuMojo (`core` for data structures, `routines` for algorithms) rather
@@ -135,6 +130,7 @@ than PyDEC's `pydec/pydec/<subpackage>` nesting.
 | `mojodec/core/regular_cube_complex.mojo` | `dec/regular_cube_complex.py` |
 | `mojodec/core/kd_tree.mojo` — `KDTree` | `math/kd_tree.py` |
 | `molina.real_array` — `RealArray`; `molina.utils` | NumPy's `float64` arrays |
+| `mojodec/core/iarray.mojo` — `IArray`, `IntArray` | NumPy's integer (and other dtype) arrays |
 | `mojodec/core/utils.mojo` | array helpers |
 | `mojodec/routines/simplex_array.mojo`, `cube_array.mojo` | `dec/simplex_array.py`, `dec/cube_array.py` |
 | `mojodec/routines/geometry.mojo` | `math/volume.py`, `math/circumcenter.py`, `barycentric_gradients` |
@@ -696,10 +692,8 @@ the published mathematics:
 - **Python-3 breakage.** Code that no longer runs under current Python or
   NumPy works here: `simplicial_grid_2d`, `triangulate_ncube`, and
   `cube_array_boundary`.
-- **Linear algebra.** NuMojo 0.12's `linalg.solve` factors without row
-  exchanges, which fails on DEC's saddle-point systems, and its Jacobi
-  `eigh` is slow for a few hundred unknowns. MojoDEC has its own pivoted LU
-  and Householder/QL `eigh` (`molina.dense`). `spsolve` and
+- **Linear algebra.** MojoDEC has its own pivoted LU and Householder/QL
+  `eigh` (`molina.dense`). `spsolve` and
   `eigh_generalized` are dense, which suits the example sizes;
   `eigh_generalized(K, M)` also takes a diagonal `M` (a Hodge star) and
   then only rescales `K`, with no Cholesky factorization.

@@ -15,8 +15,6 @@
 from std.math import sqrt
 from std.testing import TestSuite, assert_equal, assert_true
 
-import numojo as nm
-from numojo.prelude import *
 
 from proptest import (
     ConjectureData,
@@ -31,6 +29,7 @@ from proptest import (
     lists,
 )
 
+from mojodec.core.iarray import IArray
 from mojodec.core.kd_tree import KDTree
 from molina.sparse import CSRMatrix
 from mojodec.core.utils import (
@@ -1291,7 +1290,7 @@ def test_float32_arrays_round_trip() raises:
     """Float32 arrays come back bit for bit in every format."""
 
     def prop(values: List[Float32], fmt: Int) raises:
-        var A = nm.zeros[DType.float32](Shape(len(values), 1))
+        var A = IArray[DType.float32].zeros(len(values), 1)
         for i in range(len(values)):
             A.unsafe_set(i, values[i])
         var path = String(TMP, ".f32")
@@ -1320,7 +1319,7 @@ def test_int64_arrays_round_trip() raises:
     """64-bit integer arrays, through every array format and `loadtxt`."""
 
     def prop(values: List[Int], fmt: Int) raises:
-        var A = nm.zeros[DType.int](Shape(len(values), 1))
+        var A = IntArray.zeros(len(values), 1)
         for i in range(len(values)):
             A.unsafe_set(i, Scalar[DType.int](values[i]))
         var path = String(TMP, ".i64")

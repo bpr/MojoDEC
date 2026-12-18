@@ -6,9 +6,9 @@ from std.testing import (
     assert_true,
 )
 
-import numojo as nm
-from numojo.prelude import *
 
+from mojodec.core.iarray import IntArray
+from mojodec.core.utils import int_array_from_string
 from mojodec.core.simplex import Simplex
 from mojodec.core.simplicial_complex import SimplicialComplex
 from mojodec.core.cochain import (
@@ -25,8 +25,8 @@ from mojodec.core.utils import real_array_from_string
 from molina.real_array import RealArray
 
 
-def I(s: String) raises -> NDArray[DType.int]:
-    return nm.fromstring[DType.int](s)
+def I(s: String) raises -> IntArray:
+    return int_array_from_string(s)
 
 
 def R(s: String) raises -> RealArray:

@@ -6,9 +6,9 @@ from std.testing import (
     assert_raises,
 )
 
-import numojo as nm
-from numojo.prelude import *
 
+from mojodec.core.iarray import IntArray
+from mojodec.core.utils import int_array_from_string
 from mojodec.core.mesh import RegularCubeMesh
 from mojodec.core.regular_cube_complex import RegularCubeComplex
 from mojodec.core.simplicial_complex import SimplicialComplex
@@ -35,7 +35,7 @@ def assert_rows(a: RealArray, s: String) raises:
 def unit_triangle() raises -> SimplicialComplex:
     return SimplicialComplex(
         real_array_from_string("[[0,0],[1,0],[0,1]]"),
-        nm.fromstring[DType.int]("[[0,1,2]]"),
+        int_array_from_string("[[0,1,2]]"),
     )
 
 
@@ -56,9 +56,7 @@ def test_simplex_quivers_bad_length() raises:
 
 
 def test_cube_quivers() raises:
-    var rcc = RegularCubeComplex(
-        RegularCubeMesh(nm.ones[DType.int](Shape(1, 1)))
-    )
+    var rcc = RegularCubeComplex(RegularCubeMesh(IntArray.ones([1, 1])))
     var vals = real_vector(rows_of(rcc[1].cube_array))
     for i in range(vals.size):
         vals.unsafe_set(i, 1.0)
@@ -92,7 +90,7 @@ def test_draw() raises:
 
 def test_draw_rejects_3d() raises:
     var V = real_array_from_string("[[0,0,0],[1,0,0],[0,1,0]]")
-    var S = nm.fromstring[DType.int]("[[0,1,2]]")
+    var S = int_array_from_string("[[0,1,2]]")
     with assert_raises(contains="2D points"):
         _ = triplot(V, S)
 

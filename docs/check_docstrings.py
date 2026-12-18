@@ -10,7 +10,7 @@ records, so the count can only go down.
     pixi run doc-check --update             # record the current counts
     pixi run doc-check --list core/cochain  # the warnings in matching files
 
-Run from the repository root, after `pixi run numojo`.
+Run from the repository root.
 """
 
 import argparse
@@ -33,13 +33,13 @@ def run_mojo_doc():
         for name in ("mojodec",):
             proc = subprocess.run(
                 [
-                    "mojo", "doc", "-I", ".", "-I", "build", "--diagnose-missing-doc-strings",
+                    "mojo", "doc", "-I", ".", "--diagnose-missing-doc-strings",
                     "-o", os.path.join(tmp, name + ".json"), name,
                 ],
                 cwd=ROOT, capture_output=True, text=True,
             )
             if proc.returncode != 0:
-                sys.exit(proc.stdout + proc.stderr + "\nmojo doc failed (did `pixi run numojo` run?)")
+                sys.exit(proc.stdout + proc.stderr + "\nmojo doc failed")
             out += proc.stdout + proc.stderr
     warnings = []
     for line in out.splitlines():

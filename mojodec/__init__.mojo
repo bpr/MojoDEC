@@ -6,17 +6,16 @@
 MojoDEC Top-Level Package (`mojodec`).
 ======================================
 Discrete exterior calculus on simplicial and cubical complexes, largely
-inspired by PyDEC, with `RealArray` and NuMojo integer arrays in place of
+inspired by PyDEC, with `RealArray` and `IntArray` (`IArray`) in place of
 NumPy and `CSRMatrix` in place of `scipy.sparse`.
 
 ```mojo
-import numojo as nm
 from mojodec import SimplicialComplex, d, star, delta
-from mojodec.core.utils import real_array_from_string
+from mojodec.core.utils import int_array_from_string, real_array_from_string
 
 def main() raises:
     var V = real_array_from_string("[[0,0],[1,0],[1,1],[0,1]]")
-    var S = nm.fromstring[DType.int]("[[0,1,3],[1,2,3]]")
+    var S = int_array_from_string("[[0,1,3],[1,2,3]]")
     var sc = SimplicialComplex(V, S)
     var L = delta(d(sc.get_cochain_basis(0))).v.copy()   # 0-form Laplacian
 ```
@@ -88,7 +87,8 @@ from mojodec.core.typed import (
 )
 from mojodec.core.typed_block import BlockOp, CochainPair
 from mojodec.core.kd_tree import KDTree
-from mojodec.core.utils import IntArray, RealArray
+from mojodec.core.iarray import IArray, IntArray
+from mojodec.core.utils import RealArray
 
 from mojodec.routines.simplex_array import (
     FacesAndBoundary,

@@ -7,9 +7,9 @@ from std.testing import (
     assert_true,
 )
 
-import numojo as nm
-from numojo.prelude import *
 
+from mojodec.core.iarray import IntArray
+from mojodec.core.utils import int_array_from_string
 from mojodec.core.abstract_simplicial_complex import AbstractSimplicialComplex
 from mojodec.core.cell_set import CellSet
 from mojodec.core.chain_complex import ChainComplex
@@ -71,7 +71,7 @@ def torus_surface(n: Int) raises -> SimplicialComplex:
 def test_triangle_and_square() raises:
     var tri = SimplicialComplex(
         real_array_from_string("[[0,0],[1,0],[0,1]]"),
-        nm.fromstring[DType.int]("[[0,1,2]]"),
+        int_array_from_string("[[0,1,2]]"),
     )
     assert_list(tri.betti_numbers(), [1, 0, 0])
     assert_list(tri.relative_betti_numbers(), [0, 0, 1])
@@ -121,11 +121,11 @@ def test_links() raises:
 
 def test_disconnected() raises:
     var V = real_array(6, 2)
-    var S = nm.fromstring[DType.int]("[[0,1,2],[3,4,5]]")
+    var S = int_array_from_string("[[0,1,2],[3,4,5]]")
     var sc = SimplicialComplex(SimplicialMesh(V, S), compute_geometry=False)
     assert_list(sc.betti_numbers(), [2, 0, 0])
     # two triangles touching at a vertex: one piece
-    var T = nm.fromstring[DType.int]("[[0,1,2],[2,3,4]]")
+    var T = int_array_from_string("[[0,1,2],[2,3,4]]")
     var bow = SimplicialComplex(SimplicialMesh(V, T), compute_geometry=False)
     assert_list(bow.betti_numbers(), [1, 0, 0])
 
@@ -135,7 +135,7 @@ def test_projective_plane_has_rational_coefficients() raises:
     # [1, 1, 1]; over the rationals, [1, 0, 0]
     var asc = AbstractSimplicialComplex(
         [
-            nm.fromstring[DType.int](
+            int_array_from_string(
                 "[[0,1,2],[0,2,3],[0,3,4],[0,4,5],[0,5,1],"
                 "[1,2,4],[2,3,5],[3,4,1],[4,5,2],[5,1,3]]"
             )
@@ -147,14 +147,12 @@ def test_projective_plane_has_rational_coefficients() raises:
 
 
 def test_cube_complexes() raises:
-    var bitmap = nm.ones[DType.int](Shape(3, 3))
-    bitmap[Item(1, 1)] = 0
+    var bitmap = IntArray.ones([3, 3])
+    bitmap[1, 1] = 0
     var annulus = RegularCubeComplex(RegularCubeMesh(bitmap))
     assert_list(annulus.betti_numbers(), [1, 1, 0])
     assert_list(annulus.relative_betti_numbers(), [0, 1, 1])
-    var solid = RegularCubeComplex(
-        RegularCubeMesh(nm.ones[DType.int](Shape(2, 2, 2)))
-    )
+    var solid = RegularCubeComplex(RegularCubeMesh(IntArray.ones([2, 2, 2])))
     assert_list(solid.betti_numbers(), [1, 0, 0, 0])
     assert_list(solid.relative_betti_numbers(), [0, 0, 0, 1])
     var cube = SimplicialComplex(triangulate_ncube(cube_grid([3, 2])))
@@ -217,7 +215,7 @@ def assert_flagged(cells: CellSet, expected: List[List[Int]]) raises:
 def test_manifolds() raises:
     var tri = SimplicialComplex(
         real_array_from_string("[[0,0],[1,0],[0,1]]"),
-        nm.fromstring[DType.int]("[[0,1,2]]"),
+        int_array_from_string("[[0,1,2]]"),
     )
     assert_true(tri.is_homology_manifold())
     assert_true(SimplicialComplex(simplicial_grid_2d(4)).is_homology_manifold())
@@ -226,15 +224,15 @@ def test_manifolds() raises:
     var mesh = read_mesh("tests/meshes/torus_tet.xml")
     var solid = SimplicialComplex(mesh.vertices, mesh.elements)
     assert_true(solid.is_homology_manifold())
-    var bitmap = nm.ones[DType.int](Shape(3, 3))
-    bitmap[Item(1, 1)] = 0
+    var bitmap = IntArray.ones([3, 3])
+    bitmap[1, 1] = 0
     assert_true(
         RegularCubeComplex(RegularCubeMesh(bitmap)).is_homology_manifold()
     )
     # the projective plane is a manifold, though not orientable
     var rp2 = AbstractSimplicialComplex(
         [
-            nm.fromstring[DType.int](
+            int_array_from_string(
                 "[[0,1,2],[0,2,3],[0,3,4],[0,4,5],[0,5,1],"
                 "[1,2,4],[2,3,5],[3,4,1],[4,5,2],[5,1,3]]"
             )
@@ -254,21 +252,21 @@ def test_pinched_meshes() raises:
     # two triangles meeting at vertex 2
     var V = real_array(7, 3)
     var bow = SimplicialComplex(
-        SimplicialMesh(V, nm.fromstring[DType.int]("[[0,1,2],[2,3,4]]")),
+        SimplicialMesh(V, int_array_from_string("[[0,1,2],[2,3,4]]")),
         compute_geometry=False,
     )
     assert_false(bow.is_homology_manifold())
     assert_flagged(bow.non_manifold_cells(), [[2]])
     # two tetrahedra meeting at vertex 0
     var cones = SimplicialComplex(
-        SimplicialMesh(V, nm.fromstring[DType.int]("[[0,1,2,3],[0,4,6,5]]")),
+        SimplicialMesh(V, int_array_from_string("[[0,1,2,3],[0,4,6,5]]")),
         compute_geometry=False,
     )
     assert_flagged(cones.non_manifold_cells(), [[0]])
     # two tetrahedra sharing edge 01: every vertex link is a disk, but the
     # edge's link is two separate edges
     var hinge = SimplicialComplex(
-        SimplicialMesh(V, nm.fromstring[DType.int]("[[0,1,2,3],[0,1,5,4]]")),
+        SimplicialMesh(V, int_array_from_string("[[0,1,2,3],[0,1,5,4]]")),
         compute_geometry=False,
     )
     assert_flagged(hinge.non_manifold_cells(), [[], [0]])
@@ -277,7 +275,7 @@ def test_pinched_meshes() raises:
 def test_non_manifold_abstract_complexes() raises:
     # three triangles on edge 01 (not a pseudomanifold)
     var fan = AbstractSimplicialComplex(
-        [nm.fromstring[DType.int]("[[0,1,2],[0,1,3],[0,1,4]]")]
+        [int_array_from_string("[[0,1,2],[0,1,3],[0,1,4]]")]
     )
     var bad = fan.non_manifold_cells()
     assert_true(not bad.is_empty())
@@ -285,8 +283,8 @@ def test_non_manifold_abstract_complexes() raises:
     # a triangle with a dangling edge: the edge and its vertices fail
     var flag = AbstractSimplicialComplex(
         [
-            nm.fromstring[DType.int]("[[0,1,2]]"),
-            nm.fromstring[DType.int]("[[2,3]]"),
+            int_array_from_string("[[0,1,2]]"),
+            int_array_from_string("[[2,3]]"),
         ]
     )
     assert_false(flag.is_homology_manifold())

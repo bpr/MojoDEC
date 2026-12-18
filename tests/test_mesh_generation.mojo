@@ -9,9 +9,9 @@ from std.testing import (
 from std.bit import pop_count
 from std.math import cos, pi
 
-import numojo as nm
-from numojo.prelude import *
 
+from mojodec.core.iarray import IntArray
+from mojodec.core.utils import int_array_from_string
 from mojodec.core.ncube import NCube
 from mojodec.core.simplicial_complex import SimplicialComplex
 from molina.sparse import CSRMatrix
@@ -107,8 +107,8 @@ def test_loop_subdivision() raises:
 
 
 def check_orientation(b: String, expected: Bool) raises:
-    var B = nm.fromstring[DType.int](b)
-    var A = nm.zeros[DType.int](B.shape)
+    var B = int_array_from_string(b)
+    var A = IntArray.zeros(B.shape.copy())
     for i in range(A.size):
         A.unsafe_set(i, Scalar[DType.int](i))
     var a_cube = NCube(A)

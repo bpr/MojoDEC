@@ -23,8 +23,6 @@ it, refers to the same data, mirroring Python's reference semantics.
 from std.math import isfinite, sqrt
 from std.memory import ArcPointer, bitcast, stack_allocation
 
-import numojo as nm
-from numojo.prelude import *
 
 from mojodec.core.cell_set import (
     CellComplex,
@@ -164,7 +162,8 @@ struct SimplexLevel(Copyable, Movable):
                 already in lexicographic order.
 
         Raises:
-            If NuMojo cannot allocate the empty geometry arrays.
+            If the empty geometry arrays cannot be built (never in
+                practice).
         """
         self.dim = dim
         self.num_simplices = rows_of(simplices)
@@ -332,7 +331,7 @@ struct SimplicialComplex(
 
     ```mojo
     var V = real_array_from_string("[[0,0],[1,0],[1,1],[0,1]]")
-    var S = nm.fromstring[DType.int]("[[0,1,3],[1,2,3]]")
+    var S = int_array_from_string("[[0,1,3],[1,2,3]]")
     var sc = SimplicialComplex(V, S)
     print(sc[1].num_simplices)   # 5 edges
     var star1 = sc[1].star.copy()
@@ -1405,7 +1404,7 @@ struct SimplicialComplex(
                 require_coherent_orientation(
                     fb.faces, fb.boundary, fb.coboundary, "SimplicialComplex"
                 )
-            var faces = IntArray(Shape(0))
+            var faces = IntArray(unsafe_uninit_shape=[0])
             var boundary = CSRMatrix(0, 0)
             var d = CSRMatrix(0, 0)
             swap(faces, fb.faces)
@@ -1420,8 +1419,8 @@ struct SimplicialComplex(
 
         for k in range(K):
             var j = K - 1 - k
-            var level_s = IntArray(Shape(0))
-            var level_p = IntArray(Shape(0))
+            var level_s = IntArray(unsafe_uninit_shape=[0])
+            var level_p = IntArray(unsafe_uninit_shape=[0])
             var level_d = CSRMatrix(0, 0)
             var level_b = CSRMatrix(0, 0)
             swap(level_s, simplices[j])

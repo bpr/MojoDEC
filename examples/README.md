@@ -22,17 +22,16 @@ pixi run examples --show               # all eleven, showing every figure
 
 The examples are `Ranking`, `RipsComplex`, `HodgeDecomposition`,
 `DarcyFlow`, `HeatConduction`, `ResonantCavity`, `CavityWaves`, `Sphere`, `Neighborhoods`, `Neighborhoods3D`, and `MakeMesh`. Each runs in its own
-directory and writes its output there. The task builds the vendored NuMojo
-first, so the first run takes a minute longer.
+directory and writes its output there.
 
-To run one by hand, `cd` into its directory and give `mojo` the two import
-paths. Arguments after the file go to the program:
+To run one by hand, `cd` into its directory and give `mojo` the
+repository root as an import path. Arguments after the file go to the
+program:
 
 ```sh
-pixi run numojo                        # once: builds build/numojo.mojoc
 cd examples/DarcyFlow
-pixi run mojo run -I ../.. -I ../../build driver.mojo
-pixi run mojo run -I ../.. -I ../../build driver.mojo --show
+pixi run mojo run -I ../.. driver.mojo
+pixi run mojo run -I ../.. driver.mojo --show
 ```
 
 (MakeMesh's program is `make_mesh.mojo`; the others are `driver.mojo`.)
@@ -133,9 +132,6 @@ interpolation reproduces the constant field `(1, 0)` exactly, so every
 arrow should point right with the same length.
 
 ```mojo
-import numojo as nm
-from numojo.prelude import *
-
 from mojodec import SimplicialComplex, VTKField, simplicial_grid_2d, write_vtu
 from mojodec.core.utils import fget
 from mojodec.vis import pyplot, show_requested, simplex_quivers, triplot
@@ -146,8 +142,8 @@ def main() raises:
     var sc = SimplicialComplex(simplicial_grid_2d(4))
     var dx = sc.get_cochain(1)
     for e in range(sc[1].num_simplices):
-        var a = sc[1].index_to_simplex[e][0]
-        var b = sc[1].index_to_simplex[e][1]
+        var a = sc[1].index_to_simplex(e)[0]
+        var b = sc[1].index_to_simplex(e)[1]
         dx[e] = fget(sc.vertices(), b, 0) - fget(sc.vertices(), a, 0)
 
     # sample it at the triangle barycenters and plot it over the mesh
@@ -179,7 +175,7 @@ on the import path, through MojoDEC's pixi environment:
 
 ```sh
 pixi run --manifest-path /path/to/MojoDEC/pixi.toml \
-    mojo run -I /path/to/MojoDEC -I /path/to/MojoDEC/build plot_form.mojo --show
+    mojo run -I /path/to/MojoDEC plot_form.mojo --show
 ```
 
 `pyplot(interactive=...)` returns `matplotlib.pyplot`, set up with the

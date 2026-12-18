@@ -13,34 +13,30 @@ preview = ["pixi-build"]
 mojo-compiler = ["1.3.0"]
 
 [tasks]
-# NuMojo 0.12 is vendored in third_party/numojo, patched for Mojo 1.3
-# (see third_party/README.md); every other task builds against it.
-numojo = "mkdir -p build && mojo precompile third_party/numojo -o build/numojo.mojoc"
-test = { cmd = "bash tests/run_all.sh", depends-on = ["numojo"] }
+test = { cmd = "bash tests/run_all.sh" }
 # `pixi run examples [NAME] [--show]`: see examples/README.md
-examples = { cmd = "bash examples/run.sh", depends-on = ["numojo"] }
+examples = { cmd = "bash examples/run.sh" }
 # release builds: bounds checks (debug_assert) compiled out
-examples-release = { cmd = "bash examples/run.sh", env = { MOJO_FLAGS = "-D ASSERT=none" }, depends-on = ["numojo"] }
-test-release = { cmd = "bash tests/run_all.sh", env = { MOJO_FLAGS = "-D ASSERT=none" }, depends-on = ["numojo"] }
+examples-release = { cmd = "bash examples/run.sh", env = { MOJO_FLAGS = "-D ASSERT=none" } }
+test-release = { cmd = "bash tests/run_all.sh", env = { MOJO_FLAGS = "-D ASSERT=none" } }
 # timings of the parallel loops, in a release build
-bench = { cmd = "mojo run -D ASSERT=none -I . -I build benchmarks/geometry_and_solvers.mojo", depends-on = ["numojo"] }
+bench = { cmd = "mojo run -D ASSERT=none -I . benchmarks/geometry_and_solvers.mojo" }
 # MojoDEC against PyDEC, dexterior and formoniq: see benchmarks/compare/README.md
-bench-compare = { cmd = "python benchmarks/compare/run.py", depends-on = ["numojo"] }
+bench-compare = { cmd = "python benchmarks/compare/run.py" }
 # build/mojodec.mojoc
-package = { cmd = "mojo precompile -I build mojodec -o build/mojodec.mojoc", depends-on = ["numojo"] }
+package = "mkdir -p build && mojo precompile mojodec -o build/mojodec.mojoc"
 format = "mojo format mojodec tests examples tools"
 # `pixi run doc-check [--update | --list PATTERN]`: doc string warnings
 # against docs/docstring-baseline.txt (see docs/writing-docs.md)
-doc-check = { cmd = "python docs/check_docstrings.py", depends-on = ["numojo"] }
+doc-check = { cmd = "python docs/check_docstrings.py" }
 # API reference as Markdown in docs/api/, from `mojo doc`
-docs = { cmd = "python docs/gen_api.py", depends-on = ["numojo"] }
+docs = { cmd = "python docs/gen_api.py" }
 
 [dependencies]
 mojo = "==1.3.0"
 # the linear algebra (github.com/bpr/molina); to work on both at once,
 # use { path = "../molina" } locally and don't commit it
 molina = { git = "https://github.com/bpr/molina", rev = "6d4999f6e02ddc3aae47595b703d2931423f928d" }
-max-core = "==26.8.0"
 python = ">=3.12,<3.14"
 numpy = ">=2.5.4,<3"
 matplotlib = ">=3.11.2,<4"
@@ -53,9 +49,12 @@ mkdocs-material = ">=9.8.0,<10"
 docs-site = { cmd = "mkdocs build --strict", depends-on = ["docs"] }
 docs-serve = { cmd = "mkdocs serve", depends-on = ["docs"] }
 
-# scipy for PyDEC in the cross-library benchmarks (benchmarks/compare)
+# scipy for PyDEC in the cross-library benchmarks (benchmarks/compare), and
+# MAX for benchmarks/parallel_for.mojo, which times molina's thread pool
+# against MAX's `parallelize`
 [feature.bench.dependencies]
 scipy = ">=1.16,<2"
+max-core = "==26.8.0"
 
 [environments]
 docs = { features = ["docs"], solve-group = "default" }

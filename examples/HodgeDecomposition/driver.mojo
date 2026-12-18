@@ -13,9 +13,9 @@
 # plots each one to harmonic_<n>.png. harmonic.vtu holds all four, sampled
 # at the triangle barycenters, for ParaView.
 
-import numojo as nm
-from numojo.prelude import *
 
+from std.random import seed
+from mojodec.core.utils import random_real_vector
 from mojodec import (
     SimplicialComplex,
     well_centered_fraction,
@@ -32,7 +32,6 @@ from mojodec import (
 )
 from mojodec.core.utils import (
     RealArray,
-    from_ndarray,
     norm2,
     real_array,
     rows_of,
@@ -81,7 +80,7 @@ def hodge_decomposition(
 
 
 def main() raises:
-    nm.random.seed(1)  # make results consistent
+    seed(1)  # make results consistent
 
     # read in mesh data from file
     var mesh = read_mesh("mesh_example.xml")
@@ -135,7 +134,7 @@ def main() raises:
     # PyDEC's way: the harmonic part of a random cochain. Being closed, it
     # is determined by its periods, so it should equal sum_j p_j H[j].
     var omega = sc.get_cochain(1)
-    omega.v = from_ndarray(nm.random.rand[f64](Shape(omega.v.size)))
+    omega.v = random_real_vector(omega.v.size)
     var h = hodge_decomposition(omega)[2].copy()
     var p = basis.periods(h)
     var diff = h.v.copy()

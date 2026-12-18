@@ -19,8 +19,6 @@ from std.math import sqrt
 from std.sys import argv
 from std.time import perf_counter_ns
 
-import numojo as nm
-from numojo.prelude import *
 from mojodec import *
 from mojodec.routines.io.scan import write_float
 

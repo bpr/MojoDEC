@@ -3,9 +3,9 @@ from std.memory import bitcast
 from std.utils.numerics import inf, nan
 from std.testing import TestSuite, assert_equal, assert_raises, assert_true
 
-import numojo as nm
-from numojo.prelude import *
 
+from mojodec.core.iarray import IntArray
+from mojodec.core.utils import int_array_from_string
 from mojodec.core.mesh import RegularCubeMesh
 from mojodec.core.regular_cube_complex import RegularCubeComplex
 from mojodec.core.utils import real_vector
@@ -36,7 +36,7 @@ def block(xml: String, name: String) raises -> String:
 
 def test_triangles() raises:
     var V = real_array_from_string("[[0,0],[1,0],[1,1],[0,1]]")
-    var S = nm.fromstring[DType.int]("[[0,1,3],[1,2,3]]")
+    var S = int_array_from_string("[[0,1,3],[1,2,3]]")
     var p = real_vector(2)
     p.unsafe_set(0, 0.5)
     p.unsafe_set(1, -2.0)
@@ -67,7 +67,7 @@ def triangle_mesh(format: VTKFormat) raises:
     write_vtu(
         TMP,
         real_array_from_string("[[0,0],[1,0],[1,1],[0,1]]"),
-        nm.fromstring[DType.int]("[[0,1,3],[1,2,3]]"),
+        int_array_from_string("[[0,1,3],[1,2,3]]"),
         cell_data=[VTKField("p", p)],
         format=format,
     )
@@ -135,19 +135,17 @@ def test_appended() raises:
 
 def test_edges_and_tets() raises:
     var V = real_array_from_string("[[0,0,0],[1,0,0],[0,1,0],[0,0,1]]")
-    write_vtu(TMP, V, nm.fromstring[DType.int]("[[0,1],[2,3]]"))
+    write_vtu(TMP, V, int_array_from_string("[[0,1],[2,3]]"))
     var xml = read(TMP)
     assert_equal(block(xml, "types"), "3\n3")
     assert_true("<PointData>" not in xml)
-    write_vtu(TMP, V, nm.fromstring[DType.int]("[[0,1,2,3]]"))
+    write_vtu(TMP, V, int_array_from_string("[[0,1,2,3]]"))
     assert_equal(block(read(TMP), "types"), "10")
 
 
 def test_cubes() raises:
     # a 2x1 grid of squares
-    var rcc = RegularCubeComplex(
-        RegularCubeMesh(nm.ones[DType.int](Shape(2, 1)))
-    )
+    var rcc = RegularCubeComplex(RegularCubeMesh(IntArray.ones([2, 1])))
     write_vtu_cubes(TMP, rcc, 2)
     var xml = read(TMP)
     assert_true('NumberOfPoints="6" NumberOfCells="2"' in xml)
@@ -179,16 +177,14 @@ def test_cubes() raises:
 
 def test_bad_inputs() raises:
     var V = real_array_from_string("[[0,0],[1,0],[0,1]]")
-    var S = nm.fromstring[DType.int]("[[0,1,2]]")
+    var S = int_array_from_string("[[0,1,2]]")
     with assert_raises(contains="expected 1"):
         write_vtu(TMP, V, S, cell_data=[VTKField("p", real_vector(2))])
     with assert_raises(contains="out of range"):
-        write_vtu(TMP, V, nm.fromstring[DType.int]("[[0,1,3]]"))
+        write_vtu(TMP, V, int_array_from_string("[[0,1,3]]"))
     with assert_raises(contains="E <= 3"):
         write_vtu(TMP, real_array(3, 4), S)
-    var rcc = RegularCubeComplex(
-        RegularCubeMesh(nm.ones[DType.int](Shape(1, 1)))
-    )
+    var rcc = RegularCubeComplex(RegularCubeMesh(IntArray.ones([1, 1])))
     with assert_raises(contains="0 <= k"):
         write_vtu_cubes(TMP, rcc, 3)
 
@@ -196,7 +192,7 @@ def test_bad_inputs() raises:
 def test_non_finite_values() raises:
     # VTK's ASCII reader cannot parse nan or inf, which were once written
     var V = real_array_from_string("[[0,0],[1,0],[1,1],[0,1]]")
-    var S = nm.fromstring[DType.int]("[[0,1,3],[1,2,3]]")
+    var S = int_array_from_string("[[0,1,3],[1,2,3]]")
     var p = real_vector(2)
     p.unsafe_set(1, nan[DType.float64]())
     with assert_raises(contains="field p holds nan"):

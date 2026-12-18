@@ -23,7 +23,7 @@ volumes, build, and Whitney times were measured again after later work
 | Layer | Where | What |
 |---|---|---|
 | Linear algebra | [molina](https://github.com/bpr/molina) | `RealArray`, sparse and diagonal matrices, dense and sparse direct solvers, Krylov solvers, Lanczos, AMG, parallel loops; a separate package |
-| Data structures | `mojodec/core/` | complexes, cochains, subsets, the typed layer |
+| Data structures | `mojodec/core/` | integer arrays (`IntArray`, `IArray[dtype]`), complexes, cochains, subsets, the typed layer |
 | Algorithms | `mojodec/routines/` | topology, geometry, Whitney forms, typed solver overloads, I/O, mesh generation |
 | Plotting | `mojodec/vis/` | matplotlib through Python interop, not re-exported |
 | Public API | `mojodec/__init__.mojo` | re-exports `core`, `routines`, and molina's public names; `prelude.mojo` is a small subset |
@@ -228,12 +228,11 @@ and `reorder_vertices` fixes it. See
   `molina.sparse_ldlt`, `molina.supernodal`, and
   `molina.ordering` the sparse LDL^T and Cholesky factorizations
   (simplicial or supernodal, the supernodal factor parallel as one task
-  graph) with AMD (ported from faer). NuMojo's
-  unpivoted `solve` and Jacobi `eigh` are not used. These, with
+  graph) with AMD (ported from faer). These, with
   `lanczos.mojo`, `amg.mojo`, `RealArray`, and the sparse and diagonal
   matrices, are the package `molina` (its own repository, a git
-  dependency in `pixi.toml`), which imports nothing from MojoDEC or
-  NuMojo, so other projects can use it alone; MojoDEC's typed overloads are in
+  dependency in `pixi.toml`), which imports nothing from MojoDEC, so
+  other projects can use it alone; MojoDEC's typed overloads are in
   `mojodec/routines/linalg.mojo`, `lanczos.mojo`, and `sparse_ldlt.mojo`
   (see AGENTS.md, Linear algebra boundary).
 

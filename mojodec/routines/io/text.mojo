@@ -7,15 +7,13 @@ Text tables (`mojodec.routines.io.text`).
 =========================================
 `loadtxt` for whitespace-separated tables, as NumPy's default `loadtxt`
 reads them: any run of spaces or tabs separates columns and `#` starts a
-comment. NuMojo's `loadtxt` splits on a single delimiter string, which the
-space-padded tables shipped with PyDEC's examples defeat.
+comment, so the space-padded tables shipped with PyDEC's examples read.
 """
 
-import numojo as nm
-from numojo.prelude import *
 
 from molina.real_array import RealArray
-from mojodec.core.utils import from_ndarray
+from mojodec.core.iarray import IArray
+from mojodec.core.utils import real_array_from_iarray
 
 
 def loadtxt(path: String) raises -> RealArray:
@@ -31,11 +29,11 @@ def loadtxt(path: String) raises -> RealArray:
     Raises:
         As `loadtxt[dtype]`.
     """
-    return from_ndarray(loadtxt[DType.float64](path))
+    return real_array_from_iarray(loadtxt[DType.float64](path))
 
 
-def loadtxt[dtype: DType](path: String) raises -> NDArray[dtype]:
-    """Read a whitespace-separated table into a 2-D NuMojo array (1-D for
+def loadtxt[dtype: DType](path: String) raises -> IArray[dtype]:
+    """Read a whitespace-separated table into a 2-D `IArray` (1-D for
     one column); `loadtxt(path)`, without a `dtype`, gives a `RealArray`.
 
     Blank lines and lines holding only a comment are skipped. Values are
@@ -90,8 +88,10 @@ def loadtxt[dtype: DType](path: String) raises -> NDArray[dtype]:
             )
         cols = n
         rows += 1
-    var shape = NDArrayShape(rows, cols) if cols > 1 else NDArrayShape(rows)
-    var out = nm.zeros[dtype](shape)
+    var shape: List[Int] = [rows, cols]
+    if cols <= 1:
+        shape = [rows]
+    var out = IArray[dtype].zeros(shape^)
     comptime if dtype.is_integral():
         for i in range(len(ints)):
             out.unsafe_set(i, Scalar[dtype](ints[i]))

@@ -1,3 +1,4 @@
+from std.random import seed
 from std.math import sqrt
 
 from std.testing import (
@@ -7,9 +8,8 @@ from std.testing import (
     assert_equal,
 )
 
-import numojo as nm
-from numojo.prelude import *
 
+from mojodec.core.utils import int_array_from_string, random_real_array
 from mojodec.core.simplicial_complex import SimplicialComplex, _simplex_volumes
 from mojodec.core.utils import (
     fget,
@@ -31,7 +31,7 @@ from mojodec.routines.combinatorial import (
     permutation_parity,
     relative_parity,
 )
-from mojodec.core.utils import from_ndarray, real_array, real_array_from_string
+from mojodec.core.utils import real_array, real_array_from_string
 from molina.real_array import RealArray
 
 
@@ -129,9 +129,9 @@ def test_signed_volume() raises:
 
 
 def test_volumes_agree() raises:
-    nm.random.seed(0)
+    seed(0)
     for N in range(1, 10):
-        var pts = from_ndarray(nm.random.rand[f64](Shape(N + 1, N)))
+        var pts = random_real_array(N + 1, N)
         assert_almost_equal(
             abs(signed_volume(pts)), unsigned_volume(pts), atol=1e-15, rtol=0
         )
@@ -177,7 +177,7 @@ def test_circumcenters_far_from_the_origin() raises:
     var c0 = circumcenter(real_array_from_rows(near))
     var c1 = circumcenter(real_array_from_rows(far))
     var sc = SimplicialComplex(
-        real_array_from_rows(far), nm.fromstring[DType.int]("[[0,1,2,3]]")
+        real_array_from_rows(far), int_array_from_string("[[0,1,2,3]]")
     )
     for i in range(4):
         assert_almost_equal(
@@ -198,10 +198,10 @@ def test_circumcenters_far_from_the_origin() raises:
 
 
 def test_circumcenter_random() raises:
-    nm.random.seed(0)
+    seed(0)
     for N in range(1, 10):
         for M in range(1, N + 1):
-            var pts = from_ndarray(nm.random.rand[f64](Shape(M, N)))
+            var pts = random_real_array(M, N)
             var cr = circumcenter(pts)
             var lo: Float64 = 1e300
             var hi: Float64 = -1e300

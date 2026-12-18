@@ -16,9 +16,8 @@ from std.memory import bitcast, pack_bits, unsafe_memcpy
 from std.os import stat
 from std.sys import Endian, size_of
 
-import numojo as nm
-from numojo.prelude import *
 
+from mojodec.core.iarray import IArray
 from molina.parallel import num_chunks, parallel_ranges
 from molina.real_array import RealArray
 
@@ -337,7 +336,7 @@ struct ByteReader(Movable):
 
     def binary_into[
         dtype: DType
-    ](mut self, mut out: NDArray[dtype], start: Int, count: Int) raises:
+    ](mut self, mut out: IArray[dtype], start: Int, count: Int) raises:
         """Read `count` binary values into `out[start:start + count]` (flat
         indices).
 
@@ -913,7 +912,7 @@ def append_le[dtype: DType](mut out: List[Byte], x: Scalar[dtype]):
     )
 
 
-def append_le_array[dtype: DType](mut out: List[Byte], A: NDArray[dtype]):
+def append_le_array[dtype: DType](mut out: List[Byte], A: IArray[dtype]):
     """Append the elements of `A`, in flat order and little-endian byte
     order.
 

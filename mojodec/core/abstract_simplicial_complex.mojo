@@ -53,8 +53,8 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
     ```mojo
     # two edges plus an isolated vertex
     var simplices = List[IntArray]()
-    simplices.append(nm.fromstring[DType.int]("[[4]]"))
-    simplices.append(nm.fromstring[DType.int]("[[0,1],[2,3]]"))
+    simplices.append(int_array_from_string("[[4]]"))
+    simplices.append(int_array_from_string("[[0,1],[2,3]]"))
     var asc = AbstractSimplicialComplex(simplices)
     ref B1 = asc.chain_complex().boundary(1)
     ```

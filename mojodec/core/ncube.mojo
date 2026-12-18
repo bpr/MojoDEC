@@ -19,8 +19,8 @@ struct NCube(Copyable, Equatable, Movable, Writable):
     """An oriented n-cube.
 
     ```mojo
-    var a = NCube(nm.fromstring[DType.int]("[[0,1],[2,3]]"))
-    var b = NCube(nm.fromstring[DType.int]("[[2,3],[0,1]]"))
+    var a = NCube(int_array_from_string("[[0,1],[2,3]]"))
+    var b = NCube(int_array_from_string("[[2,3],[0,1]]"))
     a.relative_orientation(b)   # True: opposite orientations
     ```
     """

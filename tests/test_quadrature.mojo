@@ -7,8 +7,6 @@ from std.testing import (
 )
 
 from std.math import sqrt
-import numojo as nm
-from numojo.prelude import *
 
 from mojodec import (
     SimplicialComplex,

@@ -86,8 +86,8 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
     """The complex of a regular cube mesh.
 
     ```mojo
-    var bitmap = nm.ones[DType.int](Shape(3, 3))
-    bitmap[Item(1, 1)] = 0
+    var bitmap = IntArray.ones(3, 3)
+    bitmap[1, 1] = 0
     var rcc = RegularCubeComplex(RegularCubeMesh(bitmap))
     print(rcc[1].cube_array)     # the edges
     ```

@@ -29,8 +29,6 @@ from std.sys import argv
 from std.os import makedirs
 from std.os.path import exists
 
-import numojo as nm
-from numojo.prelude import *
 from mojodec import *
 from mojodec.core.utils import fget, fset, iget, iset
 

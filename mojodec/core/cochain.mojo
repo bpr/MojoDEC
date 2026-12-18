@@ -17,8 +17,6 @@ The operators `d`, `star`, `delta`, `laplace_derham`, and `laplace_beltrami`
 are generic over both through the `CochainLike` trait.
 """
 
-import numojo as nm
-from numojo.prelude import *
 
 from mojodec.core.simplex import Simplex
 from mojodec.core.simplicial_complex import SimplicialComplex

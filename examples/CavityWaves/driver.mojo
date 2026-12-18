@@ -28,9 +28,8 @@
 
 from std.math import asin, ceil, cos, pi, sqrt
 
-import numojo as nm
-from numojo.prelude import *
 
+from mojodec.core.utils import int_array_from_string
 from mojodec import (
     PRIMAL,
     SimplicialMesh,
@@ -55,7 +54,7 @@ def main() raises:
     # an equilateral triangle of side 1, subdivided into 256 triangles
     var mesh = SimplicialMesh(
         real_array_from_string("[[0, 0], [1, 0], [0.5, 0.8660254037844386]]"),
-        nm.fromstring[DType.int]("[[0, 1, 2]]"),
+        int_array_from_string("[[0, 1, 2]]"),
     )
     for _ in range(4):
         mesh = loop_subdivision(mesh)

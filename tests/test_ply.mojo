@@ -4,9 +4,8 @@ from std.testing import (
     assert_raises,
 )
 
-import numojo as nm
-from numojo.prelude import *
 
+from mojodec.core.iarray import IntArray
 from mojodec.core.mesh import SimplicialMesh
 from mojodec.core.utils import cols_of, fget, iget, rows_of
 from mojodec.routines.io.ply import PlyFormat, read_ply, write_ply
@@ -19,9 +18,7 @@ comptime DIR = "tests/meshes/ply/"
 comptime TMP = "/tmp/mojodec_ply_test.ply"
 
 
-def assert_mesh(
-    mesh: SimplicialMesh, V: RealArray, T: nm.NDArray[DType.int]
-) raises:
+def assert_mesh(mesh: SimplicialMesh, V: RealArray, T: IntArray) raises:
     assert_equal(rows_of(mesh.vertices), rows_of(V))
     assert_equal(cols_of(mesh.vertices), cols_of(V))
     assert_equal(rows_of(mesh.elements), rows_of(T))

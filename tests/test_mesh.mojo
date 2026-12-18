@@ -1,8 +1,9 @@
+from std.random import seed
 from std.testing import TestSuite, assert_equal, assert_raises, assert_true
 
-import numojo as nm
-from numojo.prelude import *
 
+from mojodec.core.iarray import IntArray
+from mojodec.core.utils import int_array_from_string, random_int_array
 from mojodec.core.simplex import Simplex
 from mojodec.core.mesh import SimplicialMesh, RegularCubeMesh
 from mojodec.core.utils import iget, rows_of
@@ -16,8 +17,8 @@ from mojodec.core.utils import real_array_from_string
 from molina.real_array import RealArray
 
 
-def I(s: String) raises -> NDArray[DType.int]:
-    return nm.fromstring[DType.int](s)
+def I(s: String) raises -> IntArray:
+    return int_array_from_string(s)
 
 
 def R(s: String) raises -> RealArray:
@@ -64,9 +65,7 @@ def test_searchsorted() raises:
                 I("[[0,1],[0,2],[2,4],[3,4]]"), I(missing)
             )
     with assert_raises(contains="not found"):
-        _ = simplex_array_searchsorted(
-            nm.zeros[DType.int](Shape(0, 2)), I("[[0,1]]")
-        )
+        _ = simplex_array_searchsorted(IntArray.zeros(0, 2), I("[[0,1]]"))
 
 
 def test_parity() raises:
@@ -76,10 +75,10 @@ def test_parity() raises:
     assert_equal(Int(p.unsafe_get(2)), 0)
     assert_equal(Int(simplex_array_parity(I("[[53,2]]")).unsafe_get(0)), 1)
     assert_equal(Int(simplex_array_parity(I("[[117,235]]")).unsafe_get(0)), 0)
-    nm.random.seed(0)
+    seed(0)
     for n_col in range(1, 7):
         for n_row in range(1, 20):
-            var A = nm.random.randint[DType.int](Shape(n_row, n_col), 0, 1000)
+            var A = random_int_array(n_row, n_col, 0, 1000)
             var sp = simplex_array_parity(A)
             for i in range(n_row):
                 var row = List[Int]()
@@ -212,8 +211,8 @@ def test_orient() raises:
 
 
 def test_cube_mesh() raises:
-    var bitmap = nm.ones[DType.int](Shape(2, 2))
-    bitmap[Item(0, 1)] = 0
+    var bitmap = IntArray.ones([2, 2])
+    bitmap[0, 1] = 0
     var ca = RegularCubeMesh(bitmap).cube_array()
     assert_equal(rows_of(ca), 3)
     assert_equal(iget(ca, 1, 0), 1)

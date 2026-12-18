@@ -9,8 +9,7 @@ from std.testing import (
     assert_true,
 )
 
-import numojo as nm
-from numojo.prelude import *
+from mojodec.core.iarray import IntArray
 from mojodec import (
     CSRMatrix,
     FactorLayout,
@@ -285,7 +284,7 @@ def test_large_meshes_check_distinct_simplices() raises:
     var n = rows_of(mesh.elements)
     _ = SimplicialComplex(mesh.vertices, mesh.elements, compute_geometry=False)
     # row 70 again, reordered, at the end
-    var E = nm.zeros[DType.int](Shape(n + 1, 3))
+    var E = IntArray.zeros(n + 1, 3)
     for i in range(n):
         for j in range(3):
             iset(E, i, j, iget(mesh.elements, i, j))
@@ -406,7 +405,7 @@ def test_large_meshes_check_orientation() raises:
     # a third triangle on an edge of element 40000
     var n = rows_of(mesh.elements)
     var nv = rows_of(mesh.vertices)
-    var T = nm.zeros[DType.int](Shape(n + 1, 3))
+    var T = IntArray.zeros(n + 1, 3)
     for i in range(n):
         for j in range(3):
             iset(T, i, j, iget(mesh.elements, i, j))

@@ -7,11 +7,8 @@ MojoDEC is packaged as a conda package with
 
 ## Dependencies
 
-- `mojo-compiler` and `max-core`, pinned exactly. A `.mojoc` only loads in
-  the compiler that built it, and NuMojo imports `max.algorithm` and
-  `max.gpu` (molina imports nothing from MAX), so `max-core` must be the
-  release that goes with the compiler (Mojo `1.3.0` with MAX `26.8.0`).
-- `numojo`. MojoDEC's API takes and returns NuMojo arrays.
+- `mojo-compiler`, pinned exactly: a `.mojoc` only loads in the compiler
+  that built it. Neither MojoDEC nor molina imports MAX.
 - `molina`, the linear algebra, pinned exactly (`molina_version`):
   `mojodec.mojoc` is compiled against `molina.mojoc`, so it needs the
   molina build made with the same compiler. molina has its own recipe
@@ -20,23 +17,8 @@ MojoDEC is packaged as a conda package with
 - `python`, `numpy` and `matplotlib-base`, for `mojodec.vis`, which plots
   through Python interop. Code that doesn't plot never loads Python.
 
-`max-core`, `molina` and `numojo` are listed under `build` as well as `host`
-because the compiler only searches its own environment for imported
-`.mojoc` files.
-
-### NuMojo
-
-The published `numojo` 0.12.0 package requires Mojo < 1.3, so MojoDEC builds
-against the patched copy in `third_party/numojo` (see
-`third_party/README.md`). The recipe's `numojo` context variable chooses:
-
-- `vendored` (the default in `conda.recipe/`): precompile
-  `third_party/numojo` and install its `numojo.mojoc` in the MojoDEC
-  package too. This is for local builds only. It would clash with an
-  installed `numojo` package and isn't acceptable on modular-community.
-- `package`: depend on the `numojo` conda package at `numojo_version`.
-  This is what gets submitted, once NuMojo publishes a release for Mojo 1.3.
-  `numojo_version` is a placeholder until then.
+`molina` is listed under `build` as well as `host` because the compiler
+only searches its own environment for imported `.mojoc` files.
 
 ## Building locally
 
@@ -66,13 +48,10 @@ It does **not** use `max-nightly`. A recipe that needs a nightly compiler
 can't resolve its dependencies there. The CI records the failure, and a
 recipe still failing after four weeks is deleted automatically.
 
-Mojo 1.3.0 and MAX 26.8.0 have been on the stable `max` channel since
-2026-12-17, and the recipe pins them. So MojoDEC can be submitted once
-both of these hold:
-
-1. A `numojo` release supporting Mojo 1.3 is on modular-community.
-2. molina, built with Mojo 1.3.0, is on modular-community (submit it
-   first; see molina's `docs/publishing.md`).
+Mojo 1.3.0 has been on the stable `max` channel since 2026-12-17, and
+the recipe pins it. So MojoDEC can be submitted once molina, built with
+Mojo 1.3.0, is on modular-community (submit it first; see molina's
+`docs/publishing.md`).
 
 proptest, used by `tests/test_properties*.mojo`, is a test-only dependency
 and isn't needed by the package.
@@ -90,9 +69,7 @@ and isn't needed by the package.
          rev: <full 40-character commit SHA>
      ```
    - set `molina_version` to the molina release on modular-community;
-   - set `numojo: package`, and `numojo_version` to the NuMojo release;
-   - set `mojo_version` and `max_version` to the stable releases, e.g.
-     `"1.3.0"` and `"26.8.0"`.
+   - set `mojo_version` to the stable release, e.g. `"1.3.0"`.
 4. Build it there with the same channels the CI uses:
    ```sh
    rattler-build build --recipe recipes/mojodec/recipe.yaml \
@@ -110,5 +87,5 @@ contain Python or other languages shouldn't apply.
 Bump `version` in `conda.recipe/recipe.yaml` and `pixi.toml`, set
 `build.number` back to 0, and update `rev` in the modular-community recipe.
 To rebuild the same version for a new Mojo release, change `mojo_version`
-and `max_version` and increment `build.number`, after molina (and NuMojo)
-have been rebuilt for that release.
+and increment `build.number`, after molina has been rebuilt for that
+release.

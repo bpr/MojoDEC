@@ -14,8 +14,6 @@ pixi run bench
 """
 
 from std.time import perf_counter_ns
-import numojo as nm
-from numojo.prelude import *
 from mojodec import *
 from mojodec.core.utils import real_vector
 
