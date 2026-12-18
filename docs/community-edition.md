@@ -2,29 +2,30 @@
 
 Wait until both of these are available:
 
-- **Mojo 1.3.0 stable.** The modular-community CI builds only against the
-  stable channel (`https://conda.modular.com/max`), never `max-nightly`,
-  and MojoDEC needs Mojo 1.3.
 - **NuMojo for Mojo 1.3.** MojoDEC's API uses NuMojo arrays, and the
   published `numojo` 0.12.0 requires `mojo-compiler >=1.2.0,<1.3.0`.
+- **molina on modular-community**, built with Mojo 1.3.0 (see molina's
+  `docs/community-edition.md`).
 
-A recipe that fails CI is deleted automatically after four weeks.
+The modular-community CI builds only against the stable channel
+(`https://conda.modular.com/max`), never `max-nightly`. A recipe that
+fails CI is deleted automatically after four weeks.
 
 To check:
 
 ```sh
-pixi search -c https://conda.modular.com/max mojo-compiler
-pixi search -c https://conda.modular.com/max max-core
 pixi search -c https://prefix.dev/modular-community -c https://conda.modular.com/max numojo
+pixi search -c https://prefix.dev/modular-community -c https://conda.modular.com/max molina
 ```
 
-Status as of 2026-12-17: the stable channel has Mojo 1.2.0, and the newest
-`numojo` is 0.12.0 (Mojo 1.2). Mojo 1.3 is at its fourth release
-candidate, `1.3.0rc4` (on the nightly channel), which MojoDEC, molina,
-mogeometry and proptest are all pinned to. The recipe builds and passes its
-test from the working tree with `1.3.0rc4`, the vendored NuMojo
-(`numojo: vendored`), and a molina package built locally from molina's
-own recipe. molina is not on modular-community yet: it goes first.
+Status as of 2026-12-17: Mojo 1.3.0 and MAX 26.8.0 are on the stable
+channel (released that day), and `pixi.toml` and the recipe pin them. The
+tests and examples pass on them, and the recipe builds and passes its test
+with the CI's channels, the vendored NuMojo (`numojo: vendored`), and a
+molina package built locally from molina's own recipe. The newest
+`numojo` is still 0.12.0 (Mojo 1.2); NuMojo's main branch supports a Mojo
+1.3 nightly (2026-12-13) but has no release for 1.3 yet. molina is not on
+modular-community yet: it goes first.
 
 ## Checklist
 
@@ -45,20 +46,22 @@ own recipe. molina is not on modular-community yet: it goes first.
 
 ### 2. Update for Mojo 1.3.0
 
-- [ ] In `pixi.toml`, move the pins from the release candidate to the
+- [x] In `pixi.toml`, move the pins from the release candidate to the
       releases: `mojo = "==1.3.0"`, `max-core = "==26.8.0"` (check the
       MAX version that pairs with Mojo 1.3.0), and the `mojo-compiler`
       build variant `["1.3.0"]`; and move `channels` to
       `https://conda.modular.com/max`. Keep the exact pins: with
       `max-nightly` in `channels`, a range would pick up 1.4 nightlies.
       Bump molina's `rev` to the commit released for 1.3.0.
-- [ ] Run `pixi install`, `pixi run test`, and `pixi run examples`, and fix
-      anything 1.3.0 broke. The property tests need a proptest checkout
+- [x] Run `pixi install`, `pixi run test`, and `pixi run examples`, and fix
+      anything 1.3.0 broke (nothing did). The property tests need a proptest checkout
       (or the proptest package, once it's published).
-- [ ] In `conda.recipe/recipe.yaml`, set `mojo_version: "1.3.0"` and the
+- [x] In `conda.recipe/recipe.yaml`, set `mojo_version: "1.3.0"` and the
       matching `max_version`. Bump `version` too if you're releasing more
       than 0.1.0, and keep it in step with `version` in `pixi.toml`.
-- [ ] Build and test the package locally against the stable channel:
+- [ ] Build and test the package locally against the stable channel
+      (done already with the vendored NuMojo and `-c ../molina/output`;
+      redo it with `numojo: package` once step 1 is done):
       ```sh
       rattler-build build --recipe conda.recipe/recipe.yaml \
         -c conda-forge -c https://conda.modular.com/max \

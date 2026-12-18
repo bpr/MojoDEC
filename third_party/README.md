@@ -26,7 +26,7 @@ or branch for Mojo 1.3 yet. `pixi run numojo` precompiles it to
 - **`FileHandle.close()`** consumes the handle: `f.close()` becomes
   `f^.close()` in `routines/io/npy.mojo` and `routines/io/torch.mojo`.
 
-For Mojo 1.3.0rc4:
+For Mojo 1.3.0rc4 (the same patch builds on 1.3.0):
 
 - **`UnsafePointer`** is gone from `std.memory` (it is `Pointer` now, which
   NuMojo never names), so the imports are dropped.

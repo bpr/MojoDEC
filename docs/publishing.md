@@ -10,8 +10,7 @@ MojoDEC is packaged as a conda package with
 - `mojo-compiler` and `max-core`, pinned exactly. A `.mojoc` only loads in
   the compiler that built it, and NuMojo imports `max.algorithm` and
   `max.gpu` (molina imports nothing from MAX), so `max-core` must be the
-  release that goes with the compiler (e.g. Mojo `1.3.0rc4` with MAX
-  `26.8.0rc4`).
+  release that goes with the compiler (Mojo `1.3.0` with MAX `26.8.0`).
 - `numojo`. MojoDEC's API takes and returns NuMojo arrays.
 - `molina`, the linear algebra, pinned exactly (`molina_version`):
   `mojodec.mojoc` is compiled against `molina.mojoc`, so it needs the
@@ -47,10 +46,10 @@ channel:
 
 ```sh
 (cd ../molina && rattler-build build --recipe conda.recipe/recipe.yaml \
-  -c conda-forge -c https://conda.modular.com/max-nightly)
+  -c conda-forge -c https://conda.modular.com/max)
 rattler-build build --recipe conda.recipe/recipe.yaml \
-  -c conda-forge -c https://conda.modular.com/max-nightly \
-  -c ../molina/output
+  -c conda-forge -c https://conda.modular.com/max \
+  -c https://prefix.dev/modular-community -c ../molina/output
 ```
 
 The molina package must be built from the commit `pixi.toml` pins, with
@@ -67,11 +66,12 @@ It does **not** use `max-nightly`. A recipe that needs a nightly compiler
 can't resolve its dependencies there. The CI records the failure, and a
 recipe still failing after four weeks is deleted automatically.
 
-So MojoDEC can be submitted once both of these hold:
+Mojo 1.3.0 and MAX 26.8.0 have been on the stable `max` channel since
+2026-12-17, and the recipe pins them. So MojoDEC can be submitted once
+both of these hold:
 
-1. `mojo-compiler 1.3.0` (and its `max-core`) is on the stable `max` channel.
-2. A `numojo` release supporting Mojo 1.3 is on modular-community.
-3. molina, built with that compiler, is on modular-community (submit it
+1. A `numojo` release supporting Mojo 1.3 is on modular-community.
+2. molina, built with Mojo 1.3.0, is on modular-community (submit it
    first; see molina's `docs/publishing.md`).
 
 proptest, used by `tests/test_properties*.mojo`, is a test-only dependency

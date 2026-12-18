@@ -19,7 +19,7 @@ features added beyond PyDEC.
 All tooling runs through pixi (linux-64 only):
 
 ```sh
-pixi install                          # Mojo 1.3 nightly + MAX, molina, Python, NumPy, matplotlib
+pixi install                          # Mojo 1.3.0 + MAX, molina, Python, NumPy, matplotlib
 pixi run numojo                       # precompile vendored NuMojo -> build/numojo.mojoc
 pixi run test                         # every tests/test_*.mojo (builds numojo first)
 pixi run examples                     # all examples; figures saved as PNG
@@ -72,14 +72,13 @@ there); `mojodec/prelude.mojo` is the small common subset.
 
 ## Tech stack and toolchain
 
-- MojoDEC targets Mojo 1.3, to be released on the modular-community
-  channel when 1.3.0 is the stable Mojo; it must not need a 1.4 nightly,
-  and neither may molina, mogeometry or proptest. `pixi.toml` pins the
-  newest 1.3 release candidate exactly (`mojo ==1.3.0rc4`, `max-core
-  ==26.8.0rc4`, and the same `mojo-compiler` build variant): conda orders
-  the `1.3.0.devN` nightlies after the release candidates, so no range
-  picks the candidate. Move all three to the next candidate, and to 1.3.0
-  when it is out. `max-core`
+- MojoDEC targets Mojo 1.3.0, the stable release (2026-12-17), for the
+  modular-community channel; it must not need a 1.4 nightly, and neither
+  may molina, mogeometry or proptest. `pixi.toml` takes Mojo from the
+  stable channel and pins it exactly (`mojo ==1.3.0`, `max-core
+  ==26.8.0`, and the same `mojo-compiler` build variant), as the recipe
+  does: a `.mojoc` only loads in the compiler that built it, so moving to
+  a new Mojo means moving all three together, and molina with them. `max-core`
   is needed only by the vendored NuMojo (`max.algorithm`, `max.gpu`):
   molina's parallel loops run on its own POSIX-threads pool, and
   `benchmarks/parallel_for.mojo` times it against MAX's `parallelize`.

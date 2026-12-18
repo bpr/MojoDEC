@@ -77,7 +77,7 @@ def main() raises:
 Installation (linux-64; everything runs through [pixi](https://pixi.sh),
 0.84 or newer: `pixi self-update`):
 - `cd` to the folder where you cloned MojoDEC
-- `pixi install` (Mojo 1.3 nightly + MAX, Python, NumPy, matplotlib, and
+- `pixi install` (Mojo 1.3.0 + MAX, Python, NumPy, matplotlib, and
   [molina](https://github.com/bpr/molina), which pixi builds from git)
 - `pixi run numojo` (builds `build/numojo.mojoc` from the vendored NuMojo)
 - `pixi run package` (builds `build/mojodec.mojoc`)
@@ -95,8 +95,8 @@ pixi run format
 ```
 
 Notes about installation:
-- MojoDEC targets Mojo 1.3. `pixi.toml` pins the newest 1.3 release
-  candidate (`1.3.0rc4`, from the nightly channel) until 1.3.0 is out.
+- MojoDEC targets Mojo 1.3. `pixi.toml` pins Mojo 1.3.0 and MAX 26.8.0,
+  from the stable channel.
 - The published NuMojo 0.12 package requires Mojo < 1.3, so NuMojo v0.12.0
   is vendored in `third_party/numojo` with a small 1.3 patch; see
   `third_party/README.md`. The `test`, `examples`, and `package` tasks build
@@ -104,9 +104,9 @@ Notes about installation:
 - To use MojoDEC from another project, put both `build/numojo.mojoc` and
   `build/mojodec.mojoc` (or `-I /path/to/MojoDEC -I /path/to/MojoDEC/build`)
   on the import path.
-- There is also a conda recipe (`conda.recipe/`); MojoDEC will go on the
-  modular-community channel once Mojo 1.3 is released and NuMojo supports
-  it (see `docs/publishing.md`).
+- There is also a conda recipe (`conda.recipe/`), built for Mojo 1.3.0;
+  MojoDEC will go on the modular-community channel once NuMojo publishes
+  a release for Mojo 1.3 (see `docs/publishing.md`).
 
 ## Layout
 
