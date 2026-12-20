@@ -92,9 +92,7 @@ nothing else in `IArray` loads Python.
 `random_real_vector(n)`, `random_real_array(rows, cols)`, and
 `random_int_array(rows, cols, low, high)` in `mojodec.core.utils` draw from
 `std.random`'s global generator, so `std.random.seed(s)` makes them
-repeatable. They draw in the order NuMojo's `random.rand` and
-`random.randint` did, so tests and examples seeded before the move from
-NuMojo see the same numbers.
+repeatable.
 
 ## Pitfalls
 
@@ -109,21 +107,3 @@ NuMojo see the same numbers.
 - **Floating-point `IArray`s are for I/O.** `IArray[DType.float64]` moves
   arrays of any rank through files; convert to a `RealArray` with
   `real_array_from_iarray` (rank 1 or 2) to compute with them.
-
-## Moving from NuMojo
-
-MojoDEC used NuMojo's `NDArray` until it replaced it with `IArray`, under
-the same method names. Code that used NuMojo changes as follows:
-
-| NuMojo | MojoDEC |
-| --- | --- |
-| `nm.NDArray[DType.int]` | `IntArray` |
-| `nm.NDArray[dtype]` | `IArray[dtype]` |
-| `nm.zeros[DType.int](Shape(r, c))` | `IntArray.zeros(r, c)` |
-| `nm.ones[DType.int](Shape(3, 3, 2))` | `IntArray.ones([3, 3, 2])` |
-| `nm.fromstring[DType.int](text)` | `int_array_from_string(text)` |
-| `a[Item(i, j)]` | `a[i, j]` (one index per axis) |
-| `a.flags.C_CONTIGUOUS` | always true |
-| `nm.random.seed(s)` | `std.random.seed(s)` |
-| `from_ndarray(nm.random.rand[f64](Shape(r, c)))` | `random_real_array(r, c)` |
-| `from_ndarray`, `to_ndarray` | `real_array_from_iarray`, `iarray_from_real_array` |

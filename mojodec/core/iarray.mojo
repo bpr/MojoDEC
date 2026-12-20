@@ -12,8 +12,7 @@ bitmaps, and index lists. Real vectors and matrices are molina's
 writers (`read_array`, `write_array`, `loadtxt`), which move any NumPy
 dtype through a file.
 
-The method names are those of NuMojo's `NDArray`, which `IArray`
-replaced, and of `RealArray`: flat element access (`unsafe_get`,
+The method names are those of `RealArray`: flat element access (`unsafe_get`,
 `unsafe_set`, SIMD `unsafe_load`/`unsafe_store`, `unsafe_ptr`), `size`,
 `ndim`, and `shape`. Element `(i, j)` of an `r x c` array is at flat
 offset `i * c + j`, and in general the last index varies fastest.

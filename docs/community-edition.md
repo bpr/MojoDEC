@@ -15,23 +15,15 @@ To check:
 pixi search -c https://prefix.dev/modular-community -c https://conda.modular.com/max molina
 ```
 
-Status as of 2026-12-18: Mojo 1.3.0 is on the stable channel (released
-2026-12-17), and `pixi.toml` and the recipe pin it. MojoDEC no longer
-uses NuMojo (its integer arrays are its own `IArray`) or MAX. The tests
-and examples pass. molina is not on modular-community yet: it goes
+Status as of 2026-12-20: Mojo 1.3.0 is on the stable channel (released
+2026-12-17), and `pixi.toml` and the recipe pin it. The tests and
+examples pass, and the package builds and passes its test against a
+local build of molina. molina is not on modular-community yet: it goes
 first.
 
 ## Checklist
 
-### 1. Move MojoDEC off NuMojo
-
-- [x] Replace NuMojo's `NDArray` with MojoDEC's own `IArray[dtype]`
-      (`mojodec/core/iarray.mojo`; `IntArray` is `IArray[DType.int]`),
-      delete `third_party/` and the `numojo` task, and drop `max-core`
-      from the package (it stays in the `bench` environment for
-      `benchmarks/parallel_for.mojo`).
-
-### 2. Update for Mojo 1.3.0
+### 1. Update for Mojo 1.3.0
 
 - [x] In `pixi.toml`, move the pins from the release candidate to the
       releases: `mojo = "==1.3.0"`, `max-core = "==26.8.0"` (check the
@@ -45,19 +37,20 @@ first.
       (or the proptest package, once it's published).
 - [x] In `conda.recipe/recipe.yaml`, set `mojo_version: "1.3.0"`. Bump `version` too if you're releasing more
       than 0.1.0, and keep it in step with `version` in `pixi.toml`.
-- [ ] Build and test the package locally against the stable channel
-      (done with the vendored NuMojo and `-c ../molina/output`; redo it
-      without NuMojo):
+- [x] Build and test the package locally against the stable channel
+      (with `-c ../molina/output` until molina is published; the
+      package depends only on `mojo-compiler`, `molina`, `python`,
+      `numpy` and `matplotlib-base`):
       ```sh
       rattler-build build --recipe conda.recipe/recipe.yaml \
         -c conda-forge -c https://conda.modular.com/max \
         -c https://prefix.dev/modular-community
       ```
       The test should print `mojodec package OK` and `all tests passed!`.
-- [ ] Commit and push. Note the full 40-character hash: `git rev-parse HEAD`.
+- [x] Commit and push. Note the full 40-character hash: `git rev-parse HEAD`.
 - [ ] Optional: tag it, `git tag v0.1.0 && git push --tags`.
 
-### 3. Wait for molina
+### 2. Wait for molina
 
 - [ ] molina's recipe must be merged into modular-community, built with
       Mojo 1.3.0, before MojoDEC's PR (see molina's
@@ -67,7 +60,7 @@ first.
       and build the package against the channels above, without
       `-c ../molina/output`.
 
-### 4. Add the recipe to your modular-community fork
+### 3. Add the recipe to your modular-community fork
 
 - [ ] Sync the fork with upstream and create a branch, e.g. `add-mojodec`.
 - [ ] Create `recipes/mojodec/` with copies of
@@ -87,7 +80,7 @@ first.
         -c https://prefix.dev/modular-community
       ```
 
-### 5. Open the pull request
+### 4. Open the pull request
 
 - [ ] Commit `recipes/mojodec/` and open a PR against
       `modular/modular-community`.
@@ -99,7 +92,7 @@ first.
       be needed. If reviewers count the `docs/*.py` build scripts, set up
       CodeQL for the repository.
 
-### 6. After it's merged
+### 5. After it's merged
 
 - [ ] In `README.md`, replace the installation notes that build from a
       clone with install instructions: add

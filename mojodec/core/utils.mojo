@@ -155,9 +155,8 @@ def random_real_vector(n: Int) raises -> RealArray:
     """Returns a vector of `n` samples from the uniform distribution on
     `[0, 1)`, drawn from `std.random`'s global generator.
 
-    The samples are `random_float64(0, 1)` in order, as NuMojo's
-    `random.rand` drew them, so a `std.random.seed(s)` call before gives
-    the arrays NuMojo gave after `numojo.random.seed(s)`.
+    The samples are `random_float64(0, 1)` in order, so a
+    `std.random.seed(s)` call before makes the vector repeatable.
 
     Args:
         n: The length.
@@ -201,8 +200,7 @@ def random_int_array(
     """Returns a `rows x cols` matrix of integers drawn uniformly from
     `[low, high)` by `std.random`'s global generator.
 
-    The entries come from one `randint` call over the whole array, as
-    NuMojo's `random.randint` drew them.
+    The entries come from one `randint` call over the whole array.
 
     Args:
         rows: The number of rows.

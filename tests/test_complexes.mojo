@@ -212,7 +212,7 @@ def test_kd_tree() raises:
         var sizes: List[Int] = [1, 2, 5, 10, 50]
         for num_pts in sizes:
             var pts = random_real_array(num_pts, dim)
-            # separate loops, as NuMojo's `* 20.0 - 10.0` rounded twice
+            # separate loops: the scale and the shift round separately (no FMA)
             for i in range(pts.size):
                 pts.unsafe_set(i, pts.unsafe_get(i) * 20.0)
             for i in range(pts.size):

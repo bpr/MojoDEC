@@ -108,8 +108,8 @@ Notes about installation:
 The linear algebra is [molina](https://github.com/bpr/molina), a
 separate package that imports nothing from MojoDEC, so other
 projects can use it alone; pixi builds it from git (`pixi.toml`), and
-`mojodec` re-exports its public names. The rest is modeled on
-NuMojo (`core` for data structures, `routines` for algorithms) rather
+`mojodec` re-exports its public names. The rest is split
+into `core` for data structures and `routines` for algorithms, rather
 than PyDEC's `pydec/pydec/<subpackage>` nesting.
 
 | MojoDEC | PyDEC |

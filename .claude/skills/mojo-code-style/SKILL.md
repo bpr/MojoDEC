@@ -98,8 +98,6 @@ Bazel.
   introducing a typed error. The typed `assert_raises` overloads can't
   match `Error`, so tests of these APIs keep using
   `assert_raises(contains=...)` with the message.
-- **`third_party/numojo` is vendored.** Don't restyle it; changes there
-  follow `third_party/README.md`.
 - **Python interop.** `mojodec/vis/` and the example drivers call
   matplotlib; load the `mojo-python-interop` skill there.
 - Run `pixi run format` and `pixi run test` before calling a change
