@@ -83,7 +83,8 @@ there); `mojodec/prelude.mojo` is the small common subset.
   `benchmarks/parallel_for.mojo`, which times molina's POSIX-threads
   pool against MAX's `parallelize` (`pixi run -e bench mojo run -D
   ASSERT=none -I . benchmarks/parallel_for.mojo`).
-- molina is a git dependency, pinned by commit (`rev`), which pixi
+- molina is a git dependency on its current state, never on a commit (no
+  `rev`; `pixi.lock` records the one in use), which pixi
   compiles from source (pixi-build; pixi 0.84 or newer, `pixi
   self-update`) and installs as `molina.mojoc` in the environment, so it
   needs no `-I`. `[workspace.build-variants] mojo-compiler` must equal
@@ -91,7 +92,7 @@ there); `mojodec/prelude.mojo` is the small common subset.
   built it): update both together. The conda package depends on the
   `molina` package instead (`molina_version` in
   `conda.recipe/recipe.yaml`; see `docs/publishing.md`). To change molina: commit
-  and push there, then bump `rev` here and `pixi install`. To work on
+  and push there, then `pixi update molina` here. To work on
   both at once, set `molina = { path = "../molina" }` and don't commit
   it.
 - `-D ASSERT=none` removes `debug_assert` bounds checks. `mojo run`/`build`
@@ -195,7 +196,7 @@ plan). Key design points that span several files:
   ambiguous); importing one function by two paths is fine. Put new
   solver code in molina, importing nothing from MojoDEC; a forwarder's
   signature must match its molina function's, so a change to a molina
-  signature lands with the `rev` bump that brings it here. molina's
+  signature lands with the `pixi update molina` that brings it here. molina's
   `__init__` re-exports its public names, and `mojodec/__init__.mojo`
   re-exports them too (from the typed modules where there are overloads).
 
