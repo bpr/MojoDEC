@@ -34,8 +34,8 @@ rattler-build build --recipe conda.recipe/recipe.yaml \
   -c https://prefix.dev/modular-community -c ../molina/output
 ```
 
-The molina package must be built from the commit `pixi.toml` pins, with
-the same compiler. The second command builds the working tree, runs `conda.recipe/test_package.mojo` against
+The molina package must have the version `molina_version` names, and be
+built with the same compiler. The second command builds the working tree, runs `conda.recipe/test_package.mojo` against
 the installed package, and writes `output/linux-64/mojodec-<version>-*.conda`.
 
 ## The modular-community channel

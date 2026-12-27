@@ -78,7 +78,7 @@ Installation (linux-64; everything runs through [pixi](https://pixi.sh),
 0.84 or newer: `pixi self-update`):
 - `cd` to the folder where you cloned MojoDEC
 - `pixi install` (Mojo 1.3.0, Python, NumPy, matplotlib, and
-  [molina](https://github.com/bpr/molina), which pixi builds from git)
+  [molina](https://github.com/bpr/molina), from Mojo Forge)
 - `pixi run package` (builds `build/mojodec.mojoc`)
 
 Other tasks:
@@ -107,7 +107,7 @@ Notes about installation:
 
 The linear algebra is [molina](https://github.com/bpr/molina), a
 separate package that imports nothing from MojoDEC, so other
-projects can use it alone; pixi builds it from git (`pixi.toml`), and
+projects can use it alone; pixi installs it from Mojo Forge, and
 `mojodec` re-exports its public names. The rest is split
 into `core` for data structures and `routines` for algorithms, rather
 than PyDEC's `pydec/pydec/<subpackage>` nesting.

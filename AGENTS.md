@@ -73,28 +73,26 @@ there); `mojodec/prelude.mojo` is the small common subset.
 - MojoDEC targets Mojo 1.3.0, the stable release (2026-12-17), for the
   modular-community channel; it must not need a 1.4 nightly, and neither
   may molina, mogeometry or proptest. `pixi.toml` takes Mojo from the
-  stable channel and pins it exactly (`mojo ==1.3.0` and the same
-  `mojo-compiler` build variant), as the recipe does: a `.mojoc` only
-  loads in the compiler that built it, so moving to a new Mojo means
-  moving both together, and molina with them. MojoDEC needs nothing but
+  stable channel and pins it exactly (`mojo ==1.3.0`), as the recipe
+  does: a `.mojoc` only loads in the compiler that built it, so moving
+  to a new Mojo means moving both together. MojoDEC needs nothing but
   the standard library and molina (and Python for `mojodec.vis`), and
   not MAX. `max-core` (pinned to `==26.8.0`, the release that
   goes with Mojo 1.3.0) is only in the `bench` environment, for
   `benchmarks/parallel_for.mojo`, which times molina's POSIX-threads
   pool against MAX's `parallelize` (`pixi run -e bench mojo run -D
   ASSERT=none -I . benchmarks/parallel_for.mojo`).
-- molina is a git dependency on its current state, never on a commit (no
-  `rev`; `pixi.lock` records the one in use), which pixi
-  compiles from source (pixi-build; pixi 0.84 or newer, `pixi
-  self-update`) and installs as `molina.mojoc` in the environment, so it
-  needs no `-I`. `[workspace.build-variants] mojo-compiler` must equal
-  the locked `mojo` version (a `.mojoc` loads only in the compiler that
-  built it): update both together. The conda package depends on the
-  `molina` package instead (`molina_version` in
-  `conda.recipe/recipe.yaml`; see `docs/publishing.md`). To change molina: commit
-  and push there, then `pixi update molina` here. To work on
-  both at once, set `molina = { path = "../molina" }` and don't commit
-  it.
+- molina comes from Mojo Forge (`https://forge.mojolang.org`): a release,
+  with a lower bound in `pixi.toml` and the version in use in
+  `pixi.lock`. The package holds molina's sources, installed in the
+  environment, so it needs no `-I`, and any Mojo from 1.3 on compiles
+  them. The conda recipe pins a compiled `molina` package instead
+  (`molina_version` in `conda.recipe/recipe.yaml`; see
+  `docs/publishing.md`). To change molina: release it (its
+  `docs/publishing.md`), then `pixi update molina` here, and raise the
+  bound if MojoDEC needs the change. To work on both at once, set
+  `molina = { path = "../molina" }` (pixi 0.84 or newer, `pixi
+  self-update`) and don't commit it.
 - `-D ASSERT=none` removes `debug_assert` bounds checks. `mojo run`/`build`
   accept it (the `*-release` tasks pass it via `MOJO_FLAGS`); `mojo
   precompile` does not, so it applies only to code compiled from source.
