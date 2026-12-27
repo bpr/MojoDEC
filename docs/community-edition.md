@@ -1,25 +1,16 @@
 # Submitting MojoDEC to modular-community
 
-Wait until **molina is on modular-community**, built with Mojo 1.3.0
-(see molina's `docs/community-edition.md`). MojoDEC depends on nothing
-else outside Mojo's standard library (and Python, NumPy, and matplotlib
-for plotting).
+MojoDEC depends on molina, which is on modular-community (0.1.0, built with
+Mojo 1.3.0, since 2026-12-22), and on nothing else outside Mojo's standard
+library (and Python, NumPy, and matplotlib for plotting).
 
 The modular-community CI builds only against the stable channel
 (`https://conda.modular.com/max`), never `max-nightly`. A recipe that
 fails CI is deleted automatically after four weeks.
 
-To check:
-
-```sh
-pixi search -c https://prefix.dev/modular-community -c https://conda.modular.com/max molina
-```
-
-Status as of 2026-12-20: Mojo 1.3.0 is on the stable channel (released
-2026-12-17), and `pixi.toml` and the recipe pin it. The tests and
-examples pass, and the package builds and passes its test against a
-local build of molina. molina is not on modular-community yet: it goes
-first.
+Status as of 2026-12-27: ready to submit. The branch `add-mojodec` of the
+fork has the recipe, which builds and passes its test with the CI's
+channels. It isn't pushed yet, and no pull request is open.
 
 ## Checklist
 
@@ -38,8 +29,7 @@ first.
 - [x] In `conda.recipe/recipe.yaml`, set `mojo_version: "1.3.0"`. Bump `version` too if you're releasing more
       than 0.1.0, and keep it in step with `version` in `pixi.toml`.
 - [x] Build and test the package locally against the stable channel
-      (with `-c ../molina/output` until molina is published; the
-      package depends only on `mojo-compiler`, `molina`, `python`,
+      (the package depends only on `mojo-compiler`, `molina`, `python`,
       `numpy` and `matplotlib-base`):
       ```sh
       rattler-build build --recipe conda.recipe/recipe.yaml \
@@ -52,28 +42,27 @@ first.
 
 ### 2. Wait for molina
 
-- [ ] molina's recipe must be merged into modular-community, built with
+- [x] molina's recipe must be merged into modular-community, built with
       Mojo 1.3.0, before MojoDEC's PR (see molina's
       `docs/community-edition.md`). Check:
       `pixi search -c https://prefix.dev/modular-community molina`.
-- [ ] Set `molina_version` in `conda.recipe/recipe.yaml` to that release,
-      and build the package against the channels above, without
-      `-c ../molina/output`.
+- [x] Set `molina_version` in `conda.recipe/recipe.yaml` to that release
+      (0.1.0), and build the package against the channels above.
 
 ### 3. Add the recipe to your modular-community fork
 
-- [ ] Sync the fork with upstream and create a branch, e.g. `add-mojodec`.
-- [ ] Create `recipes/mojodec/` with copies of
+- [x] Sync the fork with upstream and create a branch, e.g. `add-mojodec`.
+- [x] Create `recipes/mojodec/` with copies of
       `conda.recipe/recipe.yaml` and `conda.recipe/test_package.mojo`.
-- [ ] In `recipes/mojodec/recipe.yaml`:
-  - [ ] Replace the `source` entry (`path: ..`) with the pushed commit:
+- [x] In `recipes/mojodec/recipe.yaml`:
+  - [x] Replace the `source` entry (`path: ..`) with the pushed commit:
         ```yaml
         source:
           - git: https://github.com/bpr/MojoDEC.git
             rev: <full 40-character commit hash>
         ```
-  - [ ] Delete the header comment, which refers to files in the MojoDEC repo.
-- [ ] Build it with the channels the CI uses:
+  - [x] Delete the header comment, which refers to files in the MojoDEC repo.
+- [x] Build it with the channels the CI uses:
       ```sh
       rattler-build build --recipe recipes/mojodec/recipe.yaml \
         -c conda-forge -c https://conda.modular.com/max \
@@ -84,9 +73,8 @@ first.
 
 - [ ] Commit `recipes/mojodec/` and open a PR against
       `modular/modular-community`.
-- [ ] Watch the CI. It also builds on linux-aarch64 and osx-arm64, which
-      have only been tested here on linux-64. Check that `matplotlib-base`
-      and `numpy` resolve there too.
+- [ ] Watch the CI. The recipe skips linux-aarch64 and osx-arm64 (molina
+      is x86-64 Linux only), so only linux-64 should build.
 - [ ] CodeQL: the package is all Mojo (`mojodec.vis` calls matplotlib
       through Python interop but ships no Python files), so it shouldn't
       be needed. If reviewers count the `docs/*.py` build scripts, set up

@@ -22,21 +22,22 @@ only searches its own environment for imported `.mojoc` files.
 
 ## Building locally
 
-Until molina is on modular-community, build its package first, from a
-molina checkout next to this one, and use its output directory as a
-channel:
+molina is on modular-community, so its package comes from there:
 
 ```sh
-(cd ../molina && rattler-build build --recipe conda.recipe/recipe.yaml \
-  -c conda-forge -c https://conda.modular.com/max)
 rattler-build build --recipe conda.recipe/recipe.yaml \
   -c conda-forge -c https://conda.modular.com/max \
-  -c https://prefix.dev/modular-community -c ../molina/output
+  -c https://prefix.dev/modular-community
 ```
 
-The molina package must have the version `molina_version` names, and be
-built with the same compiler. The second command builds the working tree, runs `conda.recipe/test_package.mojo` against
-the installed package, and writes `output/linux-64/mojodec-<version>-*.conda`.
+`molina_version` in the recipe is the version on that channel, which can be
+older than the one `pixi.toml` takes from Mojo Forge. (A molina built locally
+is not found by adding its output directory as a channel: with strict channel
+priority, the one on modular-community hides it.)
+
+The command builds the working tree, runs `conda.recipe/test_package.mojo`
+against the installed package, and writes
+`output/linux-64/mojodec-<version>-*.conda`.
 
 ## The modular-community channel
 
@@ -49,9 +50,8 @@ can't resolve its dependencies there. The CI records the failure, and a
 recipe still failing after four weeks is deleted automatically.
 
 Mojo 1.3.0 has been on the stable `max` channel since 2026-12-17, and
-the recipe pins it. So MojoDEC can be submitted once molina, built with
-Mojo 1.3.0, is on modular-community (submit it first; see molina's
-`docs/publishing.md`).
+the recipe pins it. molina 0.1.0, built with it, has been on
+modular-community since 2026-12-22, so MojoDEC can be submitted.
 
 proptest, used by `tests/test_properties*.mojo`, is a test-only dependency
 and isn't needed by the package.
