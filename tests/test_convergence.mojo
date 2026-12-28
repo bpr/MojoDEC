@@ -20,10 +20,10 @@ from mojodec import (
     form_index_sets,
     jacobi,
     kuhn_grid,
-    minres,
     l2_error,
-    refine,
     l2_projection,
+    minres,
+    refine,
     whitney_innerproduct,
     whitney_load,
 )
@@ -75,7 +75,7 @@ def test_projection_and_interpolation() raises:
                 # vector's quadrature error (degree 5) is ~1e-11 relative
                 assert_true(
                     p <= i * (1 + 1e-9),
-                    String("n=", n, " k=", k, ": projection ", p, " > ", i),
+                    String(t"n={n} k={k}: projection {p} > {i}"),
                 )
             var rate_p = log2(proj[1] / proj[2])
             var rate_i = log2(interp[1] / interp[2])
@@ -83,7 +83,7 @@ def test_projection_and_interpolation() raises:
             var want = 1.9 if k == 0 else 0.85
             assert_true(
                 rate_p >= want and rate_i >= want,
-                String("n=", n, " k=", k, ": rates ", rate_p, ", ", rate_i),
+                String(t"n={n} k={k}: rates {rate_p}, {rate_i}"),
             )
 
 
@@ -119,6 +119,8 @@ def test_poisson_galerkin() raises:
                 if v not in boundary:
                     free.append(v)
             var bf = real_vector(len(free))
+            # SAFETY: `free` holds vertices; `b` and `uh` have a value per
+            # vertex, and `bf` and `res.x` one per entry of `free`.
             for i in range(len(free)):
                 bf.unsafe_set(i, b.unsafe_get(free[i]))
             var Kf = K.select(free, free)
@@ -132,13 +134,13 @@ def test_poisson_galerkin() raises:
             # measured 2.4 to 3.4
             assert_true(
                 e <= 5 * best,
-                String("n=", n, ": Galerkin ", e, " vs best ", best),
+                String(t"n={n}: Galerkin {e} vs best {best}"),
             )
             err.append(e)
         # measured 1.83 (3D) to 2.0 (1D)
         assert_true(
             log2(err[1] / err[2]) >= 1.75,
-            String("n=", n, ": rate ", log2(err[1] / err[2])),
+            String(t"n={n}: rate {log2(err[1] / err[2])}"),
         )
 
 
@@ -171,6 +173,8 @@ def _solve_poisson[
         if v not in boundary:
             free.append(v)
     var bf = real_vector(len(free))
+    # SAFETY: `free` holds vertices; `b` and `uh` have a value per vertex, and
+    # `bf` and `res.x` one per entry of `free`.
     for i in range(len(free)):
         bf.unsafe_set(i, b.unsafe_get(free[i]))
     var Kf = K.select(free, free)
@@ -216,7 +220,7 @@ def test_poisson_on_nested_meshes() raises:
             var ratio = est / err[len(err) - 1]
             assert_true(
                 0.6 <= ratio and ratio <= 0.85,
-                String("n=", n, ": estimate / error = ", ratio),
+                String(t"n={n}: estimate / error = {ratio}"),
             )
             err.append(e)
             prev = uh^
@@ -224,7 +228,7 @@ def test_poisson_on_nested_meshes() raises:
         # measured 1.99 (2D, three refinements) and 1.83 (3D, two)
         var rate = log2(err[len(err) - 2] / err[len(err) - 1])
         assert_true(
-            rate >= (1.9 if n == 2 else 1.75), String("n=", n, ": rate ", rate)
+            rate >= (1.9 if n == 2 else 1.75), String(t"n={n}: rate {rate}")
         )
 
 
@@ -261,6 +265,9 @@ def _mixed_hodge[
     var nu = sc[k].num_simplices
     var dm = Ms.diagonal()
     var inv = List[Float64](capacity=ns)
+    # SAFETY: `Ms` is `ns x ns` and `schur` `nu x nu`, so their diagonals have
+    # those sizes, as have `sigma` and `u`; `b` has `nu` entries, and `rhs` and
+    # `x` have `ns + nu`.
     for i in range(ns):
         inv.append(1 / dm.unsafe_get(i))
     var schur = B @ DiagonalOperator(inv.copy()).to_csr() @ B.transpose()
@@ -313,7 +320,7 @@ def _check_mixed[
         var rate = log2(err[1][q] / err[2][q])
         assert_true(
             rate >= 0.85,
-            String("n=", n, " k=", k, ": rate ", rate, " of quantity ", q),
+            String(t"n={n} k={k}: rate {rate} of quantity {q}"),
         )
 
 
@@ -405,6 +412,7 @@ def test_mixed_block_preconditioner() raises:
         blocks.append([Optional(B.copy()), Optional(A.copy())])
         var K = CSRMatrix.bmat(blocks)
         var b = real_vector(K.nrows)
+        # SAFETY: `b` has `K.nrows` entries.
         for i in range(K.nrows):
             b.unsafe_set(i, Float64((i * 37) % 11) - 5)
         var P = BlockDiagonal(
@@ -416,8 +424,8 @@ def test_mixed_block_preconditioner() raises:
         its.append(exact.iterations)
         jac.append(plain.iterations)
     for j in range(3):
-        assert_true(its[j] <= 10, String("block: ", its[j], " iterations"))
-    assert_true(jac[2] >= 4 * jac[0], String("Jacobi: ", jac[0], ", ", jac[2]))
+        assert_true(its[j] <= 10, String(t"block: {its[j]} iterations"))
+    assert_true(jac[2] >= 4 * jac[0], String(t"Jacobi: {jac[0]}, {jac[2]}"))
 
 
 def main() raises:

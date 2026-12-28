@@ -38,5 +38,5 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 The linear algebra is molina (https://github.com/bpr/molina), a separate
 package: its ports of faer, SuiteSparse's AMD, and amgcl, with their
-notices, are in molina's own NOTICE. The local conda package built from
-conda.recipe/ ships molina.mojoc and molina's NOTICE with it.
+notices, are in molina's own NOTICE. MojoDEC's package depends on
+molina's and holds none of its code.

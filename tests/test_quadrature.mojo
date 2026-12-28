@@ -9,12 +9,13 @@ from std.testing import (
 from std.math import sqrt
 
 from mojodec import (
+    QuadratureRule,
     SimplicialComplex,
     grundmann_moeller,
     integrate_simplices,
     kuhn_grid,
 )
-from mojodec.core.utils import fget, fset, real_array
+from mojodec.core.utils import fget, fset, real_array, real_vector
 
 comptime _EPS = 2.220446049250313e-16
 
@@ -72,6 +73,8 @@ def test_rules() raises:
                 count += b
             assert_equal(len(r), count)
             var total: Float64 = 0
+            # SAFETY: A rule has a row of `n + 1` coordinates per weight,
+            # checked above to be `count` of them; `mid` has 1.
             for q in range(len(r)):
                 total += r.weights.unsafe_get(q)
                 var row: Float64 = 0
@@ -107,6 +110,8 @@ def test_exactness() raises:
                     var q: Float64 = 0
                     for k in range(len(r)):
                         var p: Float64 = 1
+                        # SAFETY: A rule has a row of `n + 1` coordinates per
+                        # weight.
                         for j in range(n + 1):
                             for _ in range(alpha[j]):
                                 p *= r.points.unsafe_get(k * (n + 1) + j)
@@ -167,6 +172,8 @@ def test_integrate_simplices() raises:
     # int_[0,1]^3 x^2 y z^3 = 1/3 * 1/2 * 1/4, by a rule of degree 7
     var cells = integrate_simplices(sc, 3, 6, _xyz)
     var total: Float64 = 0
+    # SAFETY: There is an integral per simplex, and, with the geometry
+    # computed, a length per edge.
     for i in range(cells.size):
         total += cells.unsafe_get(i)
     assert_almost_equal(total, 1.0 / 24.0, atol=1e-15, rtol=0)
@@ -199,6 +206,13 @@ def test_errors() raises:
     var sc = SimplicialComplex(kuhn_grid([2, 2]))
     with assert_raises(contains="k = 3 is outside 0..2"):
         _ = integrate_simplices(sc, 3, 1, _one)
+    var bare = SimplicialComplex(kuhn_grid([2, 2]), compute_geometry=False)
+    with assert_raises(contains="without geometry"):
+        _ = integrate_simplices(bare, 2, 1, _one)
+    # three weights, but coordinates for two nodes
+    var rule = QuadratureRule(2, 1, real_array(2, 3), real_vector(3))
+    with assert_raises(contains="6 coordinates for 3 nodes"):
+        _ = rule.integrate(real_array(3, 2), _one)
 
 
 def main() raises:

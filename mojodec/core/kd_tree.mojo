@@ -11,7 +11,7 @@ an integer value, by default its row index.
 """
 
 from std.math import sqrt
-from mojodec.core.utils import RealArray, rows_of, cols_of
+from mojodec.core.utils import RealArray, cols_of, rows_of
 
 
 struct KDTree(Copyable, Movable, Writable):
@@ -45,7 +45,7 @@ struct KDTree(Copyable, Movable, Writable):
             points: `N x k` point coordinates.
 
         Raises:
-            If the points have no coordinates.
+            Error: If the points have no coordinates.
         """
         var values = List[Int](capacity=rows_of(points))
         for i in range(rows_of(points)):
@@ -60,8 +60,8 @@ struct KDTree(Copyable, Movable, Writable):
             values: `N` values, returned by queries in place of row indices.
 
         Raises:
-            If `values` does not have one entry per row of `points`, or the
-            points have no coordinates.
+            Error: If `values` does not have one entry per row of `points`, or
+                the points have no coordinates.
         """
         if len(values) != rows_of(points):
             raise Error("KDTree: points and values must have the same lengths")
@@ -72,6 +72,7 @@ struct KDTree(Copyable, Movable, Writable):
         self._points = List[List[Float64]](capacity=self.num_points)
         for i in range(self.num_points):
             var p = List[Float64](capacity=self.k)
+            # SAFETY: `points` has `num_points` rows of `k` entries.
             for j in range(self.k):
                 p.append(points.unsafe_get(i * self.k + j))
             self._points.append(p^)
@@ -89,7 +90,8 @@ struct KDTree(Copyable, Movable, Writable):
     def nearest(
         self, point: List[Float64], max_dist: Float64 = Float64.max
     ) raises -> Optional[Int]:
-        """The value of the nearest point, or `None` if none is within `max_dist`.
+        """The value of the nearest point, or `None` if none is within
+        `max_dist`.
 
         Args:
             point: The query point, `k` coordinates.
@@ -99,7 +101,7 @@ struct KDTree(Copyable, Movable, Writable):
             The nearest point's value, or `None`.
 
         Raises:
-            If `point` does not have `k` coordinates.
+            Error: If `point` does not have `k` coordinates.
         """
         var x = self.nearest_n(point, 1, max_dist)
         if len(x) == 0:
@@ -120,14 +122,15 @@ struct KDTree(Copyable, Movable, Writable):
             The values of the points in the sphere, nearest first.
 
         Raises:
-            If `point` does not have `k` coordinates.
+            Error: If `point` does not have `k` coordinates.
         """
         return self.nearest_n(point, max_points, radius)
 
     def nearest_n(
         self, point: List[Float64], n: Int, max_dist: Float64 = Float64.max
     ) raises -> List[Int]:
-        """Values of the (at most) `n` nearest points within `max_dist`, nearest first.
+        """Values of the (at most) `n` nearest points within `max_dist`, nearest
+        first.
 
         Args:
             point: The query point, `k` coordinates.
@@ -138,16 +141,12 @@ struct KDTree(Copyable, Movable, Writable):
             Up to `n` values, nearest first.
 
         Raises:
-            If `point` does not have `k` coordinates.
+            Error: If `point` does not have `k` coordinates.
         """
         if len(point) != self.k:
             raise Error(
-                String(
-                    "KDTree: query point has ",
-                    len(point),
-                    " coordinates, the tree's points ",
-                    self.k,
-                )
+                t"KDTree: query point has {len(point)} coordinates, the tree's"
+                t" points {self.k}"
             )
         var dists = List[Float64]()
         var ids = List[Int]()

@@ -2,45 +2,26 @@
 
 from std.testing import (
     TestSuite,
-    assert_equal,
     assert_almost_equal,
+    assert_equal,
     assert_raises,
     assert_true,
 )
 
 from mojodec import (
-    DUAL,
-    PRIMAL,
     BlockOp,
     BlockSparseLDLT,
     CochainPair,
-    FactorLayout,
-    FillOrdering,
+    DUAL,
+    PRIMAL,
     TypedCochain,
     TypedComplex,
     TypedSparseCholesky,
     TypedSparseLDLT,
-    SimplicialComplex,
-    SparseCholesky,
-    SparseLDLT,
-    amd_ordering,
-    cholesky_nonzeros,
-    cg,
     kuhn_grid,
     whitney_innerproduct,
 )
-from molina.sparse import CSRMatrix
-from mojodec.core.utils import (
-    RealArray,
-    fget,
-    fset,
-    norm2,
-    probe_vector,
-    real_array,
-    real_vector,
-)
 from mojodec.routines.linalg import eigh_generalized, spsolve
-from molina.supernodal import etree_postorder
 
 
 def test_typed_factorizations() raises:
@@ -62,6 +43,7 @@ def test_typed_factorizations() raises:
     var L = TypedSparseLDLT(K - W0 * 30.0)
     var lam = eigh_generalized(K.mat.todense(), W0.mat.todense()).values.copy()
     var below = 0
+    # SAFETY: The loop runs over the array's own size.
     for i in range(lam.size):
         if lam.unsafe_get(i) < 30.0:
             below += 1
@@ -90,6 +72,7 @@ def test_typed_factorizations() raises:
         var b = CochainPair(g^, h^)
         var y = F.solve(b)  # CochainPair[2, 1, PRIMAL, 0, DUAL]
         var e = (y - spsolve(A, b)).stacked()
+        # SAFETY: The loop runs over the array's own size.
         for i in range(e.size):
             assert_almost_equal(e.unsafe_get(i), 0.0, atol=1e-11, rtol=0)
     # cochains from another complex are refused

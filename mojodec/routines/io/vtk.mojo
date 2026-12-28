@@ -26,7 +26,7 @@ k-cochain is cell data on the k-simplices, and a vector field sampled by
 are padded to 3D with zeros.
 
 ```mojo
-from mojodec import write_vtu, VTKField
+from mojodec import VTKField, write_vtu
 
 # a 1-cochain h on the edges, and the vertices' x coordinates
 write_vtu(
@@ -87,12 +87,13 @@ struct VTKFormat(Equatable, ImplicitlyCopyable, Writable):
         Args:
             writer: The destination.
         """
-        if self == Self.ASCII:
-            writer.write("ascii")
-        elif self == Self.BINARY:
-            writer.write("binary")
-        else:
-            writer.write("appended")
+        match self:
+            case Self.ASCII:
+                writer.write("ascii")
+            case Self.BINARY:
+                writer.write("binary")
+            case _:
+                writer.write("appended")
 
 
 struct VTKField(Copyable, Movable):
@@ -138,11 +139,10 @@ def write_vtu(
         format: `ASCII`, `BINARY` (base64), or `APPENDED` (raw bytes).
 
     Raises:
-        If `cells` is not 2-D, has more than 4 columns, or uses a vertex
-        index out of range; `vertices` is not 2-D with at most 3 columns;
-        a field has more than 3 columns or the wrong
-        number of rows; a value is NaN or infinite in `ASCII`; or the file
-        cannot be written.
+        Error: If `cells` is not 2-D, has more than 4 columns, or uses a vertex
+            index out of range; `vertices` is not 2-D with at most 3 columns; a
+            field has more than 3 columns or the wrong number of rows; a value
+            is NaN or infinite in `ASCII`; or the file cannot be written.
     """
     if cells.ndim != 2:
         raise Error("write_vtu: cells must be a 2-D array")
@@ -150,6 +150,7 @@ def write_vtu(
     if n < 1 or n > 4:
         raise Error("write_vtu: cells must be k-simplices with 0 <= k <= 3")
     var connectivity = List[Int](capacity=cells.size)
+    # SAFETY: `i` is below `cells.size`.
     for i in range(cells.size):
         var v = Int(cells.unsafe_get(i))
         if v < 0 or v >= rows_of(vertices):
@@ -192,10 +193,10 @@ def write_vtu_cubes(
         format: `ASCII`, `BINARY` (base64), or `APPENDED` (raw bytes).
 
     Raises:
-        If `k` is out of range; the complex has dimension above 3 (its
-        vertices have too many coordinates); a field
-        has more than 3 columns or the wrong number of rows; a value is NaN
-        or infinite in `ASCII`; or the file cannot be written.
+        Error: If `k` is out of range; the complex has dimension above 3 (its
+            vertices have too many coordinates); a field has more than 3 columns
+            or the wrong number of rows; a value is NaN or infinite in `ASCII`;
+            or the file cannot be written.
     """
     var N = cmplx.complex_dimension()
     if k < 0 or k > min(N, 3):
@@ -205,6 +206,9 @@ def write_vtu_cubes(
     var corners = 1 << k
     # the corners of every cube, as 0-cubes, in VTK's x-fastest order
     var points = int_array(num_cubes * corners, N)
+    # SAFETY: `points` has `N` columns and a row for each of the
+    # `num_cubes * corners` values of `r`. A row of the complex's k-cubes is
+    # `N` coordinates and then `k` axes, each below `N`.
     for c in range(num_cubes):
         for b in range(corners):
             var r = c * corners + b
@@ -218,6 +222,7 @@ def write_vtu_cubes(
                     )
     var index = cube_array_search(cmplx[0].cube_array, points)
     var connectivity = List[Int](capacity=index.size)
+    # SAFETY: `i` is below `index.size`.
     for i in range(index.size):
         connectivity.append(Int(index.unsafe_get(i)))
     var cube_types: List[Int] = [_VERTEX, _LINE, _PIXEL, _VOXEL]
@@ -272,14 +277,12 @@ def _write(
     enc.xml += "<Points>\n"
     enc.reals("", vertices, padded=True)
     enc.xml += "</Points>\n<Cells>\n"
-    enc.ints[DType.int64]("connectivity", connectivity, verts_per_cell)
+    enc.ints[.int64]("connectivity", connectivity, verts_per_cell)
     var offsets = List[Int](capacity=num_cells)
     for c in range(num_cells):
         offsets.append((c + 1) * verts_per_cell)
-    enc.ints[DType.int64]("offsets", offsets, 1)
-    enc.ints[DType.uint8](
-        "types", List[Int](length=num_cells, fill=cell_type), 1
-    )
+    enc.ints[.int64]("offsets", offsets, 1)
+    enc.ints[.uint8]("types", List[Int](length=num_cells, fill=cell_type), 1)
     enc.xml += "</Cells>\n</Piece>\n</UnstructuredGrid>\n"
     with open(path, "w") as f:
         f.write(enc.xml)
@@ -313,6 +316,8 @@ struct _Encoder(Movable):
         var components = 3 if padded else cols
         self._open("Float64", name, components)
         var block = _block(8 * rows * components)
+        # SAFETY: `values` has `rows * cols` entries, and is read only where
+        # `c < cols`.
         for r in range(rows):
             for c in range(components):
                 var x: Float64 = 0
@@ -320,15 +325,10 @@ struct _Encoder(Movable):
                     x = values.unsafe_get(r * cols + c)
                 if self.format == VTKFormat.ASCII:
                     if not isfinite(x):
+                        var what = "field " + name if name else "a point"
                         raise Error(
-                            String(
-                                "write_vtu: ",
-                                "field " + name if name else "a point",
-                                " holds ",
-                                x,
-                                ", which VTK cannot read as ASCII; use",
-                                " format=.BINARY or .APPENDED",
-                            )
+                            t"write_vtu: {what} holds {x}, which VTK cannot"
+                            t" read as ASCII; use format=.BINARY or .APPENDED"
                         )
                     write_float(self.xml, x)
                     self.xml.write("\n" if c == components - 1 else " ")
@@ -389,18 +389,13 @@ def _write_fields(
         ref v = field.values
         if v.ndim > 2 or (v.ndim == 2 and cols_of(v) > 3):
             raise Error(
-                "write_vtu: field '"
-                + field.name
-                + "' must be a vector or have at most 3 columns"
+                t"write_vtu: field '{field.name}' must be a vector or have at"
+                t" most 3 columns"
             )
         if rows_of(v) != count:
             raise Error(
-                "write_vtu: field '"
-                + field.name
-                + "' has "
-                + String(rows_of(v))
-                + " rows, expected "
-                + String(count)
+                t"write_vtu: field '{field.name}' has {rows_of(v)} rows,"
+                t" expected {count}"
             )
         enc.reals(field.name, v, padded=v.ndim == 2 and cols_of(v) > 1)
     enc.xml += "</" + tag + ">\n"

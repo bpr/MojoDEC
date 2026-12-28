@@ -22,9 +22,8 @@ gives `(a ^ f)[s] = a[s]` times the mean of `f` over the vertices of `s`.
 Unlike the smooth wedge, it is not associative in general.
 """
 
-from mojodec.core.cochain import Cochain
+from mojodec.core.cochain import Cochain, _check_values
 from mojodec.core.primality import Primality
-from mojodec.core.simplex import Simplex
 from mojodec.core.simplicial_complex import SimplexLevel
 from mojodec.core.typed import PRIMAL, TypedCochain
 from mojodec.core.utils import real_vector
@@ -64,7 +63,8 @@ def wedge[
         The primal (k+l)-cochain `a ^ b`.
 
     Raises:
-        If the cochains live on different complexes.
+        Error: If the cochains live on different complexes, or one does not have
+            one value per simplex.
     """
     comptime assert k + l <= n, "wedge: k + l exceeds the complex dimension"
     return TypedCochain[n, k + l, PRIMAL](wedge(a.untyped(), b.untyped()))
@@ -85,8 +85,9 @@ def wedge(a: Cochain, b: Cochain) raises -> Cochain:
         The primal (k+l)-cochain `a ^ b`.
 
     Raises:
-        If either cochain is dual, they live on different complexes, or
-            `k + l` exceeds the complex dimension.
+        Error: If either cochain is dual, they live on different complexes, or
+            `k + l` exceeds the complex dimension, or a cochain does not have
+            one value per simplex.
     """
     if a.primality().is_dual() or b.primality().is_dual():
         raise Error("wedge: only primal cochains are supported")
@@ -97,14 +98,8 @@ def wedge(a: Cochain, b: Cochain) raises -> Cochain:
     var sc = a.complex
     if k + l > sc.complex_dimension():
         raise Error(
-            String(
-                "wedge: degrees ",
-                k,
-                " + ",
-                l,
-                " exceed the complex dimension ",
-                sc.complex_dimension(),
-            )
+            t"wedge: degrees {k} + {l} exceed the complex dimension"
+            t" {sc.complex_dimension()}"
         )
     # The sum over permutations depends only on which faces the two
     # halves of a permutation pick and in what order, so it collapses to
@@ -128,6 +123,8 @@ def wedge(a: Cochain, b: Cochain) raises -> Cochain:
         var y = _face_of(b_faces, p, k, l + 1)
         sign *= x[1] * y[1]
         coef[x[0] * nb + y[0]] += sign / scale
+    _check_values(a, "wedge")
+    _check_values(b, "wedge")
     ref target = sc[k + l]
     ref a_level = sc[k]
     ref b_level = sc[l]
@@ -136,6 +133,9 @@ def wedge(a: Cochain, b: Cochain) raises -> Cochain:
     var verts = List[Int](length=m, fill=0)
     var key = List[Int]()
     var out = real_vector(target.num_simplices)
+    # SAFETY: `target` has `m = k + l + 1` vertices and one parity per simplex,
+    # `verts` has `m` entries, `a_vals` and `b_vals` have `na` and `nb`, `coef`
+    # has `na * nb`, and `out` one per simplex of `target`.
     for r in range(target.num_simplices):
         for i in range(m):
             verts.unsafe_set(i, Int(target.simplices.unsafe_get(r * m + i)))
@@ -197,11 +197,14 @@ def _face_value(
     var index = r
     if len(face) < m:
         key.clear()
+        # SAFETY: `face` holds positions below `m`, the length of `verts`.
         for i in face:
             key.append(verts.unsafe_get(i))
         index = level.find_vertices(key)
         if index < 0:
             raise Error("wedge: a face is missing from the complex")
+    # SAFETY: `index` is a simplex of `level`, which has a parity for each.
+    # `wedge` checked that `c.v` has a value for each too.
     var v = c.v.unsafe_get(index)
     # stored in the opposite orientation (only top simplices can be)
     if Int(level.simplex_parity.unsafe_get(index)) == 1:

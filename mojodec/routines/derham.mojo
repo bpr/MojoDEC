@@ -37,7 +37,7 @@ var w = whitney_form(c, 0, [0.2, 0.3, 0.5])        # components at a point
 
 from std.math import sqrt
 
-from mojodec.core.cochain import Cochain
+from mojodec.core.cochain import Cochain, _check_values
 from mojodec.core.primality import Primality
 from mojodec.core.simplicial_complex import SimplicialComplex
 from mojodec.core.typed import DUAL, PRIMAL, TypedCochain, TypedComplex
@@ -72,10 +72,10 @@ def form_index_sets(N: Int, k: Int) raises -> List[List[Int]]:
         ordered (one empty list for `k = 0`).
 
     Raises:
-        If `k` is outside `0..N`.
+        Error: If `k` is outside `0..N`.
     """
     if k < 0 or k > N:
-        raise Error(String("form_index_sets: k = ", k, " is outside 0..", N))
+        raise Error(t"form_index_sets: k = {k} is outside 0..{N}")
     var out = List[List[Int]]()
     var idx = List[Int](capacity=k)
     for i in range(k):
@@ -130,12 +130,12 @@ def derham_map[
         A primal k-cochain on `sc`.
 
     Raises:
-        If `k` or `degree` is out of range, `omega` returns the wrong number
-        of components, or `omega` raises.
+        Error: If `k` or `degree` is out of range, `omega` returns the wrong
+            number of components, or `omega` raises.
     """
     var n = sc.complex_dimension()
     if k < 0 or k > n:
-        raise Error(String("derham_map: k = ", k, " is outside 0..", n))
+        raise Error(t"derham_map: k = {k} is outside 0..{n}")
     var rule = grundmann_moeller(k, degree)
     ref V = sc.vertices()
     var N = cols_of(V)
@@ -150,6 +150,8 @@ def derham_map[
     var edges = List[Float64](length=k * N, fill=0.0)
     var minors = List[Float64](length=len(sets), fill=0.0)
     var verts = List[Int](length=k + 1, fill=0)
+    # SAFETY: The level has `m` rows of `k + 1` vertices and `m` parities, and
+    # `rule` has a row of `k + 1` barycentric coordinates per weight.
     for s in range(m):
         for j in range(k + 1):
             verts[j] = Int(level.simplices.unsafe_get(s * (k + 1) + j))
@@ -172,16 +174,8 @@ def derham_map[
             var w = omega(x)
             if len(w) != len(sets):
                 raise Error(
-                    String(
-                        "derham_map: omega gave ",
-                        len(w),
-                        " components; a ",
-                        k,
-                        "-form on R^",
-                        N,
-                        " has ",
-                        len(sets),
-                    )
+                    t"derham_map: omega gave {len(w)} components; a {k}-form on"
+                    t" R^{N} has {len(sets)}"
                 )
             var val: Float64 = 0
             for I in range(len(sets)):
@@ -217,7 +211,7 @@ def derham_map[
         The cochain of integrals over the k-simplices.
 
     Raises:
-        As the untyped overload.
+        Error: As the untyped overload.
     """
     comptime assert 0 <= k and k <= n, "derham_map: k must be in 0..n"
     var c = derham_map(tc.sc, k, degree, omega)
@@ -257,8 +251,10 @@ def whitney_form(
         coordinates.
 
     Raises:
-        If `c` is dual, `element` is out of range, `barycentric` has the
-        wrong length or does not sum to 1, or the element is degenerate.
+        Error: If `c` is dual, `element` is out of range, `barycentric` has the
+            wrong length or does not sum to 1, the element is degenerate, the
+            complex was built without geometry, or `c` does not have one value
+            per k-simplex.
     """
     if c.primality() != Primality.PRIMAL:
         raise Error("whitney_form: the cochain must be primal")
@@ -268,33 +264,25 @@ def whitney_form(
     ref top = sc[n]
     if element < 0 or element >= top.num_simplices:
         raise Error(
-            String(
-                "whitney_form: element ",
-                element,
-                " is outside 0..",
-                top.num_simplices - 1,
-            )
+            t"whitney_form: element {element} is outside"
+            t" 0..{top.num_simplices - 1}"
         )
     if len(barycentric) != n + 1:
         raise Error(
-            String(
-                "whitney_form: ",
-                len(barycentric),
-                " barycentric coordinates for a ",
-                n,
-                "-simplex",
-            )
+            t"whitney_form: {len(barycentric)} barycentric coordinates for a"
+            t" {n}-simplex"
         )
     var total: Float64 = 0
     for b in barycentric:
         total += b
     if abs(total - 1) > 1e-12:
-        raise Error(
-            String("whitney_form: barycentric coordinates sum to ", total)
-        )
+        raise Error(t"whitney_form: barycentric coordinates sum to {total}")
+    _check_values(c, "whitney_form")
     var e = _WhitneyElement(sc, k, element)
     var out = List[Float64](length=e.ncomp, fill=0.0)
     var w = List[Float64](length=e.ncomp, fill=0.0)
+    # SAFETY: `rows` holds indices of k-simplices, and `c` was checked to have
+    # a value for each.
     for f in range(len(e.rows)):
         var cs = c.v.unsafe_get(e.rows[f])
         if cs == 0:
@@ -326,7 +314,7 @@ def whitney_form[
         The form's components in the order of `form_index_sets(N, k)`.
 
     Raises:
-        As the untyped overload.
+        Error: As the untyped overload.
     """
     return whitney_form(
         Cochain(c.complex, k, Primality.PRIMAL, c.v.copy()),
@@ -402,11 +390,17 @@ struct _WhitneyElement(Movable):
         # self.verts here made Mojo 1.3.0rc4 write past `pts`
         var verts = List[Int](capacity=n + 1)
         var pts = real_array(n + 1, N)
+        # SAFETY: The callers pass an `element` below the number of
+        # n-simplices, each a row of `n + 1` vertices.
         for j in range(n + 1):
             verts.append(Int(top.simplices.unsafe_get(element * (n + 1) + j)))
             for col in range(N):
                 fset(pts, j, col, fget(V, verts[j], col))
         self.verts = verts^
+        if top.primal_volume.size != top.num_simplices:
+            raise Error("Whitney forms: the complex was built without geometry")
+        # SAFETY: `element` is below the number of n-simplices, and there was
+        # just checked to be a volume for each.
         self.volume = abs(top.primal_volume.unsafe_get(element))
         var grads = barycentric_gradients(pts)
         var sets = form_index_sets(N, k)
@@ -429,6 +423,8 @@ struct _WhitneyElement(Movable):
             var row = level.find_vertices(face)
             # the cochain's value is on the oppositely oriented simplex
             # where the parity is 1 (elements keep the mesh's orientation)
+            # SAFETY: A face of an element is a simplex of the complex, so
+            # `row` is its index, and the level has one parity per simplex.
             var sign: Float64 = (
                 -1.0 if level.simplex_parity.unsafe_get(row) == 1 else 1.0
             )
@@ -487,9 +483,7 @@ def _point(
 
 def _check_components(got: Int, want: Int, who: String) raises:
     if got != want:
-        raise Error(
-            String(who, ": omega gave ", got, " components, expected ", want)
-        )
+        raise Error(t"{who}: omega gave {got} components, expected {want}")
 
 
 def whitney_load[
@@ -518,12 +512,13 @@ def whitney_load[
         One value per k-simplex, in the order of `sc[k]`.
 
     Raises:
-        If `k` or `degree` is out of range, `omega` gives the wrong number
-        of components, an element is degenerate, or `omega` raises.
+        Error: If `k` or `degree` is out of range, `omega` gives the wrong
+            number of components, an element is degenerate, `sc` was built
+            without geometry, or `omega` raises.
     """
     var n = sc.complex_dimension()
     if k < 0 or k > n:
-        raise Error(String("whitney_load: k = ", k, " is outside 0..", n))
+        raise Error(t"whitney_load: k = {k} is outside 0..{n}")
     var rule = grundmann_moeller(n, degree)
     var N = cols_of(sc.vertices())
     var out = real_vector(sc[k].num_simplices)
@@ -534,6 +529,9 @@ def whitney_load[
         var e = _WhitneyElement(sc, k, t)
         if len(w) != e.ncomp:
             w = List[Float64](length=e.ncomp, fill=0.0)
+        # SAFETY: `rule` has a row of `n + 1` barycentric coordinates per
+        # weight, and `rows` holds indices of k-simplices, one entry of `out`
+        # each.
         for q in range(len(rule)):
             for j in range(n + 1):
                 bary[j] = rule.points.unsafe_get(q * (n + 1) + j)
@@ -589,22 +587,17 @@ def l2_projection[
         A primal k-cochain.
 
     Raises:
-        If an argument is out of range, `omega` raises or gives the wrong
-        number of components, or CG does not converge.
+        Error: If an argument is out of range, `omega` raises or gives the wrong
+            number of components, `sc` was built without geometry, or CG does
+            not converge.
     """
     var b = whitney_load(sc, k, degree, omega)
     var M = whitney_innerproduct(sc, k)
     var res = cg(M, b, M=jacobi(M), rtol=rtol)
     if not res.converged():
         raise Error(
-            String(
-                "l2_projection: CG stopped (",
-                res.stop,
-                ") after ",
-                res.iterations,
-                " iterations, residual ",
-                res.residual_norm,
-            )
+            t"l2_projection: CG stopped ({res.stop}) after {res.iterations}"
+            t" iterations, residual {res.residual_norm}"
         )
     return Cochain(sc, k, Primality.PRIMAL, res^.take_x())
 
@@ -631,14 +624,16 @@ def l2_error[
         The L2 norm of the difference.
 
     Raises:
-        If `c` is dual, `degree` is out of range, `omega` gives the wrong
-        number of components, or `omega` raises.
+        Error: If `c` is dual, `degree` is out of range, `omega` gives the wrong
+            number of components, `omega` raises, the complex was built without
+            geometry, or `c` does not have one value per k-simplex.
     """
     if c.primality() != Primality.PRIMAL:
         raise Error("l2_error: the cochain must be primal")
     ref sc = c.complex
     var n = sc.complex_dimension()
     var k = c.k
+    _check_values(c, "l2_error")
     var rule = grundmann_moeller(n, degree)
     var N = cols_of(sc.vertices())
     var x = List[Float64](length=N, fill=0.0)
@@ -651,6 +646,9 @@ def l2_error[
             w = List[Float64](length=e.ncomp, fill=0.0)
         var acc = List[Float64](length=e.ncomp, fill=0.0)
         var part: Float64 = 0
+        # SAFETY: `rule` has a row of `n + 1` barycentric coordinates per
+        # weight, and `rows` holds indices of k-simplices, and `c` was checked
+        # to have a value for each.
         for q in range(len(rule)):
             for j in range(n + 1):
                 bary[j] = rule.points.unsafe_get(q * (n + 1) + j)
@@ -696,7 +694,7 @@ def whitney_load[
         `b_sigma = int <omega, W_sigma>` for every k-simplex.
 
     Raises:
-        As the untyped overload.
+        Error: As the untyped overload.
     """
     comptime assert 0 <= k and k <= n, "whitney_load: k must be in 0..n"
     return TypedCochain[n, n - k, DUAL](
@@ -727,7 +725,7 @@ def l2_projection[
         The cochain whose Whitney form is L2-closest to `omega`.
 
     Raises:
-        As the untyped overload.
+        Error: As the untyped overload.
     """
     comptime assert 0 <= k and k <= n, "l2_projection: k must be in 0..n"
     var c = l2_projection(tc.sc, k, degree, omega, rtol)
@@ -753,7 +751,7 @@ def l2_error[
         The L2 norm of the difference.
 
     Raises:
-        As the untyped overload.
+        Error: As the untyped overload.
     """
     return l2_error(
         Cochain(c.complex, k, Primality.PRIMAL, c.v.copy()), degree, omega

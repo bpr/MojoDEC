@@ -17,11 +17,9 @@ from std.testing import TestSuite, assert_equal, assert_true
 
 
 from proptest import (
-    ConjectureData,
     Settings,
     assume,
     booleans,
-    composite,
     fail,
     floats32,
     given,
@@ -35,6 +33,7 @@ from molina.sparse import CSRMatrix
 from mojodec.core.utils import (
     IntArray,
     RealArray,
+    cols_of,
     fget,
     fset,
     int_array,
@@ -43,7 +42,6 @@ from mojodec.core.utils import (
     real_array_from_rows,
     real_vector,
     rows_of,
-    cols_of,
 )
 from molina import dense
 from mojodec.routines.io.arrayio import (
@@ -59,7 +57,6 @@ from mojodec.routines.io.ply import PlyFormat, read_ply, write_ply
 from mojodec.routines.io.text import loadtxt
 from mojodec.routines.linalg import (
     NullSpace,
-    StopReason,
     cg,
     eigenvalue_range,
     eigh_generalized,
@@ -85,11 +82,11 @@ from mojodec.routines.lanczos import eigsh
 from molina.ordering import amd_ordering
 from molina.supernodal import etree_postorder
 from molina.sparse_ldlt import (
-    _etree_and_counts,
     FactorLayout,
     FillOrdering,
     SparseCholesky,
     SparseLDLT,
+    _etree_and_counts,
     cholesky_nonzeros,
 )
 from molina.diagonal import DiagonalOperator
@@ -151,8 +148,9 @@ def _valid_file(which: Int) raises -> List[Byte]:
             [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 1.0]]
         )
         var T = int_array(2, 3)
+        # SAFETY: `T` is `2 x 3`.
         for i in range(6):
-            T.unsafe_set(i, Scalar[DType.int]([0, 1, 2, 1, 3, 2][i]))
+            T.unsafe_set(i, Scalar[.int]([0, 1, 2, 1, 3, 2][i]))
         write_ply(path, V, T, format=PlyFormat.ASCII if which == 5 else .BINARY)
     else:
         return _read_bytes(_gmsh_fixture(which - 7))
@@ -256,7 +254,7 @@ def test_raw_csr_is_validated() raises:
                     if cols[j] == c:
                         want += data[j]
                 if fget(D, r, c) != want:
-                    fail(String("entry (", r, ", ", c, ")"))
+                    fail(String(t"entry ({r}, {c})"))
 
     given(
         integers(0, 3),
@@ -285,13 +283,15 @@ def test_lexsort_rows_is_a_stable_sort() raises:
             var x = entries[i]
             if wide and x % 3 == 0:
                 x = Int.min + x if x % 2 == 0 else Int.max - x
-            a.unsafe_set(i, Scalar[DType.int](x))
+            # SAFETY: `a` is `n x width`.
+            a.unsafe_set(i, Scalar[.int](x))
         var perm = lexsort_rows(a)
         assert_equal(len(perm), n)
         var seen = List[Bool](length=n, fill=False)
         for p in perm:
             assert_true(0 <= p and p < n and not seen[p], "not a permutation")
             seen[p] = True
+        # SAFETY: `perm` is a permutation of the `n` rows, checked above.
         for i in range(n - 1):
             var order = 0
             for j in range(width):
@@ -301,7 +301,7 @@ def test_lexsort_rows_is_a_stable_sort() raises:
                     order = -1 if x < y else 1
                     break
             if order > 0 or (order == 0 and perm[i] > perm[i + 1]):
-                fail(String("rows ", perm[i], " and ", perm[i + 1]))
+                fail(String(t"rows {perm[i]} and {perm[i + 1]}"))
 
     given(
         lists(integers(-50, 50), max_size=24),
@@ -409,6 +409,7 @@ def test_eigh_satisfies_its_definition() raises:
         ref V = r.vectors
         assert_equal(w.size, n)
         var scale: Float64 = 1
+        # SAFETY: `A` is `n x n`, and `w` has `n` entries, checked above.
         for i in range(n * n):
             scale = max(scale, abs(A.unsafe_get(i)))
         var tol = 64 * Float64(n + 1) * 2.220446049250313e-16
@@ -423,10 +424,10 @@ def test_eigh_satisfies_its_definition() raises:
                     vv += fget(V, k, i) * fget(V, k, j)
                 var res = av - fget(V, i, j) * w.unsafe_get(j)
                 if abs(res) > tol * Float64(n) * scale:
-                    fail(String("residual ", res, " at (", i, ", ", j, ")"))
+                    fail(String(t"residual {res} at ({i}, {j})"))
                 var id = 1.0 if i == j else 0.0
                 if abs(vv - id) > tol:
-                    fail(String("V^T V off by ", vv - id))
+                    fail(String(t"V^T V off by {vv - id}"))
 
     given(
         lists(integers(-3, 3), min_size=1, max_size=36),
@@ -452,13 +453,14 @@ def test_generalized_eigh_dense_and_diagonal_agree() raises:
         var a = eigh_generalized(K, M)
         var b = eigh_generalized(K, DiagonalOperator(m.copy()))
         var scale: Float64 = 1
+        # SAFETY: `K` is `n x n`, and has `n` eigenvalues by both routes.
         for i in range(n * n):
             scale = max(scale, abs(K.unsafe_get(i)))
         for i in range(n):
             var x = a.values.unsafe_get(i)
             var y = b.values.unsafe_get(i)
             if abs(x - y) > 1e-12 * Float64(n) * scale:
-                fail(String("eigenvalue ", i, ": ", x, " vs ", y))
+                fail(String(t"eigenvalue {i}: {x} vs {y}"))
         var wrong = real_array(n + 1, n + 1)
         for i in range(n + 1):
             fset(wrong, i, i, 1.0)
@@ -527,6 +529,7 @@ def _csr(A: RealArray) raises -> CSRMatrix:
 
 def _vector(n: Int, ints: List[Int], offset: Int) raises -> RealArray:
     var x = real_vector(n)
+    # SAFETY: `x` has `n` entries.
     for i in range(n):
         x.unsafe_set(i, Float64(ints[(i + offset) % len(ints)]))
     return x^
@@ -534,6 +537,7 @@ def _vector(n: Int, ints: List[Int], offset: Int) raises -> RealArray:
 
 def _max_abs(x: RealArray) -> Float64:
     var m: Float64 = 0
+    # SAFETY: The loop runs over the array's own size.
     for i in range(x.size):
         m = max(m, abs(x.unsafe_get(i)))
     return m
@@ -541,10 +545,11 @@ def _max_abs(x: RealArray) -> Float64:
 
 def _close(got: RealArray, want: RealArray, tol: Float64, what: String) raises:
     var scale = 1 + _max_abs(want)
+    # SAFETY: The callers pass vectors of one size.
     for i in range(want.size):
         var e = abs(got.unsafe_get(i) - want.unsafe_get(i))
         if not (e <= tol * scale):
-            fail(String(what, ": entry ", i, " off by ", e))
+            fail(String(t"{what}: entry {i} off by {e}"))
 
 
 def test_krylov_starting_guesses_reach_the_solution() raises:
@@ -563,13 +568,13 @@ def test_krylov_starting_guesses_reach_the_solution() raises:
             A, b, rtol=1e-12, x0=x0.copy()
         )
         if not c.converged():
-            fail(String("cg stopped: ", c.stop))
+            fail(String(t"cg stopped: {c.stop}"))
         _close(c.x, exact, 1e-8, "cg")
         var m = minres(A, b, M=J, rtol=1e-12, x0=x0.copy()) if pre else minres(
             A, b, rtol=1e-12, x0=x0.copy()
         )
         if not m.converged():
-            fail(String("minres stopped: ", m.stop))
+            fail(String(t"minres stopped: {m.stop}"))
         _close(m.x, exact, 1e-8, "minres")
         if cg(A, b, rtol=1e-12, x0=exact.copy()).iterations != 0:
             fail("cg stepped from the exact solution")
@@ -608,13 +613,13 @@ def test_krylov_null_space_gives_the_least_norm_solution() raises:
             A, b, M=J, rtol=1e-12, x0=x0.copy(), nullspace=ns
         ) if pre else cg(A, b, rtol=1e-12, x0=x0.copy(), nullspace=ns)
         if not c.converged():
-            fail(String("cg stopped: ", c.stop))
+            fail(String(t"cg stopped: {c.stop}"))
         _close(c.x, exact, 1e-8, "cg")
         var m = minres(
             A, b, M=J, rtol=1e-12, x0=x0.copy(), nullspace=ns
         ) if pre else minres(A, b, rtol=1e-12, x0=x0.copy(), nullspace=ns)
         if not m.converged():
-            fail(String("minres stopped: ", m.stop))
+            fail(String(t"minres stopped: {m.stop}"))
         _close(m.x, exact, 1e-8, "minres")
 
     given(
@@ -639,6 +644,7 @@ def test_ritz_values_lie_in_the_spectrum() raises:
         for i in range(n):
             diag.append(fget(D, i, i) if pre else 1.0)
         var w = eigh_generalized(D, DiagonalOperator(diag^)).values.copy()
+        # SAFETY: `D` is `n x n` with `n >= 1`, so has `n` eigenvalues.
         var lo = w.unsafe_get(0)
         var hi = w.unsafe_get(n - 1)
         var tol = 1e-9 * hi
@@ -649,29 +655,19 @@ def test_ritz_values_lie_in_the_spectrum() raises:
         var m = minres(A, b, M=J, rtol=1e-12, ritz=True) if pre else minres(
             A, b, rtol=1e-12, ritz=True
         )
-        for ref t in [
-            c.ritz_values.value().copy(),
-            m.ritz_values.value().copy(),
-        ]:
+        guard case .some(ref cg_ritz) = c.ritz_values else:
+            raise Error("cg gave no Ritz values")
+        guard case .some(ref minres_ritz) = m.ritz_values else:
+            raise Error("minres gave no Ritz values")
+        for ref t in [cg_ritz.copy(), minres_ritz.copy()]:
+            # SAFETY: The loop runs over the array's own size.
             for i in range(t.size):
                 var x = t.unsafe_get(i)
                 if not (x >= lo - tol and x <= hi + tol):
-                    fail(
-                        String(
-                            "Ritz value ", x, " outside [", lo, ", ", hi, "]"
-                        )
-                    )
+                    fail(String(t"Ritz value {x} outside [{lo}, {hi}]"))
         var r = eigenvalue_range(A, M=J) if pre else eigenvalue_range(A)
         if not (r.lowest >= lo - tol and r.highest <= hi + tol):
-            fail(
-                String(
-                    "range [",
-                    r.lowest,
-                    ", ",
-                    r.highest,
-                    "] leaves the spectrum",
-                )
-            )
+            fail(String(t"range [{r.lowest}, {r.highest}] leaves the spectrum"))
         if not (r.lowest <= r.highest):
             fail("range is reversed")
 
@@ -697,17 +693,17 @@ def test_fischer_guess_is_never_worse_than_zero() raises:
             var b = _vector(n, ints, 5 * k + 1)
             var x = dense.solve(D, b)
             var g = guess.for_rhs(b)
-            if g:
+            if case .some(ref start) = g:
                 var e = x.copy()
-                axpy_into(-1.0, g.value(), e)
+                axpy_into(-1.0, start, e)
                 var err = _dot(e, S @ e)
                 var zero = _dot(x, S @ x)
                 if not (err <= zero * (1 + 1e-10) + 1e-20):
-                    fail(String("guess error ", err, " > ", zero, " at ", k))
+                    fail(String(t"guess error {err} > {zero} at {k}"))
             guess.keep(S, x)
             var again = guess.for_rhs(b)
-            if again:
-                _close(again.value(), x, 1e-9, "a seen right-hand side")
+            if case .some(ref seen) = again:
+                _close(seen, x, 1e-9, "a seen right-hand side")
             elif _max_abs(x) != 0:  # only x = 0 adds nothing to an empty basis
                 fail("no guess after a nonzero solution")
 
@@ -722,12 +718,14 @@ def test_fischer_guess_is_never_worse_than_zero() raises:
 
 def _dot(x: RealArray, y: RealArray) -> Float64:
     var s: Float64 = 0
+    # SAFETY: The callers pass vectors of one size.
     for i in range(x.size):
         s += x.unsafe_get(i) * y.unsafe_get(i)
     return s
 
 
 def axpy_into(a: Float64, x: RealArray, mut y: RealArray):
+    # SAFETY: The callers pass vectors of one size.
     for i in range(x.size):
         y.unsafe_set(i, y.unsafe_get(i) + a * x.unsafe_get(i))
 
@@ -760,6 +758,7 @@ def test_implicit_steppers_match_dense_steps() raises:
         for _ in range(steps):
             cn.step(u, f)
             var rhs = real_vector(n)
+            # SAFETY: `f`, `ref_u` and `rhs` have `n` entries.
             for i in range(n):
                 var s = dt * f.unsafe_get(i)
                 for j in range(n):
@@ -802,6 +801,8 @@ def test_implicit_steppers_match_dense_steps() raises:
                 fset(Rz, i, j, m + 0.5 * dt * a)
         var z = real_vector(N)
         for i in range(n):
+            # SAFETY: `q` and `zq` have `n` entries, `p` and `zp` have `n2`,
+            # and `z` and `rhs` have `N = n + n2`.
             z.unsafe_set(i, q.unsafe_get(i))
         for j in range(n2):
             z.unsafe_set(n + j, p.unsafe_get(j))
@@ -824,7 +825,7 @@ def test_implicit_steppers_match_dense_steps() raises:
         _close(p, zp, 1e-8, "midpoint p")
         var E = im.energy(q, p)
         if not (abs(E - E0) <= 1e-9 * (1 + E0)):
-            fail(String("energy drifted from ", E0, " to ", E))
+            fail(String(t"energy drifted from {E0} to {E}"))
 
     given(
         lists(integers(-5, 5), min_size=1, max_size=40),
@@ -861,9 +862,7 @@ def test_sparse_cholesky_matches_dense_solves() raises:
                 fail("a pivot is not positive")
             var nnz = cholesky_nonzeros(A, F.factor.perm)
             if F.factor.factor_nonzeros() != nnz:
-                fail(
-                    String("nnz(L) ", F.factor.factor_nonzeros(), " not ", nnz)
-                )
+                fail(String(t"nnz(L) {F.factor.factor_nonzeros()} not {nnz}"))
         var p = amd_ordering(A)
         var seen = List[Bool](length=n, fill=False)
         for k in range(n):
@@ -891,6 +890,7 @@ def test_sparse_ldlt_solves_many_right_hand_sides() raises:
         var B = real_array(n, m)
         for c in range(m):
             var b = _vector(n, ints, c + 1)
+            # SAFETY: The vectors have `n` entries, the order of `A`.
             for i in range(n):
                 fset(B, i, c, b.unsafe_get(i))
         for layout in [FactorLayout.simplicial, FactorLayout.supernodal]:
@@ -905,7 +905,7 @@ def test_sparse_ldlt_solves_many_right_hand_sides() raises:
                 var x = F.solve(b)
                 for i in range(n):
                     if x.unsafe_get(i) != fget(X, i, c):
-                        fail(String("column ", c, " differs at row ", i))
+                        fail(String(t"column {c} differs at row {i}"))
                 _close(x, dense.solve(D, b), 1e-10, "many")
 
     given(
@@ -961,9 +961,9 @@ def test_column_counts_match_dense_elimination() raises:
                     if k > j:
                         parent = k
             if etree[j] != parent:
-                fail(String("parent of ", j, ": ", etree[j], ", not ", parent))
+                fail(String(t"parent of {j}: {etree[j]}, not {parent}"))
             if counts[j] != count:
-                fail(String("count of ", j, ": ", counts[j], ", not ", count))
+                fail(String(t"count of {j}: {counts[j]}, not {count}"))
 
     given(
         lists(integers(-50, 50), min_size=1, max_size=200),
@@ -990,7 +990,7 @@ def test_etree_postorder_is_a_postorder() raises:
                 parent[j] = p
         var post = etree_postorder(parent)
         if len(post) != n:
-            fail(String(len(post), " nodes for ", n))
+            fail(String(t"{len(post)} nodes for {n}"))
         var at = List[Int](length=n, fill=-1)
         for k in range(n):
             if at[post[k]] != -1:
@@ -1061,11 +1061,11 @@ def test_sparse_ldlt_solves_saddle_points() raises:
         _close(F.solve(b), dense.solve(Ad, b), 1e-9, "saddle point")
         var inertia = F.inertia()
         if inertia.negative != m or inertia.positive != c:
-            fail(String("inertia ", inertia))
+            fail(String(t"inertia {inertia}"))
         for k in range(N - c, N):
             var row = F.perm[k]
             if row < oc or row >= oc + c:
-                fail(String("constraint not last at ", k))
+                fail(String(t"constraint not last at {k}"))
 
     given(
         lists(integers(-5, 5), min_size=1, max_size=40),
@@ -1109,6 +1109,8 @@ def test_eigsh_finds_every_copy_of_multiple_eigenvalues() raises:
                     fset(K, c * n0 + i, c * n0 + j, fget(G, i, j))
         var sigma = Float64(s) / 4 - 0.3
         var lam = eigh_generalized(K, M).values.copy()
+        # SAFETY: `lam` is read over its own size. `eigsh` returns the `nev`
+        # eigenvalues asked for, and `residuals` a value for each.
         for i in range(lam.size):
             assume(abs(lam.unsafe_get(i) - sigma) > 1e-3)
         var nev = 1 + nev_pick % n
@@ -1129,19 +1131,8 @@ def test_eigsh_finds_every_copy_of_multiple_eigenvalues() raises:
             if not (abs(got[i] - want[i]) <= 1e-9 * (1 + want[i])):
                 fail(
                     String(
-                        "distance ",
-                        i,
-                        ": ",
-                        got[i],
-                        " vs ",
-                        want[i],
-                        " (n ",
-                        n,
-                        ", nev ",
-                        nev,
-                        ", ncv ",
-                        ncv,
-                        ")",
+                        t"distance {i}: {got[i]} vs {want[i]} (n {n}, nev"
+                        t" {nev}, ncv {ncv})"
                     )
                 )
         # tol = 1e-12 bounds the residual relative to K - sigma M, so the
@@ -1149,7 +1140,7 @@ def test_eigsh_finds_every_copy_of_multiple_eigenvalues() raises:
         var eta = eig.residuals(_csr(K), _csr(M))
         for i in range(nev):
             if not (eta.unsafe_get(i) < 4e-12 * (1 + abs(sigma))):
-                fail(String("backward error ", eta.unsafe_get(i)))
+                fail(String(t"backward error {eta.unsafe_get(i)}"))
 
     given(
         lists(integers(-5, 5), min_size=1, max_size=20),
@@ -1184,13 +1175,13 @@ def test_amg_cycle_is_a_valid_preconditioner() raises:
         var c = _dot(x, By)
         var scale = sqrt(_dot(x, Bx) * _dot(y, By)) + 1e-300
         if not (abs(a - c) <= 1e-10 * scale):
-            fail(String("not symmetric: ", a, " vs ", c))
+            fail(String(t"not symmetric: {a} vs {c}"))
         if not (_dot(x, Bx) > 0):
-            fail(String("not positive: x^T B x = ", _dot(x, Bx)))
+            fail(String(t"not positive: x^T B x = {_dot(x, Bx)}"))
         var b = _vector(n, ints, 3)
         var res = cg(A, b, M=amg, rtol=1e-12, maxiter=500)
         if not res.converged():
-            fail(String("cg stopped: ", res.stop))
+            fail(String(t"cg stopped: {res.stop}"))
         _close(res^.take_x(), dense.solve(D, b), 1e-8, "amg-cg")
 
     given(
@@ -1255,6 +1246,7 @@ def test_geometric_multigrid_is_a_valid_preconditioner() raises:
         var m = A.nrows
         var x = real_vector(m)
         var y = real_vector(m)
+        # SAFETY: `x` and `y` have `m` entries.
         for i in range(m):
             x.unsafe_set(i, Float64((i * 7) % 5) - 2.0)
             y.unsafe_set(i, Float64((i * 3) % 7) - 3.0)
@@ -1266,12 +1258,12 @@ def test_geometric_multigrid_is_a_valid_preconditioner() raises:
         var c = _dot(x, By)
         var scale = sqrt(_dot(x, Bx) * _dot(y, By)) + 1e-300
         if not (abs(a - c) <= 1e-10 * scale):
-            fail(String("not symmetric: ", a, " vs ", c))
+            fail(String(t"not symmetric: {a} vs {c}"))
         if not (_dot(x, Bx) > 0):
-            fail(String("not positive: ", _dot(x, Bx)))
+            fail(String(t"not positive: {_dot(x, Bx)}"))
         var res = cg(A, x, M=mg, rtol=1e-11, maxiter=300)
         if not res.converged():
-            fail(String("cg stopped: ", res.stop, " (k ", k, ")"))
+            fail(String(t"cg stopped: {res.stop} (k {k})"))
         _close(res^.take_x(), SparseCholesky(A).solve(x), 1e-7, "gmg-cg")
 
     given(
@@ -1290,18 +1282,20 @@ def test_float32_arrays_round_trip() raises:
     """Float32 arrays come back bit for bit in every format."""
 
     def prop(values: List[Float32], fmt: Int) raises:
-        var A = IArray[DType.float32].zeros(len(values), 1)
+        var A = IArray[.float32].zeros(len(values), 1)
+        # SAFETY: `A` has an entry per value, and the size of `B` is checked to
+        # be that of `A` before it is read.
         for i in range(len(values)):
             A.unsafe_set(i, values[i])
         var path = String(TMP, ".f32")
         write_array(path, A, format=ArrayFormat(UInt8(fmt)))
-        var B = read_array[DType.float32](path)
+        var B = read_array[.float32](path)
         assert_equal(B.size, A.size)
         for i in range(A.size):
             var x = A.unsafe_get(i)
             var y = B.unsafe_get(i)
             if x.to_bits() != y.to_bits():
-                fail(String("wrote ", x, ", read ", y, " (", fmt, ")"))
+                fail(String(t"wrote {x}, read {y} ({fmt})"))
 
     given(
         lists(
@@ -1320,11 +1314,13 @@ def test_int64_arrays_round_trip() raises:
 
     def prop(values: List[Int], fmt: Int) raises:
         var A = IntArray.zeros(len(values), 1)
+        # SAFETY: `A` has an entry per value, the size of `B` is checked to be
+        # that of `A` before it is read, and `C` is read over its own size.
         for i in range(len(values)):
-            A.unsafe_set(i, Scalar[DType.int](values[i]))
+            A.unsafe_set(i, Scalar[.int](values[i]))
         var path = String(TMP, ".i64")
         write_array(path, A, format=ArrayFormat(UInt8(fmt)))
-        var B = read_array[DType.int](path)
+        var B = read_array[.int](path)
         assert_equal(B.size, A.size)
         for i in range(A.size):
             assert_equal(Int(B.unsafe_get(i)), values[i], "array file")
@@ -1333,7 +1329,7 @@ def test_int64_arrays_round_trip() raises:
             text.write(v, "\n")
         with open(String(TMP, ".txt"), "w") as f:
             f.write(text)
-        var C = loadtxt[DType.int](String(TMP, ".txt"))
+        var C = loadtxt[.int](String(TMP, ".txt"))
         for i in range(C.size):
             assert_equal(Int(C.unsafe_get(i)), values[i], "loadtxt")
 

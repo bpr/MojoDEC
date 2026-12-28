@@ -43,6 +43,7 @@ def sphere(subdivisions: Int, radius: Float64) raises -> SimplicialComplex:
 
 def total(x: RealArray) -> Float64:
     var s: Float64 = 0
+    # SAFETY: The loop runs over the array's own size.
     for i in range(x.size):
         s += x.unsafe_get(i)
     return s
@@ -124,6 +125,7 @@ def test_gauss_bonnet() raises:
     var corners: List[Int] = [0, 4, 20, 24]
     for v in range(D.size):
         var expected = pi / 2 if v in corners else 0.0
+        # SAFETY: The loop runs over the array's own size.
         assert_almost_equal(D.unsafe_get(v), expected, atol=1e-14, rtol=0)
 
 
@@ -136,6 +138,8 @@ def test_sphere_curvatures() raises:
         for v in range(K.size):
             # second order: within 0.6% at 3 subdivisions
             # discretization error of the subdivided sphere, not rounding
+            # SAFETY: Both curvatures and the dual volumes have a value per
+            # vertex.
             assert_almost_equal(K.unsafe_get(v) * r * r, 1.0, atol=6e-3, rtol=0)
             assert_almost_equal(H.unsafe_get(v) * r, 1.0, atol=1e-4, rtol=0)
             # outward
@@ -156,6 +160,7 @@ def test_flat_surface_in_3d() raises:
     # a planar grid lifted into 3D: no curvature at interior vertices
     var vt = simplicial_grid_2d(4)
     var V = real_array(rows_of(vt.vertices), 3)
+    # SAFETY: `V` has a row of 3 per vertex, and `K` a value per vertex.
     for v in range(rows_of(vt.vertices)):
         V.unsafe_set(3 * v, fget(vt.vertices, v, 0))
         V.unsafe_set(3 * v + 1, 0.5 * fget(vt.vertices, v, 1))
@@ -190,6 +195,8 @@ def test_quality() raises:
     )
     var w = well_centeredness(sc)
     # equilateral
+    # SAFETY: Each complex has 3 triangles, and each measure a value per
+    # triangle; `reg` is read over its own size.
     assert_almost_equal(w.unsafe_get(0), 1.0 / 3.0, atol=1e-15, rtol=0)
     # right angle at 3
     assert_almost_equal(w.unsafe_get(1), 0.0, atol=1e-15, rtol=0)
@@ -232,6 +239,8 @@ def test_unused_vertices_and_small_angles() raises:
     var ico = icosahedron()
     var nv = rows_of(ico.vertices)
     var V = real_array(nv + 1, 3)
+    # SAFETY: `V` is `(nv + 1) x 3`, `K` has a value per row of `ico.vertices`
+    # and `K2` one per row of `V`; `T` is written over its own size.
     for v in range(nv):
         for j in range(3):
             V.unsafe_set((v + 1) * 3 + j, fget(ico.vertices, v, j))
@@ -253,13 +262,15 @@ def test_unused_vertices_and_small_angles() raises:
     var t = 0.00000001
     var W = real_array(5, 2)
     var angles: List[Float64] = [0.0, t, 2.0, 4.0]
+    # SAFETY: `W` is `5 x 2` and `F` `4 x 3`, and `defect` has a value per row
+    # of `W`.
     for i in range(4):
         W.unsafe_set((i + 1) * 2, cos(angles[i]))
         W.unsafe_set((i + 1) * 2 + 1, sin(angles[i]))
     var F = IntArray.zeros(4, 3)
     for i in range(4):
-        F.unsafe_set(i * 3 + 1, Scalar[DType.int](i + 1))
-        F.unsafe_set(i * 3 + 2, Scalar[DType.int]((i + 1) % 4 + 1))
+        F.unsafe_set(i * 3 + 1, Scalar[.int](i + 1))
+        F.unsafe_set(i * 3 + 2, Scalar[.int]((i + 1) % 4 + 1))
     var defect = angle_defect(SimplicialComplex(W, F))
     assert_almost_equal(defect.unsafe_get(0), 0.0, atol=1e-15, rtol=0)
 

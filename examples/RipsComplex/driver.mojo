@@ -15,7 +15,7 @@ from std.python import PythonObject
 
 
 from mojodec.core.utils import random_real_vector
-from mojodec import RipsComplex, VTKField, read_array, cg, write_vtu
+from mojodec import RipsComplex, VTKField, cg, read_array, write_vtu
 from mojodec.core.utils import iget, norm2, real_vector, rows_of
 from mojodec.vis import lineplot, pyplot, show_requested, triplot
 
@@ -42,6 +42,7 @@ def main() raises:
     var beta = cg(b2.T() @ b2, b2.T() @ x, rtol=1e-8).take_x()
     var h = x - b1.T() @ alpha - b2 @ beta  # harmonic component of x
     var hmax: Float64 = 0
+    # SAFETY: The loops run over the size of `h`, which `widths` shares.
     for i in range(h.size):
         hmax = max(hmax, abs(h.unsafe_get(i)))
     h /= hmax  # normalize h

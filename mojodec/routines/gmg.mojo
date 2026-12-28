@@ -27,7 +27,7 @@ every `k` and both the mass and the stiffness parts.
 
 from std.math import isfinite, sqrt
 
-from molina.operator import LinearOperator, Preconditioner
+from molina.operator import Preconditioner
 from mojodec.core.simplicial_complex import SimplicialComplex
 from molina.sparse import CSRMatrix
 from mojodec.core.utils import RealArray, real_vector
@@ -99,7 +99,7 @@ def refinement_hierarchy(
         `coarse`.
 
     Raises:
-        If `refinements` is not positive, or as `refine`.
+        Error: If `refinements` is not positive, or as `refine`.
     """
     if refinements < 1:
         raise Error("refinement_hierarchy: refinements must be positive")
@@ -154,6 +154,7 @@ struct _Patches(Movable):
         ref S = sc[k].simplices
         var w = k + 1
         var count = List[Int](length=nv + 1, fill=0)
+        # SAFETY: `S` has `nk` rows of `w` vertices.
         for s in range(nk):
             if local[s] >= 0:
                 for j in range(w):
@@ -163,6 +164,7 @@ struct _Patches(Movable):
         self.ptr = count.copy()
         self.dofs = List[Int](length=count[nv], fill=0)
         var at = count^
+        # SAFETY: As above, `S` has `nk` rows of `w` vertices.
         for s in range(nk):
             if local[s] >= 0:
                 for j in range(w):
@@ -222,13 +224,8 @@ def _cholesky_in_place(
             d -= F[base + j * m + t] * F[base + j * m + t]
         if not (d > 0) or not isfinite(d):
             raise Error(
-                String(
-                    (
-                        "GeometricMultigrid: the operator is not positive"
-                        " definite on the star of vertex "
-                    ),
-                    patch,
-                )
+                t"GeometricMultigrid: the operator is not positive definite on"
+                t" the star of vertex {patch}"
             )
         var l = sqrt(d)
         F[base + j * m + j] = l
@@ -325,27 +322,20 @@ struct GeometricMultigrid(Movable, Preconditioner):
                 (each k-simplex lies in `k + 1` stars).
 
         Raises:
-            If the hierarchy is empty or not a chain, `k` is out of range,
-            `A` does not have the finest level's size, or `A` is not
-            positive definite on a star or the coarsest level.
+            Error: If the hierarchy is empty or not a chain, `k` is out of
+                range, `A` does not have the finest level's size, or `A` is not
+                positive definite on a star or the coarsest level.
         """
         if len(hierarchy) == 0:
             raise Error("GeometricMultigrid: the hierarchy is empty")
         var n = hierarchy[0].coarse.complex_dimension()
         if k < 0 or k > n:
-            raise Error(
-                String("GeometricMultigrid: k = ", k, " for dimension ", n)
-            )
+            raise Error(t"GeometricMultigrid: k = {k} for dimension {n}")
         for l in range(1, len(hierarchy)):
             if not hierarchy[l].coarse.is_same(hierarchy[l - 1].fine):
                 raise Error(
-                    String(
-                        "GeometricMultigrid: refinement ",
-                        l,
-                        " does not refine refinement ",
-                        l - 1,
-                        "'s fine complex",
-                    )
+                    t"GeometricMultigrid: refinement {l} does not refine"
+                    t" refinement {l - 1}'s fine complex"
                 )
         if sweeps < 1:
             raise Error("GeometricMultigrid: sweeps must be positive")
@@ -354,21 +344,12 @@ struct GeometricMultigrid(Movable, Preconditioner):
         var free = _free_cells(finest, k, dirichlet)
         if A.nrows != len(free) or A.ncols != len(free):
             raise Error(
-                String(
-                    "GeometricMultigrid: A is ",
-                    A.nrows,
-                    " x ",
-                    A.ncols,
-                    "; the finest level has ",
-                    len(free),
-                    " free ",
-                    k,
-                    "-simplices",
-                )
+                t"GeometricMultigrid: A is {A.nrows} x {A.ncols}; the finest"
+                t" level has {len(free)} free {k}-simplices"
             )
         self.smoother = smoother
         self.sweeps = sweeps
-        self.damping = damping.value() if damping else 1.0 / Float64(k + 2)
+        self.damping = damping.or_else(1.0 / Float64(k + 2))
         if not (self.damping > 0):
             raise Error("GeometricMultigrid: damping must be positive")
         self.levels = List[_Level]()
@@ -390,13 +371,8 @@ struct GeometricMultigrid(Movable, Preconditioner):
             self._factor = SparseCholesky(self.coarse)
         except e:
             raise Error(
-                String(
-                    (
-                        "GeometricMultigrid: the coarsest operator does not"
-                        " factor: "
-                    ),
-                    e,
-                )
+                t"GeometricMultigrid: the coarsest operator does not factor:"
+                t" {e}"
             )
 
     def num_rows(self) -> Int:
@@ -443,19 +419,13 @@ struct GeometricMultigrid(Movable, Preconditioner):
             y: The correction, overwritten.
 
         Raises:
-            If `x` or `y` does not have length `n`.
+            Error: If `x` or `y` does not have length `n`.
         """
         var n = self.num_rows()
         if x.size != n or y.size != n:
             raise Error(
-                String(
-                    "GeometricMultigrid: vectors of length ",
-                    x.size,
-                    " and ",
-                    y.size,
-                    " for n = ",
-                    n,
-                )
+                t"GeometricMultigrid: vectors of length {x.size} and {y.size}"
+                t" for n = {n}"
             )
         y = self._cycle(0, x)
 
@@ -467,10 +437,14 @@ struct GeometricMultigrid(Movable, Preconditioner):
         for _ in range(self.sweeps):
             self._smooth(level, b, x, True)
         var r = level.A @ x
+        # SAFETY: `b` and `x` have the size of the level's operator, which
+        # `apply_into` checks on the finest level and the shapes of `R` and `P`
+        # give on the others; so have the products with `A` and `P`.
         for i in range(r.size):
             r.unsafe_set(i, b.unsafe_get(i) - r.unsafe_get(i))
         var e = self._cycle(l + 1, level.R @ r)
         var pe = level.P @ e
+        # SAFETY: As above, `x` and `pe` have the size of the level's operator.
         for i in range(x.size):
             x.unsafe_set(i, x.unsafe_get(i) + pe.unsafe_get(i))
         for _ in range(self.sweeps):
@@ -485,6 +459,10 @@ struct GeometricMultigrid(Movable, Preconditioner):
         var np = len(patches.ptr) - 1
         var local = List[Float64]()
         if self.smoother == PatchSmoother.MULTIPLICATIVE:
+            # SAFETY: `b` and `x` have the size of the level's operator (see
+            # `_cycle`), and so index its columns, `A.indices`, and the
+            # patches' unknowns, `dofs`, which `_Patches` numbers from 0 to
+            # that size.
             for step in range(np):
                 var p = step if forward else np - 1 - step
                 var lo = patches.ptr[p]
@@ -505,9 +483,12 @@ struct GeometricMultigrid(Movable, Preconditioner):
             return
         # additive: every patch from the same residual
         var r = A @ x
+        # SAFETY: `r`, `b`, `x` and `dx` have the size of the level's operator.
         for i in range(r.size):
             r.unsafe_set(i, b.unsafe_get(i) - r.unsafe_get(i))
         var dx = real_vector(x.size)
+        # SAFETY: `dofs` holds unknowns of the level, below the size of `r` and
+        # `dx`.
         for p in range(np):
             var lo = patches.ptr[p]
             var hi = patches.ptr[p + 1]
@@ -520,5 +501,6 @@ struct GeometricMultigrid(Movable, Preconditioner):
             for a in range(lo, hi):
                 var i = patches.dofs[a]
                 dx.unsafe_set(i, dx.unsafe_get(i) + local[a - lo])
+        # SAFETY: `dx` has the size of `x`.
         for i in range(x.size):
             x.unsafe_set(i, x.unsafe_get(i) + self.damping * dx.unsafe_get(i))

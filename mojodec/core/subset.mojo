@@ -94,11 +94,11 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             A subset with no cells.
 
         Raises:
-            If `dim` is outside `0..n`.
+            Error: If `dim` is outside `0..n`.
         """
         var n = sc.complex_dimension()
         if dim < 0 or dim > n:
-            raise Error(String("Subset: invalid dimension (", dim, ")"))
+            raise Error(t"Subset: invalid dimension ({dim})")
         var level = primality.level(n, dim)
         return Self(dim, n, primality, sc[level].num_simplices)
 
@@ -117,7 +117,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             A subset with every cell.
 
         Raises:
-            If `dim` is outside `0..n`.
+            Error: If `dim` is outside `0..n`.
         """
         return Self.empty(sc, dim, primality).complement()
 
@@ -140,7 +140,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             The subset of those cells.
 
         Raises:
-            If `dim` is outside `0..n` or an index is out of range.
+            Error: If `dim` is outside `0..n` or an index is out of range.
         """
         var out = Self.empty(sc, dim, primality)
         for i in indices:
@@ -166,7 +166,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             The subset of the cells marked true.
 
         Raises:
-            If `dim` is outside `0..n` or `mask` has the wrong length.
+            Error: If `dim` is outside `0..n` or `mask` has the wrong length.
         """
         var out = Self.empty(sc, dim, primality)
         if len(mask) != out.size:
@@ -193,8 +193,8 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             A primal subset of those simplices.
 
         Raises:
-            If the list is empty, the dimensions are mixed or out of range,
-            or a simplex is not in `sc`.
+            Error: If the list is empty, the dimensions are mixed or out of
+                range, or a simplex is not in `sc`.
         """
         if len(simplices) == 0:
             raise Error("Subset.from_simplices: empty list")
@@ -261,7 +261,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             i: A cell index.
 
         Raises:
-            If `i` is outside `0..size-1`.
+            Error: If `i` is outside `0..size-1`.
         """
         self._check_index(i)
         self._set(i)
@@ -273,7 +273,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             i: A cell index.
 
         Raises:
-            If `i` is outside `0..size-1`.
+            Error: If `i` is outside `0..size-1`.
         """
         self._check_index(i)
         self._words[i >> 6] &= ~(UInt64(1) << UInt64(i & 63))
@@ -353,7 +353,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             A new subset.
 
         Raises:
-            If `other` is of a different kind of cells.
+            Error: If `other` is of a different kind of cells.
         """
         self._check_kind(other, "union")
         var out = self.copy()
@@ -371,7 +371,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             A new subset.
 
         Raises:
-            If `other` is of a different kind of cells.
+            Error: If `other` is of a different kind of cells.
         """
         self._check_kind(other, "intersection")
         var out = self.copy()
@@ -389,7 +389,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             A new subset.
 
         Raises:
-            If `other` is of a different kind of cells.
+            Error: If `other` is of a different kind of cells.
         """
         self._check_kind(other, "difference")
         var out = self.copy()
@@ -419,7 +419,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             A new subset.
 
         Raises:
-            If `other` is of a different kind of cells.
+            Error: If `other` is of a different kind of cells.
         """
         return self.union(other)
 
@@ -433,7 +433,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             A new subset.
 
         Raises:
-            If `other` is of a different kind of cells.
+            Error: If `other` is of a different kind of cells.
         """
         return self.intersection(other)
 
@@ -447,7 +447,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             A new subset.
 
         Raises:
-            If `other` is of a different kind of cells.
+            Error: If `other` is of a different kind of cells.
         """
         return self.difference(other)
 
@@ -489,7 +489,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             A subset of (k-1)-cells of the same kind.
 
         Raises:
-            If the subset does not belong to `sc`, or k = 0.
+            Error: If the subset does not belong to `sc`, or k = 0.
         """
         self._check_complex(sc)
         if self.dim == 0:
@@ -506,7 +506,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             A subset of (k+1)-cells of the same kind.
 
         Raises:
-            If the subset does not belong to `sc`, or k = n.
+            Error: If the subset does not belong to `sc`, or k = n.
         """
         self._check_complex(sc)
         if self.dim == self.n:
@@ -526,7 +526,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             A subset of (k+1)-cells of the same kind.
 
         Raises:
-            If the subset does not belong to `sc`, or k = n.
+            Error: If the subset does not belong to `sc`, or k = n.
         """
         var cob = self.coboundary(sc)
         var level = self._level() + self._step(1)
@@ -551,8 +551,8 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             A primal subset of (n-1)-simplices.
 
         Raises:
-            If the subset does not belong to `sc`, is not of primal
-            n-simplices, or n = 0.
+            Error: If the subset does not belong to `sc`, is not of primal
+                n-simplices, or n = 0.
         """
         self._check_complex(sc)
         if self._primality.is_dual() or self.dim != self.n or self.n == 0:
@@ -584,7 +584,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             The simplices, with sorted vertices and parity 0.
 
         Raises:
-            If the subset does not belong to `sc`.
+            Error: If the subset does not belong to `sc`.
         """
         self._check_complex(sc)
         ref level = sc[self._level()]
@@ -631,9 +631,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
 
     def _check_index(self, i: Int) raises:
         if i < 0 or i >= self.size:
-            raise Error(
-                String("Subset: index ", i, " out of range 0..", self.size)
-            )
+            raise Error(t"Subset: index {i} out of range 0..{self.size}")
 
     def _same_kind(self, other: Self) -> Bool:
         return (
@@ -645,7 +643,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
 
     def _check_kind(self, other: Self, what: String) raises:
         if not self._same_kind(other):
-            raise Error(String("Subset.", what, ": different kinds of cells"))
+            raise Error(t"Subset.{what}: different kinds of cells")
 
     def _check_complex(self, sc: SimplicialComplex) raises:
         if (

@@ -19,7 +19,12 @@ from std.math import sqrt
 from std.sys import argv
 from std.time import perf_counter_ns
 
-from mojodec import *
+from mojodec import (
+    CSRMatrix,
+    SimplicialComplex,
+    read_array,
+    whitney_innerproduct,
+)
 from mojodec.routines.io.scan import write_float
 
 
@@ -58,7 +63,7 @@ def frobenius(A: CSRMatrix) -> Float64:
 
 def bench_mesh(dir: String, name: String, repeats: Int) raises:
     var V = read_array(dir + "/" + name + ".vertices.arr")
-    var E = read_array[DType.int](dir + "/" + name + ".elements.arr")
+    var E = read_array[.int](dir + "/" + name + ".elements.arr")
     var n = E.shape[1] - 1
 
     # topology: every face, d and boundary at each level

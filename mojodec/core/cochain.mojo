@@ -24,7 +24,7 @@ from molina.diagonal import DiagonalOperator
 from mojodec.core.primality import Primality
 from molina.sparse import CSRMatrix
 from mojodec.core.subset import Subset
-from mojodec.core.utils import RealArray, real_vector, rows_of
+from mojodec.core.utils import RealArray
 
 
 trait CochainLike(Copyable, Deinitable, Movable, Writable):
@@ -82,7 +82,7 @@ trait CochainLike(Copyable, Deinitable, Movable, Writable):
             A cochain on the same complex.
 
         Raises:
-            If the shapes of `A` and the values do not match.
+            Error: If the shapes of `A` and the values do not match.
         """
         ...
 
@@ -100,7 +100,7 @@ trait CochainLike(Copyable, Deinitable, Movable, Writable):
             A cochain on the same complex.
 
         Raises:
-            If the size of `D` and the values do not match.
+            Error: If the size of `D` and the values do not match.
         """
         ...
 
@@ -137,7 +137,7 @@ trait CochainLike(Copyable, Deinitable, Movable, Writable):
             The sum, with `self`'s dimension and kind.
 
         Raises:
-            If the cochains differ in dimension or complex.
+            Error: If the cochains differ in dimension or complex.
         """
         ...
 
@@ -151,7 +151,7 @@ trait CochainLike(Copyable, Deinitable, Movable, Writable):
             `self - other`, with `self`'s dimension and kind.
 
         Raises:
-            If the cochains differ in dimension or complex.
+            Error: If the cochains differ in dimension or complex.
         """
         ...
 
@@ -190,8 +190,8 @@ struct Cochain(CochainLike):
             complex: The complex.
             dimension: The cochain dimension k.
             primality: `PRIMAL` or `DUAL`.
-            v: One value per cell. The values are not checked against
-                the number of cells.
+            v: One value per cell. The number of values is checked where they
+                are used, not here.
         """
         self.complex = complex
         self.k = dimension
@@ -208,6 +208,7 @@ struct Cochain(CochainLike):
         Returns:
             `v[i]`.
         """
+        # SAFETY: The caller keeps `i` below `v.size`.
         return self.v.unsafe_get(i)
 
     def __setitem__(mut self, i: Int, value: Float64):
@@ -217,6 +218,7 @@ struct Cochain(CochainLike):
             i: A cell index.
             value: The new value.
         """
+        # SAFETY: The caller keeps `i` below `v.size`.
         self.v.unsafe_set(i, value)
 
     def __getitem__(self, s: Simplex) raises -> Float64:
@@ -233,11 +235,15 @@ struct Cochain(CochainLike):
             The value on `s`, signed by its orientation.
 
         Raises:
-            If `s` has the wrong dimension or is not a simplex of the
-            complex.
+            Error: If `s` has the wrong dimension or is not a simplex of the
+                complex, or `v` does not have one value per cell.
         """
         ref data = self.complex[self._level_of(s)]
+        _check_values(self, "Cochain")
         var index = data.simplex_to_index(s)
+        # SAFETY: `simplex_to_index` returns a row of the level, which has one
+        # parity per simplex. `v` was checked to have one value per
+        # simplex too.
         var value = self.v.unsafe_get(index)
         if s.parity == Int(data.simplex_parity.unsafe_get(index)):
             return value
@@ -255,11 +261,15 @@ struct Cochain(CochainLike):
             value: The value on `s` as oriented.
 
         Raises:
-            If `s` has the wrong dimension or is not a simplex of the
-            complex.
+            Error: If `s` has the wrong dimension or is not a simplex of the
+                complex, or `v` does not have one value per cell.
         """
         ref data = self.complex[self._level_of(s)]
+        _check_values(self, "Cochain")
         var index = data.simplex_to_index(s)
+        # SAFETY: `simplex_to_index` returns a row of the level, which has one
+        # parity per simplex. `v` was checked to have one value per
+        # simplex too.
         if s.parity == Int(data.simplex_parity.unsafe_get(index)):
             self.v.unsafe_set(index, value)
         else:
@@ -276,9 +286,9 @@ struct Cochain(CochainLike):
             other: The cochain to copy values from.
 
         Raises:
-            If the cochains differ in dimension, primal/dual, complex, or
-            number of values, or `subset` is not of the cochain's cells
-            (dimension, primal/dual, or size).
+            Error: If the cochains differ in dimension, primal/dual, complex, or
+                number of values, or `subset` is not of the cochain's cells
+                (dimension, primal/dual, or size).
         """
         _check_compatible(self, other)
         _check_same_size(self, other, "Cochain.overwrite")
@@ -288,6 +298,8 @@ struct Cochain(CochainLike):
             or subset.size != self.v.size
         ):
             raise Error("Cochain.overwrite: subset is of other cells")
+        # SAFETY: `i < subset.size`, which was checked to equal `self.v.size`,
+        # as was `other.v.size`.
         for i in subset.indices():
             self.v.unsafe_set(i, other.v.unsafe_get(i))
 
@@ -297,17 +309,9 @@ struct Cochain(CochainLike):
         var level = self._primality.level(self.n, self.k)
         if len(s) - 1 != level:
             raise Error(
-                String(
-                    "Cochain: a ",
-                    len(s) - 1,
-                    "-simplex does not index a ",
-                    self._primality,
-                    " ",
-                    self.k,
-                    "-cochain (expected a ",
-                    level,
-                    "-simplex)",
-                )
+                t"Cochain: a {len(s) - 1}-simplex does not index a"
+                t" {self._primality} {self.k}-cochain (expected a"
+                t" {level}-simplex)"
             )
         return level
 
@@ -363,7 +367,7 @@ struct Cochain(CochainLike):
             A cochain on the same complex.
 
         Raises:
-            If `A` has a different number of columns than `v` has rows.
+            Error: If `A` has a different number of columns than `v` has rows.
         """
         return Self(self.complex, k, primality, A @ self.v)
 
@@ -381,7 +385,7 @@ struct Cochain(CochainLike):
             A cochain on the same complex.
 
         Raises:
-            If `D` has a different size than `v` has rows.
+            Error: If `D` has a different size than `v` has rows.
         """
         return Self(self.complex, k, primality, D @ self.v)
 
@@ -407,6 +411,7 @@ struct Cochain(CochainLike):
             A new cochain.
         """
         var out = self.copy()
+        # SAFETY: `i` runs over `out.v.size`.
         for i in range(out.v.size):
             out.v.unsafe_set(i, s * out.v.unsafe_get(i))
         return out^
@@ -422,12 +427,14 @@ struct Cochain(CochainLike):
             The sum, with `self`'s dimension and kind.
 
         Raises:
-            If the cochains differ in dimension, primal/dual, complex, or
-            number of values.
+            Error: If the cochains differ in dimension, primal/dual, complex, or
+                number of values.
         """
         _check_compatible(self, other)
         _check_same_size(self, other, "Cochain +")
         var out = self.copy()
+        # SAFETY: `i < out.v.size`, and `_check_same_size` found `other.v` to
+        # be of the same size.
         for i in range(out.v.size):
             out.v.unsafe_set(i, out.v.unsafe_get(i) + other.v.unsafe_get(i))
         return out^
@@ -443,12 +450,14 @@ struct Cochain(CochainLike):
             `self - other`, with `self`'s dimension and kind.
 
         Raises:
-            If the cochains differ in dimension, primal/dual, complex, or
-            number of values.
+            Error: If the cochains differ in dimension, primal/dual, complex, or
+                number of values.
         """
         _check_compatible(self, other)
         _check_same_size(self, other, "Cochain -")
         var out = self.copy()
+        # SAFETY: `i < out.v.size`, and `_check_same_size` found `other.v` to
+        # be of the same size.
         for i in range(out.v.size):
             out.v.unsafe_set(i, out.v.unsafe_get(i) - other.v.unsafe_get(i))
         return out^
@@ -506,8 +515,8 @@ struct CochainBasis(CochainLike):
             complex: The complex.
             dimension: The cochain dimension k.
             primality: `PRIMAL` or `DUAL`.
-            v: One column per cochain, one row per cell. The values are not checked against
-                the number of cells.
+            v: One column per cochain, one row per cell. The number of rows is
+                checked where they are used, not here.
         """
         self.complex = complex
         self.k = dimension
@@ -567,7 +576,7 @@ struct CochainBasis(CochainLike):
             A cochain on the same complex.
 
         Raises:
-            If `A` has a different number of columns than `v` has rows.
+            Error: If `A` has a different number of columns than `v` has rows.
         """
         return Self(self.complex, k, primality, A @ self.v)
 
@@ -585,7 +594,7 @@ struct CochainBasis(CochainLike):
             A cochain on the same complex.
 
         Raises:
-            If `D` has a different size than `v` has rows.
+            Error: If `D` has a different size than `v` has rows.
         """
         return Self(self.complex, k, primality, D @ self.v)
 
@@ -622,8 +631,8 @@ struct CochainBasis(CochainLike):
             The sum, with `self`'s dimension and kind.
 
         Raises:
-            If the cochains differ in dimension or complex, or their
-            matrices differ in shape.
+            Error: If the cochains differ in dimension or complex, or their
+                matrices differ in shape.
         """
         _check_compatible(self, other)
         return Self(self.complex, self.k, self._primality, self.v + other.v)
@@ -638,8 +647,8 @@ struct CochainBasis(CochainLike):
             `self - other`, with `self`'s dimension and kind.
 
         Raises:
-            If the cochains differ in dimension or complex, or their
-            matrices differ in shape.
+            Error: If the cochains differ in dimension or complex, or their
+                matrices differ in shape.
         """
         _check_compatible(self, other)
         return Self(self.complex, self.k, self._primality, self.v - other.v)
@@ -683,7 +692,7 @@ def d[C: CochainLike](f: C) raises -> C:
         The (k+1)-cochain `d f`, of the same kind as `f`.
 
     Raises:
-        If the values of `f` do not match the operator's shape.
+        Error: If the values of `f` do not match the operator's shape.
     """
     var k = f.degree()
     var n = f.complex_dim()
@@ -726,10 +735,10 @@ def star[C: CochainLike](f: C) raises -> C:
         The (n-k)-cochain `*f`, of the other kind.
 
     Raises:
-        If the complex was built without geometry, the values of `f` do
-        not match the star's size, or (from dual to primal) a dual cell has
-        zero volume, so the inverse star is infinite there (PyDEC returns
-        infinities and NaNs instead).
+        Error: If the complex was built without geometry, the values of `f` do
+            not match the star's size, or (from dual to primal) a dual cell has
+            zero volume, so the inverse star is infinite there (PyDEC returns
+            infinities and NaNs instead).
     """
     var k = f.degree()
     var n = f.complex_dim()
@@ -757,7 +766,7 @@ def delta[C: CochainLike](f: C) raises -> C:
         The (k-1)-cochain `delta f`, of the same kind as `f`.
 
     Raises:
-        As `star` and `d` do.
+        Error: As `star` and `d` do.
     """
     var sdsf = star(d(star(f)))
     var e = f.complex_dim() * (f.degree() - 1) + 1
@@ -777,7 +786,7 @@ def laplace_derham[C: CochainLike](f: C) raises -> C:
         The k-cochain `(d delta + delta d) f`.
 
     Raises:
-        As `star` and `d` do.
+        Error: As `star` and `d` do.
     """
     return d(delta(f)) + delta(d(f))
 
@@ -797,7 +806,7 @@ def laplace_beltrami[C: CochainLike](f: C) raises -> C:
         The k-cochain `delta d f`.
 
     Raises:
-        As `star` and `d` do.
+        Error: As `star` and `d` do.
     """
     return delta(d(f))
 
@@ -815,7 +824,19 @@ def _check_compatible[C: CochainLike](a: C, b: C) raises:
         )
 
 
+def _check_values(c: Cochain, who: String) raises:
+    """Raise unless `c` has one value per cell of its kind. A cochain's
+    values can be of any size: neither its constructor nor its public `v`
+    checks them."""
+    var cells = c.complex[c._primality.level(c.n, c.k)].num_simplices
+    if c.v.size != cells:
+        raise Error(
+            t"{who}: {c.v.size} values for a {c._primality} {c.k}-cochain on a"
+            t" complex with {cells} such cells"
+        )
+
+
 def _check_same_size(a: Cochain, b: Cochain, what: String) raises:
     """Raise unless `a` and `b` have as many values as each other."""
     if a.v.size != b.v.size:
-        raise Error(String(what, ": ", a.v.size, " values against ", b.v.size))
+        raise Error(t"{what}: {a.v.size} values against {b.v.size}")

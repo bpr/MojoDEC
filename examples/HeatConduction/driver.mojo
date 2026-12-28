@@ -102,6 +102,7 @@ def main() raises:
     var k = real_vector(N2)
     var weights = List[Float64](length=N1, fill=0.0)
     var star1 = List[Float64](length=N1, fill=0.0)
+    # SAFETY: `k` has a value per triangle, `N2` of them.
     for t in range(N2):
         k.unsafe_set(t, K_CONDUCTOR if t in conductor else K_INSULATOR)
         var s = sc[2].index_to_simplex(t)

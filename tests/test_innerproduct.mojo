@@ -1,7 +1,7 @@
 from std.testing import (
     TestSuite,
-    assert_equal,
     assert_almost_equal,
+    assert_equal,
     assert_raises,
 )
 
@@ -12,20 +12,12 @@ from mojodec.core.mesh import RegularCubeMesh
 from mojodec.core.regular_cube_complex import RegularCubeComplex
 from mojodec.core.simplex import Simplex
 from mojodec.core.simplicial_complex import SimplicialComplex
-from mojodec.core.utils import (
-    RealArray,
-    fget,
-    iget,
-    real_array_from_rows,
-    rows_of,
-    cols_of,
-)
-from mojodec.routines.combinatorial import combinations
+from mojodec.core.utils import RealArray, fget, real_array_from_rows, rows_of
 from mojodec.routines.geometry import barycentric_gradients
 from mojodec.routines.innerproduct import (
     massmatrix_rowcols,
-    whitney_innerproduct,
     regular_cube_innerproduct,
+    whitney_innerproduct,
 )
 from mojodec.core.utils import real_array, real_array_from_string
 
@@ -40,6 +32,7 @@ def R(s: String) raises -> RealArray:
 
 def assert_close(A: RealArray, B: RealArray) raises:
     assert_equal(A.size, B.size)
+    # SAFETY: The sizes are equal, checked above.
     for i in range(A.size):
         assert_almost_equal(
             A.unsafe_get(i), B.unsafe_get(i), atol=1e-14, rtol=0
@@ -92,6 +85,8 @@ def check_whitney(
         perm.append(sc[k].simplex_to_index(Simplex(o)))
     var P = M.select(perm, perm).todense()
     var E = R(expected)
+    # SAFETY: The callers pass a row and a column of `expected` per simplex of
+    # `order`, the shape of `P`.
     for i in range(E.size):
         assert_almost_equal(
             P.unsafe_get(i), factor * E.unsafe_get(i), atol=5e-12, rtol=0
@@ -227,6 +222,8 @@ def test_cube_innerproduct() raises:
     assert_close(get_K([1], 1), R("[[1]]"))
     var K = get_K([1, 1], 0)
     var E = R("[[4,2,2,1],[2,4,1,2],[2,1,4,2],[1,2,2,4]]")
+    # SAFETY: Each expected matrix below is written out with the shape of `K`:
+    # a row per k-cube of the grid.
     for i in range(E.size):
         assert_almost_equal(
             K.unsafe_get(i), E.unsafe_get(i) / 36, atol=1e-15, rtol=0
@@ -256,6 +253,8 @@ def test_cube_innerproduct() raises:
         [7, 8, 9, 11],
     ]
     var expected = real_array(12, 12)
+    # SAFETY: `expected` is `12 x 12`, `local` is `4 x 4`, and the entries of
+    # `blocks` are below 12.
     for ref b in blocks:
         for i in range(4):
             for j in range(4):
@@ -289,6 +288,8 @@ def test_whitney_extreme_degrees() raises:
         for i in range(p + 1):
             s += String(i) + ("," if i < p else "]]")
         var sc = SimplicialComplex(R(vs), I("[" + s))
+        # SAFETY: The complex is one p-simplex, so has one top volume and a
+        # `1 x 1` top mass matrix.
         var vol = abs(sc[p].primal_volume.unsafe_get(0))
         var top = whitney_innerproduct(sc, p).todense()
         assert_almost_equal(top.unsafe_get(0) * vol, 1.0, atol=1e-14, rtol=0)
@@ -325,6 +326,8 @@ def test_whitney_on_thin_simplices() raises:
         [0.7 + 0.3 * h, 0.45 + 0.8 * h, -0.05 + 0.5 * h],
     ]
     var sc = SimplicialComplex(real_array_from_rows(tri), I("[[0,1,2]]"))
+    # SAFETY: Both complexes are one simplex, so have one top volume and a
+    # `1 x 1` top mass matrix.
     var M = whitney_innerproduct(sc, 2).todense().unsafe_get(0)
     var area = abs(sc[2].primal_volume.unsafe_get(0))
     # the area of these floating-point vertices, in exact arithmetic, is

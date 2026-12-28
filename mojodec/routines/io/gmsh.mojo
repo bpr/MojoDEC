@@ -127,10 +127,11 @@ struct GmshGroup(Copyable, Movable, Writable):
             One `Simplex` per cell, in file order.
 
         Raises:
-            If a cell repeats a vertex.
+            Error: If a cell repeats a vertex.
         """
         var w = self.dim + 1
         var out = List[Simplex](capacity=self.num_cells())
+        # SAFETY: `c * w + j < num_cells() * w`, which is at most `cells.size`.
         for c in range(self.num_cells()):
             var v = List[Int](capacity=w)
             for j in range(w):
@@ -198,7 +199,7 @@ struct GmshMesh(Movable, Writable):
             A `SimplicialMesh` of `vertices` and `elements`.
 
         Raises:
-            If `SimplicialMesh` rejects the arrays.
+            Error: If `SimplicialMesh` rejects the arrays.
         """
         return SimplicialMesh(self.vertices, self.elements)
 
@@ -223,7 +224,7 @@ struct GmshMesh(Movable, Writable):
             The renumbered mesh.
 
         Raises:
-            As `reorder_vertices`.
+            Error: As `reorder_vertices`.
         """
         var r = _reorder_mesh(self.mesh())
         var tags = List[Int](capacity=len(r.old_vertex))
@@ -232,10 +233,11 @@ struct GmshMesh(Movable, Writable):
         var groups = List[GmshGroup](capacity=len(self.groups))
         for ref g in self.groups:
             var cells = g.cells.copy()
+            # SAFETY: `i < cells.size`.
             for i in range(cells.size):
                 cells.unsafe_set(
                     i,
-                    Scalar[DType.int](r.new_vertex[Int(cells.unsafe_get(i))]),
+                    Scalar[.int](r.new_vertex[Int(cells.unsafe_get(i))]),
                 )
             groups.append(GmshGroup(g.name, g.dim, g.tag, cells^))
         return GmshMesh(
@@ -266,7 +268,7 @@ struct GmshMesh(Movable, Writable):
             A copy of the group.
 
         Raises:
-            If no group has that name; the message lists the names.
+            Error: If no group has that name; the message lists the names.
         """
         for ref g in self.groups:
             if g.name == name:
@@ -292,9 +294,9 @@ struct GmshMesh(Movable, Writable):
             A primal `Subset` of `sc`'s `dim`-simplices.
 
         Raises:
-            If no group has that name, none of that name has cells of
-            dimension >= `dim`, `dim` is negative, or a cell is not a
-            simplex of `sc`.
+            Error: If no group has that name, none of that name has cells of
+                dimension >= `dim`, `dim` is negative, or a cell is not a
+                simplex of `sc`.
         """
         var out = Subset.empty(sc, dim)
         var found = False
@@ -306,12 +308,8 @@ struct GmshMesh(Movable, Writable):
             for ref g in self.groups:
                 if g.name == name:
                     raise Error(
-                        String(
-                            "GmshMesh.subset: group '",
-                            name,
-                            "' has no cells of dimension >= ",
-                            dim,
-                        )
+                        t"GmshMesh.subset: group '{name}' has no cells of"
+                        t" dimension >= {dim}"
                     )
             raise Error(self._unknown(name))
         return out^
@@ -336,7 +334,7 @@ struct GmshMesh(Movable, Writable):
             The k-simplices of the group, or the k-faces of its cells.
 
         Raises:
-            As the untyped overload.
+            Error: As the untyped overload.
         """
         comptime assert 0 <= k and k <= n, "GmshMesh.subset: k out of range"
         return TypedSubset[n, k, PRIMAL](tc.sc, self.subset(tc.sc, name, k))
@@ -362,7 +360,7 @@ struct GmshMesh(Movable, Writable):
             The k-simplices of the group, or the k-faces of its cells.
 
         Raises:
-            As the untyped overload.
+            Error: As the untyped overload.
         """
         comptime assert 0 <= k and k <= n, "GmshMesh.subset: k out of range"
         return TypedSubset[n, k, PRIMAL](
@@ -391,19 +389,15 @@ struct GmshMesh(Movable, Writable):
             or their `dim`-faces.
 
         Raises:
-            If there is no such group, `dim` is not in `0..group_dim`, or a
-            cell is not a simplex of `sc`.
+            Error: If there is no such group, `dim` is not in `0..group_dim`, or
+                a cell is not a simplex of `sc`.
         """
         for ref g in self.groups:
             if g.dim == group_dim and g.tag == tag:
                 return _group_subset(sc, g, dim)
         raise Error(
-            String(
-                "GmshMesh.subset: no physical group of dimension ",
-                group_dim,
-                " with tag ",
-                tag,
-            )
+            t"GmshMesh.subset: no physical group of dimension {group_dim} with"
+            t" tag {tag}"
         )
 
     def write_to(self, mut writer: Some[Writer]):
@@ -425,7 +419,7 @@ struct GmshMesh(Movable, Writable):
         writer.write(")")
 
     def _unknown(self, name: String) -> String:
-        var s = String("GmshMesh: no physical group named '", name, "'; have")
+        var s = String(t"GmshMesh: no physical group named '{name}'; have")
         var names = self.group_names()
         if len(names) == 0:
             s += " none"
@@ -439,13 +433,8 @@ def _group_subset(
 ) raises -> Subset:
     if dim < 0 or dim > g.dim:
         raise Error(
-            String(
-                "GmshMesh.subset: dimension ",
-                dim,
-                " is not in 0..",
-                g.dim,
-                " for this group",
-            )
+            t"GmshMesh.subset: dimension {dim} is not in 0..{g.dim} for this"
+            t" group"
         )
     var s = Subset.empty(sc, g.dim)
     if g.num_cells() > 0:
@@ -483,10 +472,10 @@ def read_gmsh(
     Args:
         path: The file.
         dim: The expected dimension of the mesh (`None`, the default,
-            accepts any). Pass it: once a `.geo` file defines physical groups, Gmsh
-            saves only their elements, so a file that tags only boundary
-            curves holds no triangles and would otherwise read as a mesh of
-            line segments (tag the domain too, or set `Mesh.SaveAll = 1`).
+            accepts any). Pass it: once a `.geo` file defines physical groups,
+            Gmsh saves only their elements, so a file that tags only boundary
+            curves holds no triangles and would otherwise read as a mesh of line
+            segments (tag the domain too, or set `Mesh.SaveAll = 1`).
         drop_z: Return two coordinate columns when the mesh has dimension at
             most 2 and every z is zero (Gmsh always writes three).
         warn: Warn on stderr when a large mesh is badly numbered (pass
@@ -497,14 +486,14 @@ def read_gmsh(
         The mesh and its physical groups.
 
     Raises:
-        If the file cannot be opened; has no `$MeshFormat` section, or a
-        version other than 4.1 or 2.x; is binary 4.1 with a `size_t` other
-        than 8 bytes or a bad byte-order marker; is malformed (truncated,
-        a missing `$End` line, an element type that does not match its
-        entity); has no elements or an unsupported element type; has top
-        elements of a dimension other than `dim`; or has an element or a
-        physical group that uses a node that is undefined or not on a
-        top-dimensional simplex.
+        Error: If the file cannot be opened; has no `$MeshFormat` section, or a
+            version other than 4.1 or 2.x; is binary 4.1 with a `size_t` other
+            than 8 bytes or a bad byte-order marker; is malformed (truncated, a
+            missing `$End` line, an element type that does not match its
+            entity); has no elements or an unsupported element type; has top
+            elements of a dimension other than `dim`; or has an element or a
+            physical group that uses a node that is undefined or not on a
+            top-dimensional simplex.
     """
     var raw = _parse(path)
     # the top dimension
@@ -512,21 +501,15 @@ def read_gmsh(
     for ref b in raw.blocks:
         top = max(top, b.dim)
     if top < 0:
-        raise Error("read_gmsh: no elements in " + path)
-    if dim and top != dim.value():
-        raise Error(
-            String(
-                "read_gmsh: expected a ",
-                dim.value(),
-                "-dimensional mesh but the highest elements in ",
-                path,
-                " have dimension ",
-                top,
-                " (when a .geo file defines physical groups, Gmsh saves",
-                " only their elements: tag the domain too, or set",
-                " Mesh.SaveAll = 1)",
+        raise Error(t"read_gmsh: no elements in {path}")
+    if case .some(expected) = dim:
+        if top != expected:
+            raise Error(
+                t"read_gmsh: expected a {expected}-dimensional mesh but the"
+                t" highest elements in {path} have dimension {top} (when a .geo"
+                t" file defines physical groups, Gmsh saves only their"
+                t" elements: tag the domain too, or set Mesh.SaveAll = 1)"
             )
-        )
     var w = top + 1
     var nodes = _TagIndex(raw.node_tags)
     var span = nodes.span
@@ -548,6 +531,8 @@ def read_gmsh(
     var stride = words + 16  # no two chunks write one cache line
     var marks = List[UInt64](length=C * stride, fill=0)
     var bad = List[Int](length=C, fill=-1)
+    # SAFETY: `lookup` writes every entry, or records an unknown tag in `bad`,
+    # and then this function raises before it reads `ats`.
     var ats = List[Int](unsafe_uninit_length=N)
     var bp = raw.blocks.unsafe_ptr()
     var kp = tops.unsafe_ptr()
@@ -563,27 +548,37 @@ def read_gmsh(
     ) {bp, kp, sp, ap, mp, xp, ip, T, stride}:
         # the top block holding entry lo: the last one starting at or
         # before it
+        # SAFETY: `starts` has `T + 1` entries, from 0 to `N`, so the search
+        # and the walk keep `a < T` while `i < hi <= N`, and entry `g` is entry
+        # `g - off` of the block `tops[a]`. A chunk writes `ats` only at its
+        # own `g`, `bad` at `chunk < C`, and `marks` in its own `stride` words:
+        # `find` gives a position below `span`, so `p >> 6 < words`. The lists
+        # and `nodes` are kept alive past the loop, and none is resized in it.
         var a = 0
         var b = T
         while b - a > 1:
             var mid = (a + b) // 2
-            if sp[unsafe_offset=mid] <= lo:
+            if sp.unsafe_offset(mid)[] <= lo:
                 a = mid
             else:
                 b = mid
         var base = chunk * stride
         var i = lo
         while i < hi:
-            var off = sp[unsafe_offset=a]
-            var end = min(hi, sp[unsafe_offset=a + 1])
-            var tp = bp[unsafe_offset=kp[unsafe_offset=a]].nodes.unsafe_ptr()
+            var off = sp.unsafe_offset(a)[]
+            var end = min(hi, sp.unsafe_offset(a + 1)[])
+            var tp = bp.unsafe_offset(
+                kp.unsafe_offset(a)[]
+            )[].nodes.unsafe_ptr()
             for g in range(i, end):
-                var p = ip[].find(tp[unsafe_offset=g - off])
+                var p = ip[].find(tp.unsafe_offset(g - off)[])
                 if p < 0:
-                    xp[unsafe_offset=chunk] = g
+                    xp.unsafe_offset(chunk)[] = g
                     return
-                ap[unsafe_offset=g] = p
-                mp[unsafe_offset=base + (p >> 6)] |= UInt64(1) << UInt64(p & 63)
+                ap.unsafe_offset(g)[] = p
+                mp.unsafe_offset(base + (p >> 6))[] |= UInt64(1) << UInt64(
+                    p & 63
+                )
             i = end
             a += 1
 
@@ -595,7 +590,7 @@ def read_gmsh(
             while starts[a + 1] <= g:
                 a += 1
             var t = raw.blocks[tops[a]].nodes[g - starts[a]]
-            raise Error(String("read_gmsh: element uses unknown node ", t))
+            raise Error(t"read_gmsh: element uses unknown node {t}")
     _ = tops^
     _ = starts^
     # without the repeats that format 2.2 writes for elements in several
@@ -606,6 +601,8 @@ def read_gmsh(
     var used = List[UInt64](length=words, fill=0)
     var rank = List[Int](length=words, fill=0)
     var nv = 0
+    # SAFETY: `wd < words <= stride` and `k < C`, and `marks` has `C * stride`
+    # entries, `used` and `rank` `words` each.
     for wd in range(words):
         var bits = UInt64(0)
         for k in range(C):
@@ -615,6 +612,8 @@ def read_gmsh(
         nv += Int(pop_count(bits))
     _ = marks^
     # number them in tag order
+    # SAFETY: `number` writes every entry: the words of the bitmap cover
+    # `0 ..< span`, and the `nv` set bits are numbered `0 ..< nv`.
     var vertex = List[Int](unsafe_uninit_length=span)
     var node_tags = List[Int](unsafe_uninit_length=nv)
     var slots = List[Int](unsafe_uninit_length=nv)
@@ -625,17 +624,22 @@ def read_gmsh(
     var lp = slots.unsafe_ptr()
 
     def number(chunk: Int, lo: Int, hi: Int) {up, rp, vp, np, lp, ip, span}:
+        # SAFETY: `wd < words` and `p < span`, the lengths of `used` and
+        # `rank`, and of `vertex` and `nodes.first`. Word `wd` numbers its set
+        # bits from `rank[wd]`, the count of those before it, so `v < nv` and
+        # no two chunks write one entry. The lists and `nodes` are kept alive
+        # past the loop.
         for wd in range(lo, hi):
-            var v = rp[unsafe_offset=wd]
-            var bits = up[unsafe_offset=wd]
+            var v = rp.unsafe_offset(wd)[]
+            var bits = up.unsafe_offset(wd)[]
             for p in range(64 * wd, min(64 * wd + 64, span)):
                 if (bits >> UInt64(p & 63)) & 1:
-                    vp[unsafe_offset=p] = v
-                    np[unsafe_offset=v] = ip[].tag(p)
-                    lp[unsafe_offset=v] = ip[].first.unsafe_get(p)
+                    vp.unsafe_offset(p)[] = v
+                    np.unsafe_offset(v)[] = ip[].tag(p)
+                    lp.unsafe_offset(v)[] = ip[].first.unsafe_get(p)
                     v += 1
                 else:
-                    vp[unsafe_offset=p] = -1
+                    vp.unsafe_offset(p)[] = -1
 
     parallel_ranges(words, SERIAL_BELOW // 64, number)
     _ = used^
@@ -646,11 +650,15 @@ def read_gmsh(
     var op = rows.unsafe_ptr()
 
     def fill(chunk: Int, lo: Int, hi: Int) {ep, op, ap, vp, w}:
+        # SAFETY: `rows` holds `ne` row numbers of `ats`, so `r * w + j` is
+        # within it, and each entry of `ats` is a position `lookup` found,
+        # below `span`. Row `i` of `elements`, `ne x w`, is written by one
+        # chunk. The lists are kept alive past the loop.
         for i in range(lo, hi):
-            var r = op[unsafe_offset=i]
+            var r = op.unsafe_offset(i)[]
             for j in range(w):
-                ep[unsafe_offset=i * w + j] = Scalar[DType.int](
-                    vp[unsafe_offset=ap[unsafe_offset=r * w + j]]
+                ep.unsafe_offset(i * w + j)[] = Scalar[.int](
+                    vp.unsafe_offset(ap.unsafe_offset(r * w + j)[])[]
                 )
 
     parallel_ranges(ne, SERIAL_BELOW, fill)
@@ -662,9 +670,12 @@ def read_gmsh(
     var fp = lifted.unsafe_ptr()
 
     def any_z(chunk: Int, lo: Int, hi: Int) {cp, lp, fp}:
+        # SAFETY: `slots` holds `nv` indices of nodes, and the readers append
+        # three coordinates for each node or raise. A chunk writes only its own
+        # entry of `lifted`, which has one per chunk.
         for i in range(lo, hi):
-            if cp[unsafe_offset=3 * lp[unsafe_offset=i] + 2] != 0:
-                fp[unsafe_offset=chunk] = True
+            if cp.unsafe_offset(3 * lp.unsafe_offset(i)[] + 2)[] != 0:
+                fp.unsafe_offset(chunk)[] = True
                 return
 
     parallel_ranges(nv, SERIAL_BELOW, any_z)
@@ -677,10 +688,12 @@ def read_gmsh(
     var cv = vertices.unsafe_ptr()
 
     def copy(chunk: Int, lo: Int, hi: Int) {cp, lp, cv, e}:
+        # SAFETY: As in `any_z` for `slots` and `coords`; `c < e <= 3`, and row
+        # `i` of `vertices`, `nv x e`, is written by one chunk.
         for i in range(lo, hi):
-            var at = 3 * lp[unsafe_offset=i]
+            var at = 3 * lp.unsafe_offset(i)[]
             for c in range(e):
-                cv[unsafe_offset=i * e + c] = cp[unsafe_offset=at + c]
+                cv.unsafe_offset(i * e + c)[] = cp.unsafe_offset(at + c)[]
 
     parallel_ranges(nv, SERIAL_BELOW, copy)
     _ = slots^
@@ -704,23 +717,20 @@ def read_gmsh(
                     _reserve_more(cells, len(b.nodes))
                     for t in b.nodes:
                         var at = nodes.find(t)
+                        # SAFETY: `find` gives -1 or a position below `span`,
+                        # the length of `vertex`.
                         var v = vertex.unsafe_get(at) if at >= 0 else -1
                         if v < 0:
                             raise Error(
-                                String(
-                                    "read_gmsh: physical group ",
-                                    p,
-                                    " uses node ",
-                                    t,
-                                    ", which no ",
-                                    top,
-                                    "-simplex has",
-                                )
+                                t"read_gmsh: physical group {p} uses node {t},"
+                                t" which no {top}-simplex has"
                             )
                         cells.append(v)
             var array = int_array(len(cells) // (d + 1), d + 1)
+            # SAFETY: A block of dimension `d` holds `d + 1` nodes per element,
+            # so `array` has exactly `len(cells)` entries.
             for i in range(len(cells)):
-                array.unsafe_set(i, Scalar[DType.int](cells.unsafe_get(i)))
+                array.unsafe_set(i, Scalar[.int](cells.unsafe_get(i)))
             groups.append(GmshGroup(raw.name_of(d, p), d, p, array^))
     if warn:
         var message = _numbering_warning(path, elements, nv)
@@ -740,12 +750,10 @@ def _numbering_warning(
     if spread <= _WARN_SPREAD:
         return ""
     return String(
-        "read_gmsh: warning: the vertex numbering of ",
-        path,
-        " is scattered (numbering_spread ",
-        round(spread, 2),
-        "), so building a complex on it can take about twice as long;",
-        " call .reorder_vertices() on the result, or pass warn=False",
+        t"read_gmsh: warning: the vertex numbering of {path} is scattered"
+        t" (numbering_spread {round(spread, 2)}), so building a complex on it"
+        t" can take about twice as long; call .reorder_vertices() on the"
+        t" result, or pass warn=False"
     )
 
 
@@ -780,12 +788,15 @@ def _unique_rows(nodes: List[Int], w: Int, span: Int) raises -> List[Int]:
     var cp = counts.unsafe_ptr()
 
     def count(chunk: Int, lo: Int, hi: Int) {np, cp, w, P}:
+        # SAFETY: `r < n`, so row `r` is within `nodes`. Its entries are in
+        # `[0, span)`, the caller's promise, so `v >> B < P`, and a chunk
+        # counts only in its own `P` entries of `counts`.
         var base = chunk * P
         for r in range(lo, hi):
-            var v = np[unsafe_offset=r * w]
+            var v = np.unsafe_offset(r * w)[]
             for j in range(1, w):
-                v = min(v, np[unsafe_offset=r * w + j])
-            cp[unsafe_offset=base + (v >> B)] += 1
+                v = min(v, np.unsafe_offset(r * w + j)[])
+            cp.unsafe_offset(base + (v >> B))[] += 1
 
     parallel_ranges(n, SERIAL_BELOW, count)
     var part = List[Int](length=P + 1, fill=0)
@@ -799,19 +810,25 @@ def _unique_rows(nodes: List[Int], w: Int, span: Int) raises -> List[Int]:
     part[P] = total
     # per row: its other entries packed, and its index and smallest entry
     # within the part
+    # SAFETY: `scatter` writes every entry: the ranges that `counts` now gives
+    # to the (chunk, part) pairs divide `0 ..< n`, and each is as long as the
+    # rows the pair holds.
     var tails = List[Int](unsafe_uninit_length=n)
     var ids = List[Int](unsafe_uninit_length=n)
     var tp = tails.unsafe_ptr()
     var ip = ids.unsafe_ptr()
 
     def scatter(chunk: Int, lo: Int, hi: Int) {np, cp, tp, ip, w, bits, P}:
+        # SAFETY: The rows are read as in `count`, over the same chunks, so
+        # each pair's `at` stays in its own range of `tails` and `ids`, and no
+        # two chunks write one entry. The lists are kept alive past the loop.
         var base = chunk * P
         for r in range(lo, hi):
             # a sorting network on four entries (the missing ones last)
-            var x0 = np[unsafe_offset=r * w]
-            var x1 = np[unsafe_offset=r * w + 1] if w > 1 else Int.max
-            var x2 = np[unsafe_offset=r * w + 2] if w > 2 else Int.max
-            var x3 = np[unsafe_offset=r * w + 3] if w > 3 else Int.max
+            var x0 = np.unsafe_offset(r * w)[]
+            var x1 = np.unsafe_offset(r * w + 1)[] if w > 1 else Int.max
+            var x2 = np.unsafe_offset(r * w + 2)[] if w > 2 else Int.max
+            var x3 = np.unsafe_offset(r * w + 3)[] if w > 3 else Int.max
             _order(x0, x1)
             _order(x2, x3)
             _order(x0, x2)
@@ -824,10 +841,10 @@ def _unique_rows(nodes: List[Int], w: Int, span: Int) raises -> List[Int]:
                 tail = (tail << bits) | x2
             if w > 3:
                 tail = (tail << bits) | x3
-            var at = cp[unsafe_offset=base + (x0 >> B)]
-            cp[unsafe_offset=base + (x0 >> B)] = at + 1
-            tp[unsafe_offset=at] = tail
-            ip[unsafe_offset=at] = (r << B) | (x0 & (W - 1))
+            var at = cp.unsafe_offset(base + (x0 >> B))[]
+            cp.unsafe_offset(base + (x0 >> B))[] = at + 1
+            tp.unsafe_offset(at)[] = tail
+            ip.unsafe_offset(at)[] = (r << B) | (x0 & (W - 1))
 
     parallel_ranges(n, SERIAL_BELOW, scatter)
     _ = counts^
@@ -850,12 +867,19 @@ def _unique_rows(nodes: List[Int], w: Int, span: Int) raises -> List[Int]:
     var dp = dropped.unsafe_ptr()
 
     def search(chunk: Int, k0: Int, k1: Int) {tp, ip, pp, bp, ep, dp}:
+        # SAFETY: `0 <= k0 <= k1 <= C` and `bound` rises from 0 to `P`, so
+        # `p < P`, and the rows `b0 ..< b1` of part `p` are within `tails` and
+        # `ids`. `next` has at least `m` entries, and `head` at least `slots`,
+        # a power of two above the top `64 - shift` bits of any hash; both hold
+        # -1 or an earlier row's `e - b0`. Each row `id >> B < n` is in one
+        # part, and a part in one chunk, so no two write one entry of `keep`,
+        # nor of `dropped`.
         var head = List[Int32]()
         var next = List[Int32]()
         var drops = 0
-        for p in range(bp[unsafe_offset=k0], bp[unsafe_offset=k1]):
-            var b0 = pp[unsafe_offset=p]
-            var b1 = pp[unsafe_offset=p + 1]
+        for p in range(bp.unsafe_offset(k0)[], bp.unsafe_offset(k1)[]):
+            var b0 = pp.unsafe_offset(p)[]
+            var b1 = pp.unsafe_offset(p + 1)[]
             var m = b1 - b0
             if m > len(next):
                 next.resize(m, 0)
@@ -869,8 +893,8 @@ def _unique_rows(nodes: List[Int], w: Int, span: Int) raises -> List[Int]:
             for i in range(slots):
                 head.unsafe_set(i, -1)
             for e in range(b0, b1):
-                var id = ip[unsafe_offset=e]
-                var tail = tp[unsafe_offset=e]
+                var id = ip.unsafe_offset(e)[]
+                var tail = tp.unsafe_offset(e)[]
                 var h = (
                     UInt64(tail) * 0x9E3779B97F4A7C15 + UInt64(id & (W - 1))
                 ) * 0xBF58476D1CE4E5B9
@@ -879,32 +903,33 @@ def _unique_rows(nodes: List[Int], w: Int, span: Int) raises -> List[Int]:
                 var same = False
                 while f >= 0:
                     if (
-                        tp[unsafe_offset=b0 + f] == tail
-                        and (ip[unsafe_offset=b0 + f] ^ id) & (W - 1) == 0
+                        tp.unsafe_offset(b0 + f)[] == tail
+                        and (ip.unsafe_offset(b0 + f)[] ^ id) & (W - 1) == 0
                     ):
                         same = True
                         break
                     f = Int(next.unsafe_get(f))
                 if same:
-                    ep[unsafe_offset=id >> B] = False
+                    ep.unsafe_offset(id >> B)[] = False
                     drops += 1
                 else:
                     next.unsafe_set(e - b0, head.unsafe_get(slot))
                     head.unsafe_set(slot, Int32(e - b0))
-        dp[unsafe_offset=chunk] = drops
+        dp.unsafe_offset(chunk)[] = drops
 
     parallel_ranges(C, 1, search)
     var drops = 0
     for k in range(C):
         drops += dropped[k]
     var out = List[Int](capacity=n - drops)
+    # SAFETY: `keep` has `n` entries.
     for r in range(n):
         if drops == 0 or keep.unsafe_get(r):
             out.append(r)
     return out^
 
 
-@always_inline
+@inline(.always)
 def _order(mut x: Int, mut y: Int):
     """Order `x <= y`, by min and max."""
     var lo = min(x, y)
@@ -918,11 +943,15 @@ def _unique_rows_sorted(nodes: List[Int], w: Int) raises -> List[Int]:
     found none, every row is kept without looking at the order."""
     var n = len(nodes) // w
     var keys = int_array(n, w)
-    var np = nodes.unsafe_ptr().unsafe_bitcast[Scalar[DType.int]]()
+    # SAFETY: `Int` and `Scalar[.int]` have the same size and representation.
+    var np = nodes.unsafe_ptr().unsafe_bitcast[Scalar[.int]]()
     var kp = keys.unsafe_ptr()
     comptime SERIAL_BELOW = 50_000
 
     def copy(chunk: Int, lo: Int, hi: Int) {np, kp, w}:
+        # SAFETY: `nodes` holds at least the `n * w` values of `keys`, a
+        # separate allocation, and each chunk copies its own rows, all of them
+        # below `n`.
         unsafe_memcpy(
             dest=kp.unsafe_offset(lo * w),
             src=np.unsafe_offset(lo * w),
@@ -945,27 +974,33 @@ def _unique_rows_sorted(nodes: List[Int], w: Int) raises -> List[Int]:
     var op = order.unsafe_ptr()
     var ep = keep.unsafe_ptr()
 
-    @always_inline
+    @inline(.always)
     def same(s: Int, t: Int) {kp, op, w} -> Bool:
-        var a = op[unsafe_offset=s] * w
-        var b = op[unsafe_offset=t] * w
+        # SAFETY: The callers pass `s` and `t` in `0 ..< n`, and `order` is a
+        # permutation of the `n` rows of `keys`, which has `w` columns.
+        var a = op.unsafe_offset(s)[] * w
+        var b = op.unsafe_offset(t)[] * w
         for j in range(w):
-            if kp[unsafe_offset=a + j] != kp[unsafe_offset=b + j]:
+            if kp.unsafe_offset(a + j)[] != kp.unsafe_offset(b + j)[]:
                 return False
         return True
 
     def runs(chunk: Int, lo: Int, hi: Int) {op, ep, n, same}:
+        # SAFETY: `0 < i < hi <= n` or `j < n` wherever `same` reads. A chunk
+        # writes `keep` only for the rows of the runs that start in it, and
+        # `order` is a permutation, so no two write one entry.
         var i = lo
         while i > 0 and i < hi and same(i - 1, i):
             i += 1
         while i < hi:
             var j = i + 1
             while j < n and same(i, j):
-                ep[unsafe_offset=op[unsafe_offset=j]] = False
+                ep.unsafe_offset(op.unsafe_offset(j)[])[] = False
                 j += 1
             i = j
 
     parallel_ranges(n, SERIAL_BELOW, runs)
+    # SAFETY: `keep` has `n` entries.
     for r in range(n):
         if keep.unsafe_get(r):
             out.append(r)
@@ -1036,10 +1071,11 @@ struct _TagIndex(Movable):
         var n = len(file_tags)
         self.lo = Int.max if n > 0 else 0
         var hi = -1
+        # SAFETY: `i < n`, the length of `file_tags`.
         for i in range(n):
             var t = file_tags.unsafe_get(i)
             if t < 0:
-                raise Error(String("read_gmsh: negative node tag ", t))
+                raise Error(t"read_gmsh: negative node tag {t}")
             self.lo = min(self.lo, t)
             hi = max(hi, t)
         self.dense = hi - self.lo < _DENSE * n
@@ -1049,14 +1085,18 @@ struct _TagIndex(Movable):
         if self.dense:
             self.span = hi - self.lo + 1
             self.first = List[Int](length=self.span, fill=-1)
+            # SAFETY: Every tag is in `lo ..< lo + span`, and `first` has
+            # `span` entries.
             for i in range(n - 1, -1, -1):
                 self.first.unsafe_set(file_tags.unsafe_get(i) - self.lo, i)
             return
         # sparse: the distinct tags in order (a stable sort, so each
         # tag's first node comes first)
         var column = int_array(n, 1)
+        # SAFETY: `column` and `file_tags` have `n` entries, and `order` is a
+        # permutation of `0 ..< n`.
         for i in range(n):
-            column.unsafe_set(i, Scalar[DType.int](file_tags.unsafe_get(i)))
+            column.unsafe_set(i, Scalar[.int](file_tags.unsafe_get(i)))
         var order = lexsort_rows(column)
         self.first = List[Int](capacity=n)
         self.tags = List[Int](capacity=n)
@@ -1070,6 +1110,9 @@ struct _TagIndex(Movable):
             self.shift -= 1
         var mask = (1 << (64 - self.shift)) - 1
         self.hash = List[Int](length=2 * (mask + 1), fill=-1)
+        # SAFETY: `tags` has `span` entries. `_slot` and `mask` keep `h` within
+        # the `mask + 1` pairs of `hash`, at least twice as many as tags, so
+        # the probe reaches an empty one.
         for p in range(self.span):
             var t = self.tags.unsafe_get(p)
             var h = self._slot(t)
@@ -1078,22 +1121,26 @@ struct _TagIndex(Movable):
             self.hash.unsafe_set(2 * h, t)
             self.hash.unsafe_set(2 * h + 1, p)
 
-    @always_inline
+    @inline(.always)
     def _slot(self, t: Int) -> Int:
         return Int((UInt64(t) * 0x9E3779B97F4A7C15) >> UInt64(self.shift))
 
-    @always_inline
+    @inline(.always)
     def find(self, t: Int) -> Int:
         """The position of tag `t`, or -1 when no node has it."""
         if t < 0:
             return -1
         if self.dense:
             var p = t - self.lo
+            # SAFETY: `p` is tested against `span`, the length of `first`,
+            # first.
             if UInt(p) < UInt(self.span) and self.first.unsafe_get(p) >= 0:
                 return p
             return -1
         var mask = (1 << (64 - self.shift)) - 1
         var h = self._slot(t)
+        # SAFETY: `_slot` and `mask` keep `h` within the `mask + 1` pairs of
+        # `hash`, and at least half of those are empty, so the probe ends.
         while True:
             var k = self.hash.unsafe_get(2 * h)
             if k == t:
@@ -1102,9 +1149,11 @@ struct _TagIndex(Movable):
                 return -1
             h = (h + 1) & mask
 
-    @always_inline
+    @inline(.always)
     def tag(self, p: Int) -> Int:
         """The tag at position `p`."""
+        # SAFETY: The caller passes `0 <= p < span`, the length of `tags` when
+        # the tags are not dense.
         return self.lo + p if self.dense else self.tags.unsafe_get(p)
 
 
@@ -1153,7 +1202,7 @@ def _parse(path: String, parallel_bytes: Int = _PARALLEL_BYTES) raises -> _Raw:
                 version = 2
             else:
                 raise cur.err(
-                    "format " + v + " is not supported (save as 4.1 or 2.2)"
+                    String(t"format {v} is not supported (save as 4.1 or 2.2)")
                 )
             _ = cur.line()
             if file_type == 1:
@@ -1167,7 +1216,7 @@ def _parse(path: String, parallel_bytes: Int = _PARALLEL_BYTES) raises -> _Raw:
                 var t = cur.int_()
                 raw.names.append(_Name(d, t, cur.quoted()))
         elif version == 0:
-            raise cur.err("$" + section + " before $MeshFormat")
+            raise cur.err(String(t"${section} before $MeshFormat"))
         elif section == "Entities" and version == 4:
             _read_entities(cur, entity_tags, entity_phys)
         elif section == "Nodes" or section == "Elements":
@@ -1280,15 +1329,17 @@ def _read_nodes_v4(mut cur: _Cursor, mut raw: _Raw) raises:
         if cur.binary:
             # the tags, then the coordinates, as contiguous blocks
             cur.r.require_items(n, 8)
-            var tags = IArray[DType.uint64].zeros(n)
+            var tags = IArray[.uint64].zeros(n)
             cur.r.binary_into(tags, 0, n)
+            # SAFETY: `tags` has `n` entries.
             for i in range(n):
                 raw.node_tags.append(Int(tags.unsafe_get(i)))
             if parametric == 0:
                 cur.r.require_items(n, 24)
-                var xyz = IArray[DType.float64].zeros(3 * n)
+                var xyz = IArray[.float64].zeros(3 * n)
                 cur.r.binary_into(xyz, 0, 3 * n)
                 _reserve_more(raw.coords, 3 * n)
+                # SAFETY: `xyz` has `3 * n` entries.
                 for i in range(3 * n):
                     raw.coords.append(xyz.unsafe_get(i))
                 continue
@@ -1344,8 +1395,9 @@ def _read_elements_v4(
         block.nodes.reserve(min(n, len(cur.r.data)) * nn)
         if cur.binary:
             # each element is its tag and its nodes, all size_t
-            var rows = IArray[DType.uint64].zeros(n * (nn + 1))
+            var rows = IArray[.uint64].zeros(n * (nn + 1))
             cur.r.binary_into(rows, 0, n * (nn + 1))
+            # SAFETY: `rows` has `n * (nn + 1)` entries, and `j < nn`.
             for e in range(n):
                 for j in range(nn):
                     block.nodes.append(
@@ -1384,8 +1436,11 @@ def _read_elements_v2(mut cur: _Cursor, mut raw: _Raw) raises:
                     for _ in range(nn):
                         raw.blocks[b].nodes.append(cur.i32())
             else:
-                var rows = IArray[DType.int32].zeros(count * width)
+                var rows = IArray[.int32].zeros(count * width)
                 cur.r.binary_into(rows, 0, count * width)
+                # SAFETY: `rows` has `count * width` entries, and `width`
+                # counts the number, the `num_tags` tags and the `nn` nodes of
+                # an element.
                 for e in range(count):
                     var phys = (
                         Int(rows.unsafe_get(e * width + 1)) if num_tags
@@ -1425,25 +1480,29 @@ def _elements_v2_from_tokens(mut cur: _Cursor, mut raw: _Raw, n: Int) raises:
     var T = len(cur.tokens.values)
     var t = cur.tokens.next
     var e = 0
+    # SAFETY: Element `t` is read only once its three leading numbers, and then
+    # all `w` of them, are known to end at or before `T`, the number of tokens;
+    # the second loop reads the `count` elements the first one passed. `values`
+    # does not change until the loop is done.
     while e < n:
         # each element is its number, type, tag count, tags, and nodes
         if t + 3 > T:
             raise cur.err("file ends early")
-        var type = Int(Int64(vp[unsafe_offset=t + 1]))
-        var num_tags = Int(Int64(vp[unsafe_offset=t + 2]))
+        var type = Int(Int64(vp.unsafe_offset(t + 1)[]))
+        var num_tags = Int(Int64(vp.unsafe_offset(t + 2)[]))
         var tags = max(num_tags, 0)
         var nn = _nodes_per_element(type)
         var w = 3 + tags + nn
         if t + w > T:
             raise cur.err("file ends early")
-        var phys = Int(Int64(vp[unsafe_offset=t + 3])) if tags > 0 else 0
+        var phys = Int(Int64(vp.unsafe_offset(t + 3)[])) if tags > 0 else 0
         var first = t
         var count = 0
         while e < n and t + w <= T:
             if (
-                Int(Int64(vp[unsafe_offset=t + 1])) != type
-                or Int(Int64(vp[unsafe_offset=t + 2])) != num_tags
-                or (tags > 0 and Int(Int64(vp[unsafe_offset=t + 3])) != phys)
+                Int(Int64(vp.unsafe_offset(t + 1)[])) != type
+                or Int(Int64(vp.unsafe_offset(t + 2)[])) != num_tags
+                or (tags > 0 and Int(Int64(vp.unsafe_offset(t + 3)[])) != phys)
             ):
                 break
             t += w
@@ -1455,7 +1514,7 @@ def _elements_v2_from_tokens(mut cur: _Cursor, mut raw: _Raw, n: Int) raises:
         for r in range(count):
             var at = first + r * w + 3 + tags
             for j in range(nn):
-                nodes.append(Int(Int64(vp[unsafe_offset=at + j])))
+                nodes.append(Int(Int64(vp.unsafe_offset(at + j)[])))
     cur.tokens.next = t
 
 
@@ -1489,33 +1548,27 @@ def _block_v2(mut raw: _Raw, type: Int, phys: Int) raises -> Int:
 
 def _element_dim(type: Int) raises -> Int:
     """The dimension of a linear simplex element type; raises for others."""
-    if type == 15:
-        return 0
-    if type == 1:
-        return 1
-    if type == 2:
-        return 2
-    if type == 4:
-        return 3
     var what: String
-    if type == 3 or type == 16 or type == 10:
-        what = "quadrangles"
-    elif type == 5 or type == 6 or type == 7 or (type >= 12 and type <= 14):
-        what = "hexahedra, prisms, or pyramids"
-    elif type >= 17 and type <= 19:
-        what = "hexahedra, prisms, or pyramids"
-    elif type == 8 or type == 9 or type == 11:
-        what = "second-order elements (mesh with -order 1)"
-    else:
-        what = "unsupported elements"
+    match type:
+        case 15:
+            return 0
+        case 1:
+            return 1
+        case 2:
+            return 2
+        case 4:
+            return 3
+        case 3 | 10 | 16:
+            what = "quadrangles"
+        case 5 | 6 | 7 | 12 | 13 | 14 | 17 | 18 | 19:
+            what = "hexahedra, prisms, or pyramids"
+        case 8 | 9 | 11:
+            what = "second-order elements (mesh with -order 1)"
+        case _:
+            what = "unsupported elements"
     raise Error(
-        String(
-            "read_gmsh: element type ",
-            type,
-            " (",
-            what,
-            "); only points, lines, triangles, and tetrahedra are read",
-        )
+        t"read_gmsh: element type {type} ({what}); only points, lines,"
+        t" triangles, and tetrahedra are read"
     )
 
 
@@ -1581,7 +1634,7 @@ struct _Cursor(Movable):
         """Read the `$EndName` line closing a section."""
         var name = self.section()
         if name != "End" + section:
-            raise self.err(String("expected $End", section, ", found $", name))
+            raise self.err(String(t"expected $End{section}, found ${name}"))
 
     def skip_section(mut self, section: String) raises:
         var marker = ("$End" + section).as_bytes()
@@ -1597,7 +1650,7 @@ struct _Cursor(Movable):
                 _ = self.r.line()
                 return
             self.r.pos += 1
-        raise self.err("unterminated $" + section)
+        raise self.err(String(t"unterminated ${section}"))
 
     def start_binary(mut self) raises:
         """Read the integer 1 that follows a binary `$MeshFormat` line to
@@ -1657,32 +1710,32 @@ struct _Cursor(Movable):
         for _ in range(count):
             out.append(self.r.float_())
 
-    @always_inline
+    @inline(.always)
     def int_(mut self) raises -> Int:
         """An ASCII integer, even in a binary file (counts, names)."""
         if self.tokenized:
             return self.tokens.int_()
         return self.r.int_()
 
-    @always_inline
+    @inline(.always)
     def i32(mut self) raises -> Int:
         if not self.binary:
             return self.int_()
-        return Int(self.r.binary[DType.int32]())
+        return Int(self.r.binary[.int32]())
 
-    @always_inline
+    @inline(.always)
     def size_t(mut self) raises -> Int:
         if not self.binary:
             return self.int_()
-        return Int(self.r.binary[DType.uint64]())
+        return Int(self.r.binary[.uint64]())
 
-    @always_inline
+    @inline(.always)
     def f64(mut self) raises -> Float64:
         if not self.binary:
             if self.tokenized:
                 return self.tokens.float_()
             return self.r.float_()
-        return self.r.binary[DType.float64]()
+        return self.r.binary[.float64]()
 
 
 def _find_byte(data: List[Byte], start: Int, byte: Byte) -> Int:
@@ -1692,14 +1745,17 @@ def _find_byte(data: List[Byte], start: Int, byte: Byte) -> Int:
     var p = data.unsafe_ptr()
     var n = len(data)
     var i = start
-    var target = SIMD[DType.uint8, W](byte)
+    var target = SIMD[.uint8, W](byte)
+    # SAFETY: The caller passes a `start` that is not negative, and `i` is
+    # tested against `n`, the length of `data`, before each read of `W` bytes
+    # or of one.
     while i + W <= n:
         var hit = p.unsafe_offset(i).unsafe_load[width=W]().eq(target)
         if hit.reduce_or():
             break
         i += W
     while i < n:
-        if p[unsafe_offset=i] == byte:
+        if p.unsafe_offset(i)[] == byte:
             return i
         i += 1
     return -1

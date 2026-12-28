@@ -1,24 +1,11 @@
 """Hodge stars as diagonal operators; `DiagonalOperator` itself is tested
 in molina."""
 
-from std.testing import (
-    TestSuite,
-    assert_equal,
-    assert_raises,
-    assert_true,
-)
+from std.testing import TestSuite, assert_equal
 
-from std.math import sqrt
 
 from mojodec.core.utils import int_array_from_string
-from mojodec import (
-    CSRMatrix,
-    DiagonalOperator,
-    SimplicialComplex,
-    d,
-    star,
-)
-from mojodec.core.utils import real_vector_from_list
+from mojodec import SimplicialComplex, d, star
 from mojodec.core.utils import real_array_from_string
 
 

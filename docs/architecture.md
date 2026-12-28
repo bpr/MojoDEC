@@ -60,7 +60,9 @@ Each level holds the following:
   dual volumes, and the diagonal Hodge stars `star` and `star_inv`.
 
 Geometry is computed at construction, unlike PyDEC's lazy attributes.
-`compute_geometry=False` skips it for degenerate meshes.
+`compute_geometry=False` skips it for degenerate meshes. A function that
+needs geometry raises without it: the steps of `compute_geometry` check the
+arrays they read, since each can be called alone.
 
 **The design rule:** a level stores what nearly every DEC program needs,
 and is built once. Everything else is a function that returns a value

@@ -19,8 +19,8 @@ from mojodec.routines.mesh_generation import loop_subdivision
 from mojodec.routines.time import (
     CrankNicolson,
     ImplicitMidpoint,
-    StepSolver,
     Leapfrog,
+    StepSolver,
     TypedCrankNicolson,
     TypedImplicitMidpoint,
     TypedLeapfrog,
@@ -48,6 +48,7 @@ def test_oscillator() raises:
     assert_almost_equal(lf.max_stable_dt, 2 * sqrt(6.0), atol=1e-12, rtol=0)
     var q = real_vector(1)
     var p = real_vector(1)
+    # SAFETY: Each vector has 1 entry.
     q.unsafe_set(0, 1.0)
     var e0 = lf.energy(q, p)
     assert_true(e0 > 0)
@@ -118,6 +119,8 @@ def test_maxwell_cavity_mode() raises:
     var S = K @ d1 @ P  # stiffness, primal 1 -> dual 1
     var eig = eigh_generalized(S, star1)
     var first = 0
+    # SAFETY: There is an eigenvalue per edge, and the loop ends at the first
+    # that is not zero to rounding: `S` is not the zero matrix.
     while eig.values.unsafe_get(first) < 1e-8:
         first += 1
     var lam = eig.values.unsafe_get(first)
@@ -165,6 +168,7 @@ def test_midpoint_oscillator() raises:
         )
         var q = real_vector(1)
         var p = real_vector(1)
+        # SAFETY: Each vector has 1 entry.
         q.unsafe_set(0, 1.0)
         var e0 = im.energy(q, p)
         var theta = 2 * atan(dt / sqrt(6.0) / 2)
@@ -206,6 +210,9 @@ def test_midpoint_maxwell_with_whitney_mass() raises:
     var S = K @ star2.inverse().to_csr() @ K.transpose()
     var eig = eigh_generalized(S.todense(), Mq.todense())
     var first = 0
+    # SAFETY: There is an eigenvalue per edge of `inner`, and the loop ends at
+    # the first that is not zero to rounding: `S` is not the zero matrix. `q0`
+    # has an entry per edge of `inner`.
     while eig.values.unsafe_get(first) < 1e-8:
         first += 1
     var lam = eig.values.unsafe_get(first)
@@ -263,6 +270,8 @@ def test_crank_nicolson_modes_and_decay() raises:
     for dt in [0.01, 1.0]:
         var cn = CrankNicolson(M, K, dt)
         for j in [0, m - 1]:  # the slowest and the stiffest mode
+            # SAFETY: There are `m` eigenvalues, and `x0` and `u` have `m`
+            # entries.
             var lam = eig.values.unsafe_get(j)
             var g = (1 - dt * lam / 2) / (1 + dt * lam / 2)
             var x0 = real_vector(m)
@@ -305,6 +314,7 @@ def test_crank_nicolson_reaches_steady_state() raises:
     ref K = mk[1]
     var m = M.nrows
     var f = real_vector(m)
+    # SAFETY: `f`, `exact` and `u` have `m` entries, the order of `K`.
     for i in range(m):
         f.unsafe_set(i, 1.0 + 0.1 * Float64(i % 3))
     var exact = cg(K, f, rtol=1e-14).take_x()
@@ -370,6 +380,7 @@ def test_auto_factors_small_fill_and_iterates_on_large() raises:
     var it = CrankNicolson(M, K, 0.01, solver=StepSolver.CG)
     assert_true(it.solver == StepSolver.CG)
     var u = real_vector(M.nrows)
+    # SAFETY: `u` and `v` have the same size.
     for i in range(u.size):
         u.unsafe_set(i, Float64(i % 7) - 3.0)
     var v = u.copy()
@@ -385,7 +396,7 @@ def test_auto_factors_small_fill_and_iterates_on_large() raises:
         )
         var three = CrankNicolson(CSRMatrix.identity(K3.nrows), K3, 0.01)
         var want = StepSolver.CHOLESKY if cells == 16 else StepSolver.CG
-        assert_true(three.solver == want, String(cells, ": ", three.solver))
+        assert_true(three.solver == want, String(t"{cells}: {three.solver}"))
 
 
 def test_invalid_implicit_schemes() raises:

@@ -32,11 +32,13 @@ def main():
     var out = List[Float64](length=n, fill=0)
     var po = out.unsafe_ptr()
 
+    # SAFETY: `out` has 4M entries, far more than there are chunks. Each chunk
+    # writes its own entry `c`, and `po` keeps `out` alive.
     def mark(c: Int, lo: Int, hi: Int) {po}:
-        po[unsafe_offset=c] = 1.0
+        po.unsafe_offset(c)[] = 1.0
 
     def mark1(c: Int) {po}:
-        po[unsafe_offset=c] = 1.0
+        po.unsafe_offset(c)[] = 1.0
 
     print("empty call, back to back (us):")
     for w in [2, 8, cores]:
@@ -74,12 +76,15 @@ def main():
         Float64(mx) / 2e4,
     )
 
+    # SAFETY: The ranges of `work` split the `n` entries of `out`, and those of
+    # `work1` start at `c * chunk` with `cores * chunk <= n`, so an entry is
+    # written by one chunk, and none past the end.
     def work(c: Int, lo: Int, hi: Int) {po}:
         for r in range(lo, hi):
             var x = Float64(r)
             for _ in range(20):
                 x = x * 0.999 + 1.0
-            po[unsafe_offset=r] = x
+            po.unsafe_offset(r)[] = x
 
     var chunk = n // cores
 
@@ -88,7 +93,7 @@ def main():
             var x = Float64(r)
             for _ in range(20):
                 x = x * 0.999 + 1.0
-            po[unsafe_offset=r] = x
+            po.unsafe_offset(r)[] = x
 
     var t = perf_counter_ns()
     parallel_ranges(n, 0, work)

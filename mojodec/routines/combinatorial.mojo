@@ -87,7 +87,7 @@ def permutation_parity(perm: List[Int], check_input: Bool = True) raises -> Int:
         0 for an even permutation, 1 for an odd one.
 
     Raises:
-        If `check_input` is true and `perm` is not a permutation of
+        Error: If `check_input` is true and `perm` is not a permutation of
             `0..N-1`.
     """
     var n = len(perm)
@@ -128,7 +128,7 @@ def relative_parity(A: List[Int], B: List[Int]) raises -> Int:
         0 if the orderings have the same parity, 1 otherwise.
 
     Raises:
-        If `A` has duplicate values or `B` is not a permutation of `A`.
+        Error: If `A` has duplicate values or `B` is not a permutation of `A`.
     """
     if len(A) != len(B):
         raise Error("relative_parity: B is not a permutation of A")

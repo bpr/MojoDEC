@@ -115,11 +115,12 @@ degrees keep $\sum |w|$ small.
   - `weights`: $m$ entries summing to 1.
 - `rule.integrate(vertices, f)` integrates over one simplex, given as
   $(n+1) \times N$ vertex coordinates, $N \ge n$. The rule raises unless
-  there are $n + 1$ vertices.
+  there are $n + 1$ vertices, and `points` holds $n + 1$ coordinates per weight.
 - `integrate_simplices(sc, k, degree, f)` returns one integral per
   k-simplex of a complex, in the order of `sc[k]`. For $k = 0$ these are
   the values $f(v)$; for the top dimension, the integrals over the
-  elements. Their sum is the integral over the mesh.
+  elements. Their sum is the integral over the mesh. It uses the complex's
+  volumes, so it raises on one built with `compute_geometry=False`.
 
 The integrand is any function or closure taking the point's Cartesian
 coordinates as a `List[Float64]` (of the ambient dimension) and returning

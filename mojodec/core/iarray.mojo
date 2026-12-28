@@ -23,15 +23,16 @@ from mojodec.core.iarray import IArray, IntArray
 var S = IntArray.from_string("[[0, 1, 2], [1, 2, 3]]")
 print(S.rows(), S.cols(), S[1, 2])          # 2 3 3
 var B = IntArray.zeros([3, 3, 3])           # rank 3
-var x = IArray[DType.float32].zeros(4)      # for a binary file
+var x = IArray[.float32].zeros(4)      # for a binary file
 ```
 """
 
 from std.memory import unsafe_memcpy, unsafe_memset_zero
 from std.python import Python, PythonObject
+from std.sys import size_of
 
 
-comptime IntArray = IArray[DType.int]
+comptime IntArray = IArray[.int]
 """A C-contiguous array of machine integers."""
 
 
@@ -77,9 +78,9 @@ struct IArray[dtype: DType](Copyable, Movable, Sized, Writable):
 
         Raises:
             Error: If an axis length is negative, or `values` does not have
-                one entry per position.
+                one entry per position of the shape.
         """
-        var n = _product(shape)
+        var n = _product[Self.dtype](shape)
         if len(values) != n:
             raise Error(
                 t"IArray: {len(values)} values for {n} positions of the shape"
@@ -112,12 +113,15 @@ struct IArray[dtype: DType](Copyable, Movable, Sized, Writable):
             unsafe_uninit_shape: The length of each axis.
 
         Raises:
-            Error: If an axis length is negative.
+            Error: If an axis length is negative, or the array would be too large
+                to address.
         """
-        var n = _product(unsafe_uninit_shape)
+        var n = _product[Self.dtype](unsafe_uninit_shape)
         self.ndim = len(unsafe_uninit_shape)
         self.size = n
         self.shape = unsafe_uninit_shape^
+        # SAFETY: The caller writes every entry before reading any, as the
+        # argument's name and the doc string ask.
         self._data = List[Self.Element](unsafe_uninit_length=n)
 
     # ===------------------------------------------------------------------=== #
@@ -135,8 +139,10 @@ struct IArray[dtype: DType](Copyable, Movable, Sized, Writable):
             The array of zeros.
 
         Raises:
-            Error: If an axis length is negative.
+            Error: If an axis length is negative, or the array would be too large
+                to address.
         """
+        # SAFETY: The zeros below fill all `size` entries of the list.
         var out = Self(unsafe_uninit_shape=shape^)
         if out.size > 0:
             unsafe_memset_zero(out._data.unsafe_ptr(), out.size)
@@ -185,9 +191,10 @@ struct IArray[dtype: DType](Copyable, Movable, Sized, Writable):
             The filled array.
 
         Raises:
-            Error: If an axis length is negative.
+            Error: If an axis length is negative, or the array would be too large
+                to address.
         """
-        var n = _product(shape)
+        var n = _product[Self.dtype](shape)
         return Self(shape^, values=List[Self.Element](length=n, fill=value))
 
     @staticmethod
@@ -201,7 +208,8 @@ struct IArray[dtype: DType](Copyable, Movable, Sized, Writable):
             The array of ones.
 
         Raises:
-            Error: If an axis length is negative.
+            Error: If an axis length is negative, or the array would be too large
+                to address.
         """
         return Self.full(shape^, 1)
 
@@ -267,6 +275,9 @@ struct IArray[dtype: DType](Copyable, Movable, Sized, Writable):
             Error: If the number of indices is not the rank, or an index is
                 out of range.
         """
+        # SAFETY: `_offset` checked every index against its axis, so the flat
+        # offset is below the product of the axis lengths, which is `size`:
+        # `_product` refuses a shape whose product overflows.
         return self.unsafe_get(self._offset(index))
 
     def __setitem__(mut self, *index: Int, value: Self.Element) raises:
@@ -280,6 +291,9 @@ struct IArray[dtype: DType](Copyable, Movable, Sized, Writable):
             Error: If the number of indices is not the rank, or an index is
                 out of range.
         """
+        # SAFETY: `_offset` checked every index against its axis, so the flat
+        # offset is below the product of the axis lengths, which is `size`:
+        # `_product` refuses a shape whose product overflows.
         self.unsafe_set(self._offset(index), value)
 
     def __eq__(self, other: Self) -> Bool:
@@ -293,6 +307,7 @@ struct IArray[dtype: DType](Copyable, Movable, Sized, Writable):
         """
         if self.shape != other.shape:
             return False
+        # SAFETY: `i < self.size`, and equal shapes have equal sizes.
         for i in range(self.size):
             if self.unsafe_get(i) != other.unsafe_get(i):
                 return False
@@ -329,6 +344,7 @@ struct IArray[dtype: DType](Copyable, Movable, Sized, Writable):
             writer: The destination.
         """
         if self.ndim == 0:
+            # SAFETY: The size is positive, so entry 0 exists.
             if self.size > 0:
                 writer.write(self.unsafe_get(0))
             return
@@ -338,16 +354,17 @@ struct IArray[dtype: DType](Copyable, Movable, Sized, Writable):
     # Methods
     # ===------------------------------------------------------------------=== #
 
-    @always_inline
+    @inline(.always)
     def rows(self) -> Int:
         """Returns the length of the first axis.
 
         Returns:
             The number of rows (0 for a rank-0 array).
         """
+        # SAFETY: `ndim` is `len(shape)`, so axis 0 exists.
         return self.shape.unsafe_get(0) if self.ndim >= 1 else 0
 
-    @always_inline
+    @inline(.always)
     def cols(self) -> Int:
         """Returns the length of the last axis of a matrix.
 
@@ -355,9 +372,10 @@ struct IArray[dtype: DType](Copyable, Movable, Sized, Writable):
             The number of columns, the second axis's length, or 1 for an
             array of rank below 2.
         """
+        # SAFETY: `ndim` is `len(shape)`, so axis 1 exists.
         return self.shape.unsafe_get(1) if self.ndim >= 2 else 1
 
-    @always_inline
+    @inline(.always)
     def unsafe_get(self, index: Int) -> Self.Element:
         """Returns the entry at a flat index, unchecked.
 
@@ -368,9 +386,9 @@ struct IArray[dtype: DType](Copyable, Movable, Sized, Writable):
             The entry.
         """
         # SAFETY: The caller keeps `index` within `size`, the list's length.
-        return self._data.unsafe_ptr()[unsafe_offset=index]
+        return self._data.unsafe_ptr().unsafe_offset(index)[]
 
-    @always_inline
+    @inline(.always)
     def unsafe_set(mut self, index: Int, value: Self.Element):
         """Sets the entry at a flat index, unchecked.
 
@@ -379,9 +397,9 @@ struct IArray[dtype: DType](Copyable, Movable, Sized, Writable):
             value: The new entry.
         """
         # SAFETY: The caller keeps `index` within `size`, the list's length.
-        self._data.unsafe_ptr()[unsafe_offset=index] = value
+        self._data.unsafe_ptr().unsafe_offset(index)[] = value
 
-    @always_inline
+    @inline(.always)
     def unsafe_load[
         width: Int = 1
     ](self, index: Int) -> SIMD[Self.dtype, width]:
@@ -400,7 +418,7 @@ struct IArray[dtype: DType](Copyable, Movable, Sized, Writable):
         # SAFETY: The caller keeps `index + width` within `size`.
         return self._data.unsafe_ptr().unsafe_load[width=width](index)
 
-    @always_inline
+    @inline(.always)
     def unsafe_store[
         width: Int = 1
     ](mut self, index: Int, value: SIMD[Self.dtype, width]):
@@ -480,11 +498,14 @@ struct IArray[dtype: DType](Copyable, Movable, Sized, Writable):
         var out = np.empty(
             dims, dtype=_numpy_name[Self.dtype](), order=PythonObject("C")
         )
+        # SAFETY: The array interface's data address points to `out`'s entries,
+        # of this dtype by the name `np.empty` was given; `out` is returned, so
+        # it stays alive past the copy.
         var dst = out.__array_interface__[PythonObject("data")][
             0
         ].unsafe_get_as_pointer[Self.dtype]()
-        # SAFETY: `out` is a fresh C-ordered NumPy array of `size` entries
-        # of this dtype, and the list holds `size` entries.
+        # SAFETY: `out` is a fresh C-ordered NumPy array of `size` entries of
+        # this dtype, and the list holds `size` entries.
         unsafe_memcpy(dest=dst, src=self._data.unsafe_ptr(), count=self.size)
         return out^
 
@@ -521,6 +542,8 @@ struct IArray[dtype: DType](Copyable, Movable, Sized, Writable):
                         writer.write("\n")
                     for _ in range(axis + 1):
                         writer.write(" ")
+            # SAFETY: Along the last axis `start + i` is the flat offset of a
+            # multi-index within `shape`, so it is below `size`.
             if axis == self.ndim - 1:
                 writer.write(self.unsafe_get(start + i))
             else:
@@ -533,12 +556,22 @@ struct IArray[dtype: DType](Copyable, Movable, Sized, Writable):
 # ===----------------------------------------------------------------------=== #
 
 
-def _product(shape: List[Int]) raises -> Int:
-    """The number of positions of `shape`; raises on a negative axis."""
-    var n = 1
+def _product[dtype: DType](shape: List[Int]) raises -> Int:
+    """The number of positions of `shape`; raises on a negative axis, or if
+    the bytes of so many entries would overflow an `Int`."""
+    var empty = False
     for d in shape:
         if d < 0:
             raise Error(t"IArray: negative axis length {d}")
+        empty = empty or d == 0
+    if empty:
+        return 0
+    var left = Int.max // size_of[Scalar[dtype]]()
+    var n = 1
+    for d in shape:
+        if d > left:
+            raise Error("IArray: the shape has too many entries")
+        left //= d
         n *= d
     return n
 
@@ -557,68 +590,69 @@ def _parse_nested(
     var i = 0
     while i < n:
         var c = bytes[i]
-        if c == UInt8(ord("[")):
-            if closed:
-                raise Error("IArray.from_string: text after the last ']'")
-            var depth = len(counts)
-            if leaf_depth >= 0 and depth >= leaf_depth:
-                raise Error("IArray.from_string: ragged nesting")
-            if depth > 0:
-                counts[depth - 1] += 1
-            if depth == len(shape):
-                shape.append(-1)
-            counts.append(0)
-            i += 1
-        elif c == UInt8(ord("]")):
-            var depth = len(counts) - 1
-            if depth < 0:
-                raise Error("IArray.from_string: unbalanced ']'")
-            var m = counts.pop()
-            if shape[depth] == -1:
-                shape[depth] = m
-            elif shape[depth] != m:
-                raise Error(
-                    t"IArray.from_string: ragged axis {depth} ({shape[depth]}"
-                    t" and {m} entries)"
-                )
-            if depth == 0:
-                closed = True
-            i += 1
-        elif (
-            c == UInt8(ord(","))
-            or c == UInt8(ord(" "))
-            or c == UInt8(ord("\n"))
-            or c == UInt8(ord("\t"))
-            or c == UInt8(ord("\r"))
-        ):
-            i += 1
-        else:
-            var depth = len(counts)
-            if depth == 0 or closed:
-                raise Error("IArray.from_string: a number outside brackets")
-            if leaf_depth < 0:
-                leaf_depth = depth
-                if len(shape) > depth:
+        match c:
+            case == UInt8(ord("[")):
+                if closed:
+                    raise Error("IArray.from_string: text after the last ']'")
+                var depth = len(counts)
+                if leaf_depth >= 0 and depth >= leaf_depth:
                     raise Error("IArray.from_string: ragged nesting")
-            elif depth != leaf_depth:
-                raise Error("IArray.from_string: ragged nesting")
-            var j = i
-            while j < n:
-                var b = bytes[j]
-                if (
-                    b == UInt8(ord(","))
-                    or b == UInt8(ord("]"))
-                    or b == UInt8(ord("["))
-                    or b == UInt8(ord(" "))
-                    or b == UInt8(ord("\n"))
-                    or b == UInt8(ord("\t"))
-                    or b == UInt8(ord("\r"))
-                ):
-                    break
-                j += 1
-            tokens.append(String(from_utf8_lossy=bytes[i:j]))
-            counts[depth - 1] += 1
-            i = j
+                if depth > 0:
+                    counts[depth - 1] += 1
+                if depth == len(shape):
+                    shape.append(-1)
+                counts.append(0)
+                i += 1
+            case == UInt8(ord("]")):
+                var depth = len(counts) - 1
+                if depth < 0:
+                    raise Error("IArray.from_string: unbalanced ']'")
+                var m = counts.pop()
+                if shape[depth] == -1:
+                    shape[depth] = m
+                elif shape[depth] != m:
+                    raise Error(
+                        t"IArray.from_string: ragged axis {depth}"
+                        t" ({shape[depth]} and {m} entries)"
+                    )
+                if depth == 0:
+                    closed = True
+                i += 1
+            case (
+                == UInt8(ord(",")) |
+                == UInt8(ord(" ")) |
+                == UInt8(ord("\n")) |
+                == UInt8(ord("\t")) |
+                == UInt8(ord("\r"))
+            ):
+                i += 1
+            case _:
+                var depth = len(counts)
+                if depth == 0 or closed:
+                    raise Error("IArray.from_string: a number outside brackets")
+                if leaf_depth < 0:
+                    leaf_depth = depth
+                    if len(shape) > depth:
+                        raise Error("IArray.from_string: ragged nesting")
+                elif depth != leaf_depth:
+                    raise Error("IArray.from_string: ragged nesting")
+                var j = i
+                while j < n:
+                    var b = bytes[j]
+                    if (
+                        b == UInt8(ord(","))
+                        or b == UInt8(ord("]"))
+                        or b == UInt8(ord("["))
+                        or b == UInt8(ord(" "))
+                        or b == UInt8(ord("\n"))
+                        or b == UInt8(ord("\t"))
+                        or b == UInt8(ord("\r"))
+                    ):
+                        break
+                    j += 1
+                tokens.append(String(from_utf8_lossy=bytes[i:j]))
+                counts[depth - 1] += 1
+                i = j
     if len(counts) != 0 or not closed:
         raise Error("IArray.from_string: unbalanced '['")
     if leaf_depth >= 0 and len(shape) != leaf_depth:
@@ -629,9 +663,9 @@ def _parse_element[dtype: DType](token: String) raises -> Scalar[dtype]:
     """One number of `IArray.from_string`, as `dtype`."""
     comptime if dtype == DType.bool:
         if token == "True" or token == "true" or token == "1":
-            return Scalar[DType.bool](True).cast[dtype]()
+            return Scalar[.bool](True).cast[dtype]()
         if token == "False" or token == "false" or token == "0":
-            return Scalar[DType.bool](False).cast[dtype]()
+            return Scalar[.bool](False).cast[dtype]()
         raise Error(t"IArray.from_string: {token} is not a bool")
     elif dtype.is_integral():
         var v = atol(token)
@@ -647,33 +681,34 @@ def _parse_element[dtype: DType](token: String) raises -> Scalar[dtype]:
 
 def _numpy_name[dtype: DType]() raises -> String:
     """NumPy's name for `dtype`."""
-    comptime if dtype == DType.int:
-        return "intp"
-    elif dtype == DType.uint:
-        return "uintp"
-    elif dtype == DType.bool:
-        return "bool"
-    elif dtype == DType.int8:
-        return "int8"
-    elif dtype == DType.int16:
-        return "int16"
-    elif dtype == DType.int32:
-        return "int32"
-    elif dtype == DType.int64:
-        return "int64"
-    elif dtype == DType.uint8:
-        return "uint8"
-    elif dtype == DType.uint16:
-        return "uint16"
-    elif dtype == DType.uint32:
-        return "uint32"
-    elif dtype == DType.uint64:
-        return "uint64"
-    elif dtype == DType.float16:
-        return "float16"
-    elif dtype == DType.float32:
-        return "float32"
-    elif dtype == DType.float64:
-        return "float64"
-    else:
-        raise Error(t"IArray.to_numpy: no NumPy dtype for {dtype}")
+    comptime match dtype:
+        case .int:
+            return "intp"
+        case .uint:
+            return "uintp"
+        case .bool:
+            return "bool"
+        case .int8:
+            return "int8"
+        case .int16:
+            return "int16"
+        case .int32:
+            return "int32"
+        case .int64:
+            return "int64"
+        case .uint8:
+            return "uint8"
+        case .uint16:
+            return "uint16"
+        case .uint32:
+            return "uint32"
+        case .uint64:
+            return "uint64"
+        case .float16:
+            return "float16"
+        case .float32:
+            return "float32"
+        case .float64:
+            return "float64"
+        case _:
+            raise Error(t"IArray.to_numpy: no NumPy dtype for {dtype}")

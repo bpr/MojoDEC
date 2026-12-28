@@ -12,7 +12,7 @@ from mojodec.core.utils import int_array_from_string
 from mojodec.core.mesh import RegularCubeMesh
 from mojodec.core.regular_cube_complex import RegularCubeComplex
 from mojodec.core.simplicial_complex import SimplicialComplex
-from mojodec.core.utils import RealArray, fget, real_vector, rows_of
+from mojodec.core.utils import RealArray, real_vector, rows_of
 from mojodec.vis.draw import (
     cube_quivers,
     lineplot,
@@ -26,6 +26,7 @@ from mojodec.core.utils import real_array_from_string
 def assert_rows(a: RealArray, s: String) raises:
     var b = real_array_from_string(s)
     assert_equal(a.size, b.size)
+    # SAFETY: The sizes are equal, checked above.
     for i in range(a.size):
         assert_almost_equal(
             a.unsafe_get(i), b.unsafe_get(i), atol=1e-15, rtol=0
@@ -43,6 +44,7 @@ def test_simplex_quivers() raises:
     var sc = unit_triangle()
     # the Whitney form of edge (0,1) is l0 dl1 - l1 dl0
     var form = real_vector(3)
+    # SAFETY: `form` has 3 entries.
     form.unsafe_set(0, 1.0)
     var q = simplex_quivers(sc, form)
     assert_rows(q.bases, "[[0.3333333333333333,0.3333333333333333]]")
@@ -58,6 +60,7 @@ def test_simplex_quivers_bad_length() raises:
 def test_cube_quivers() raises:
     var rcc = RegularCubeComplex(RegularCubeMesh(IntArray.ones([1, 1])))
     var vals = real_vector(rows_of(rcc[1].cube_array))
+    # SAFETY: The loop runs over the array's own size.
     for i in range(vals.size):
         vals.unsafe_set(i, 1.0)
     var q = cube_quivers(rcc, vals)
@@ -75,6 +78,7 @@ def test_draw() raises:
     var lines = lineplot(sc.vertices(), sc[1].simplices, labels=True)
     assert_equal(Int(py=len(lines.get_paths())), 3)
     var widths = real_vector(3)
+    # SAFETY: `widths` has 3 entries.
     for i in range(3):
         widths.unsafe_set(i, Float64(i + 1))
     lines = lineplot(sc.vertices(), sc[1].simplices, False, widths)

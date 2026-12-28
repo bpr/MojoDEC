@@ -4,8 +4,8 @@ from std.math import sqrt
 from std.testing import (
     TestSuite,
     assert_almost_equal,
-    assert_true,
     assert_equal,
+    assert_true,
 )
 
 
@@ -18,17 +18,17 @@ from mojodec.core.utils import (
     real_vector,
 )
 from mojodec.routines.geometry import (
-    unsigned_volume,
-    signed_volume,
+    barycentric_gradients,
     circumcenter,
     circumcenter_barycentric,
     is_wellcentered,
-    barycentric_gradients,
+    signed_volume,
+    unsigned_volume,
 )
 from mojodec.routines.combinatorial import (
     combinations,
-    permutations,
     permutation_parity,
+    permutations,
     relative_parity,
 )
 from mojodec.core.utils import real_array, real_array_from_string
@@ -147,6 +147,8 @@ def test_is_wellcentered() raises:
 
 def test_circumcenter_examples() raises:
     var b = circumcenter_barycentric(A("[[0,0],[4,0],[0,4]]"))
+    # SAFETY: A triangle has 3 barycentric coordinates, and a point of the
+    # plane 2.
     assert_almost_equal(b.unsafe_get(0), 0.0, atol=1e-15, rtol=0)
     assert_almost_equal(b.unsafe_get(1), 0.5, atol=1e-15, rtol=0)
     assert_almost_equal(b.unsafe_get(2), 0.5, atol=1e-15, rtol=0)
@@ -179,6 +181,8 @@ def test_circumcenters_far_from_the_origin() raises:
     var sc = SimplicialComplex(
         real_array_from_rows(far), int_array_from_string("[[0,1,2,3]]")
     )
+    # SAFETY: A tetrahedron has 4 barycentric coordinates, and its center 3
+    # coordinates.
     for i in range(4):
         assert_almost_equal(
             b1.unsafe_get(i), b0.unsafe_get(i), atol=2e-12, rtol=0
@@ -207,6 +211,7 @@ def test_circumcenter_random() raises:
             var hi: Float64 = -1e300
             for i in range(M):
                 var d2: Float64 = 0
+                # SAFETY: The center has `N` coordinates, as the points have.
                 for k in range(N):
                     d2 += (fget(pts, i, k) - cr.center.unsafe_get(k)) ** 2
                 lo = min(lo, d2**0.5)
@@ -246,8 +251,9 @@ def test_thin_and_sliver_triangles() raises:
         [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.3, 0.000000001, 0.0]]
     )
     var T = int_array(1, 3)
+    # SAFETY: `T` is `1 x 3`, and the complex has 1 triangle.
     for j in range(3):
-        T.unsafe_set(j, Scalar[DType.int](j))
+        T.unsafe_set(j, Scalar[.int](j))
     var sc = SimplicialComplex(V, T)
     assert_almost_equal(
         sc[2].primal_volume.unsafe_get(0), 5e-10, atol=0, rtol=1e-6
@@ -279,7 +285,7 @@ def test_thin_triangle_gradients() raises:
             for k in range(3):
                 s += fget(G, i, k) * (pts[j][k] - pts[0][k])
             var want = 1.0 if i == j else 0.0
-            assert_true(abs(s - want) < 1e-7, String(i, " ", j, ": ", s))
+            assert_true(abs(s - want) < 1e-7, String(t"{i} {j}: {s}"))
 
 
 def test_needle_tetrahedron_volumes() raises:
@@ -288,8 +294,9 @@ def test_needle_tetrahedron_volumes() raises:
     # product's rounding (about eps |a| |b| |c|) exceeds it; it used to be
     # off by a factor of thousands, with flipped signs. The general path's
     # pivoted elimination loses only eps / thickness.
-    comptime I128 = Scalar[DType.int128]
+    comptime I128 = Scalar[.int128]
     var S = int_array(1, 4)
+    # SAFETY: `S` is `1 x 4`.
     for j in range(4):
         S.unsafe_set(j, j)
     var seed = 99
@@ -324,16 +331,17 @@ def test_needle_tetrahedron_volumes() raises:
         var want = Float64(det) / 6.0
         var out = real_vector(1)
         _simplex_volumes(V, S, 3, True, out)
+        # SAFETY: `out` has 1 entry.
         var got = out.unsafe_get(0)
         assert_true(
             (got > 0) == (want > 0) and abs(got - want) <= 1e-2 * abs(want),
-            String(t, ": signed ", got, " against ", want),
+            String(t"{t}: signed {got} against {want}"),
         )
         _simplex_volumes(V, S, 3, False, out)
         got = out.unsafe_get(0)
         assert_true(
             abs(got - abs(want)) <= 1e-2 * abs(want),
-            String(t, ": unsigned ", got, " against ", abs(want)),
+            String(t"{t}: unsigned {got} against {abs(want)}"),
         )
 
 

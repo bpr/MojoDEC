@@ -27,9 +27,9 @@ def loadtxt(path: String) raises -> RealArray:
         A `rows x cols` array, or a vector when there is one column.
 
     Raises:
-        As `loadtxt[dtype]`.
+        Error: As `loadtxt[dtype]`.
     """
-    return real_array_from_iarray(loadtxt[DType.float64](path))
+    return real_array_from_iarray(loadtxt[.float64](path))
 
 
 def loadtxt[dtype: DType](path: String) raises -> IArray[dtype]:
@@ -50,8 +50,8 @@ def loadtxt[dtype: DType](path: String) raises -> IArray[dtype]:
         column.
 
     Raises:
-        If the file cannot be opened, a token is not a number, or rows have
-        different numbers of columns.
+        Error: If the file cannot be opened, a token is not a number, or rows
+            have different numbers of columns.
     """
     var text: String
     with open(path, "r") as f:
@@ -76,22 +76,15 @@ def loadtxt[dtype: DType](path: String) raises -> IArray[dtype]:
         if n == 0:
             continue
         if cols >= 0 and n != cols:
-            raise Error(
-                String(
-                    "loadtxt: row ",
-                    rows,
-                    " has ",
-                    n,
-                    " columns, expected ",
-                    cols,
-                )
-            )
+            raise Error(t"loadtxt: row {rows} has {n} columns, expected {cols}")
         cols = n
         rows += 1
     var shape: List[Int] = [rows, cols]
     if cols <= 1:
         shape = [rows]
     var out = IArray[dtype].zeros(shape^)
+    # SAFETY: Each of the `rows` rows appended `cols` values, all to `ints` or
+    # all to `values`, so that list is as long as `out`.
     comptime if dtype.is_integral():
         for i in range(len(ints)):
             out.unsafe_set(i, Scalar[dtype](ints[i]))

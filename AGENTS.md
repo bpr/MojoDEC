@@ -64,20 +64,19 @@ there); `mojodec/prelude.mojo` is the small common subset.
   (Rust crate pinned by git rev, PyDEC cloned and patched into
   `build/compare`, scipy from the `bench` pixi environment).
 - `docs/`: doc string guide, doc-check baseline, MkDocs sources.
-- `conda.recipe/`: rattler-build recipe and package smoke test; see
-  `docs/publishing.md` and `docs/community-edition.md` (the submission
-  checklist).
+- `docs/publishing.md`: how a version goes to Mojo Forge (`[package]` in
+  `pixi.toml`, `.github/workflows/publish.yml`); `tests/package/` has the
+  package's smoke test.
 
 ## Tech stack and toolchain
 
-- MojoDEC targets Mojo 1.3.0, the stable release (2026-12-17), for the
-  modular-community channel; it must not need a 1.4 nightly, and neither
-  may molina, mogeometry or proptest. `pixi.toml` takes Mojo from the
-  stable channel and pins it exactly (`mojo ==1.3.0`), as the recipe
-  does: a `.mojoc` only loads in the compiler that built it, so moving
-  to a new Mojo means moving both together. MojoDEC needs nothing but
-  the standard library and molina (and Python for `mojodec.vis`), and
-  not MAX. `max-core` (pinned to `==26.8.0`, the release that
+- MojoDEC targets Mojo 1.3.0, the stable release (2026-12-17), and is
+  published on Mojo Forge as sources that any Mojo from 1.3 on compiles; it
+  must not need a 1.4 nightly, and neither may molina, mogeometry or
+  proptest, but it should compile on one without warnings. `pixi.toml` takes
+  Mojo from the stable channel and pins it exactly (`mojo ==1.3.0`).
+  MojoDEC needs nothing but the standard library and molina (and Python
+  for `mojodec.vis`), and not MAX. `max-core` (pinned to `==26.8.0`, the release that
   goes with Mojo 1.3.0) is only in the `bench` environment, for
   `benchmarks/parallel_for.mojo`, which times molina's POSIX-threads
   pool against MAX's `parallelize` (`pixi run -e bench mojo run -D
@@ -86,9 +85,7 @@ there); `mojodec/prelude.mojo` is the small common subset.
   with a lower bound in `pixi.toml` and the version in use in
   `pixi.lock`. The package holds molina's sources, installed in the
   environment, so it needs no `-I`, and any Mojo from 1.3 on compiles
-  them. The conda recipe pins a compiled `molina` package instead
-  (`molina_version` in `conda.recipe/recipe.yaml`; see
-  `docs/publishing.md`). To change molina: release it (its
+  them. To change molina: release it (its
   `docs/publishing.md`), then `pixi update molina` here, and raise the
   bound if MojoDEC needs the change. To work on both at once, set
   `molina = { path = "../molina" }` (pixi 0.84 or newer, `pixi
@@ -594,6 +591,13 @@ exactly; the other tests' meshes run serially.
   `EighResult`, `SolveResult`, `Quivers`, ...) rather than a tuple, and an
   enum-like struct with `comptime` members (`Primality`, `StopReason`, the
   I/O formats) rather than a Bool or String flag.
+- A public function that raises checks what its `unsafe_` accesses rely on
+  (sizes, index ranges, geometry having been computed) before its loops: struct
+  fields are public, so a constructor's check may no longer hold. Only
+  `unsafe_*` functions, flat accessors such as `Cochain.__getitem__(Int)`, and
+  the element helpers of `core/utils.mojo` (`fget`, `iget`, ...) leave it to the
+  caller, and their doc strings say so. Where a function can't raise, use
+  `debug_assert[assert_mode="safe"]`, which `List` indexing uses.
 - Public symbols get Google-style doc strings (`Args:`, `Parameters:`,
   `Returns:`, `Raises:`; see `docs/writing-docs.md`). The doc-check
   warning count must not get worse than `docs/docstring-baseline.txt`.

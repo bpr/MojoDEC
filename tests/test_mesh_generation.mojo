@@ -1,10 +1,10 @@
 from std.testing import (
     TestSuite,
-    assert_equal,
     assert_almost_equal,
-    assert_true,
+    assert_equal,
     assert_false,
     assert_raises,
+    assert_true,
 )
 from std.bit import pop_count
 from std.math import cos, pi
@@ -14,42 +14,41 @@ from mojodec.core.iarray import IntArray
 from mojodec.core.utils import int_array_from_string
 from mojodec.core.ncube import NCube
 from mojodec.core.simplicial_complex import SimplicialComplex
-from molina.sparse import CSRMatrix
 from mojodec.routines.innerproduct import whitney_innerproduct
 from mojodec.routines.linalg import eigh_generalized
 from mojodec.core.utils import (
+    cols_of,
     compare_rows,
     fget,
     fset,
     iget,
+    int_array,
     int_array_from_rows,
     iset,
     real_array,
     real_array_from_rows,
     row_list,
     rows_of,
-    cols_of,
     sort_each_row,
     take_rows,
-    int_array,
 )
 from mojodec.core.mesh import SimplicialMesh
-from mojodec.routines.geometry import signed_volume, unsigned_volume
+from mojodec.routines.geometry import signed_volume
 from mojodec.routines.mesh_generation import (
-    simplicial_grid_2d,
-    cube_grid,
-    triangulate_ncube,
-    loop_subdivision,
-    kuhn_grid,
-    flat_torus,
-    klein_bottle,
-    mobius_band,
-    orient_coherently,
-    morton_keys,
-    numbering_spread,
-    reorder_vertices,
     _numbering_spread,
     _radix_order,
+    cube_grid,
+    flat_torus,
+    klein_bottle,
+    kuhn_grid,
+    loop_subdivision,
+    mobius_band,
+    morton_keys,
+    numbering_spread,
+    orient_coherently,
+    reorder_vertices,
+    simplicial_grid_2d,
+    triangulate_ncube,
 )
 from mojodec.core.abstract_simplicial_complex import AbstractSimplicialComplex
 from mojodec.routines.simplex_array import coherent_orientation
@@ -73,6 +72,8 @@ def test_simplicial_grid_2d() raises:
 def test_cube_grid() raises:
     var vi = cube_grid([2, 1])
     var V = real_array_from_string("[[0,0],[1,0],[2,0],[0,1],[1,1],[2,1]]")
+    # SAFETY: The grid has 6 vertices in the plane, the shape of `V`, and 2
+    # squares of 4 corners each.
     for i in range(V.size):
         assert_equal(vi.vertices.unsafe_get(i), V.unsafe_get(i))
     var expected: List[Int] = [0, 3, 1, 4, 1, 4, 2, 5]
@@ -109,8 +110,9 @@ def test_loop_subdivision() raises:
 def check_orientation(b: String, expected: Bool) raises:
     var B = int_array_from_string(b)
     var A = IntArray.zeros(B.shape.copy())
+    # SAFETY: The loop runs over the array's own size.
     for i in range(A.size):
-        A.unsafe_set(i, Scalar[DType.int](i))
+        A.unsafe_set(i, Scalar[.int](i))
     var a_cube = NCube(A)
     var b_cube = NCube(B)
     assert_false(a_cube.relative_orientation(a_cube))
@@ -209,6 +211,7 @@ def test_flat_torus() raises:
         # the flat torus exactly: its volume, and every step along an axis
         # of the grid spacing
         var total: Float64 = 0
+        # SAFETY: The complex has its geometry: a volume per simplex.
         for t in range(sc[d].num_simplices):
             total += sc[d].primal_volume.unsafe_get(t)
         # thousands of simplices with cos/sin coordinates: 1.6e-13 in 4D
@@ -321,6 +324,8 @@ def test_flat_torus_spectrum_and_harmonic_forms() raises:
     var M = whitney_innerproduct(sc, 0)
     var eig = eigh_generalized(K.todense(), M.todense())
     var eta = eig.residuals(K, M)
+    # SAFETY: There is an eigenvalue per vertex, 256 of them, and `eta` is read
+    # over its own size.
     for i in range(eta.size):
         assert_true(eta.unsafe_get(i) < 1e-13)
     ref lam = eig.values
@@ -350,6 +355,8 @@ def test_flat_torus_spectrum_and_harmonic_forms() raises:
     for a in range(3):
         var w = real_vector(E)
         var h = (1.0 + 0.5 * Float64(a)) / Float64(dims[a])
+        # SAFETY: `simplices` has a row of 2 vertices per edge, and `w` a value
+        # per edge; `dw` and `co` are read over their own size.
         for e in range(E):
             var iu = _grid_index(Int(t3[1].simplices.unsafe_get(2 * e)), dims)
             var iv = _grid_index(
@@ -580,7 +587,7 @@ def test_numbering_spread_parallel() raises:
             iset(E, 100_000, 2, nv)
             iset(E, 70_000, 1, -1)
             with assert_raises(
-                contains=String("element 70000 names vertex -1 of ", nv)
+                contains=String(t"element 70000 names vertex -1 of {nv}")
             ):
                 _ = _numbering_spread(E, nv)
 
@@ -657,6 +664,9 @@ def test_reorder_vertices() raises:
     var b = SimplicialComplex(r.mesh)
     for k in range(4):
         assert_equal(a[k].num_simplices, b[k].num_simplices)
+    # SAFETY: Both complexes have a volume per simplex. `old_element` is a
+    # permutation of the `ne` elements, checked above, and `j`, checked to be
+    # found, is a row of `a[0]`.
     for t in range(ne):
         assert_almost_equal(
             b[3].primal_volume.unsafe_get(t),
@@ -687,6 +697,8 @@ def test_reorder_vertices() raises:
     # Morton keys are distinct here)
     var direct = reorder_vertices(_jittered_cube(5, shuffle=False))
     var shuffled = reorder_vertices(_jittered_cube(5, shuffle=True))
+    # SAFETY: Both are the same grid with its vertices renumbered, so their
+    # arrays have the same shapes.
     for i in range(direct.mesh.vertices.size):
         assert_equal(
             direct.mesh.vertices.unsafe_get(i),
@@ -703,6 +715,18 @@ def test_reorder_vertices() raises:
         assert_equal(again.old_vertex[i], i)
     for t in range(ne):
         assert_equal(again.old_element[t], t)
+
+
+def test_triangulate_ncube_checks_the_corners() raises:
+    var v = real_array(4, 2)
+    with assert_raises(contains="not a vertex"):
+        _ = triangulate_ncube(v, IntArray([1, 2, 2], values=[0, 1, 2, 4]))
+    with assert_raises(contains="not a vertex"):
+        _ = triangulate_ncube(v, IntArray([1, 2, 2], values=[0, -1, 2, 3]))
+    with assert_raises(contains="1 x 3"):
+        _ = triangulate_ncube(v, IntArray([1, 1, 3], values=[0, 1, 2]))
+    with assert_raises(contains="expected 2-D vertices"):
+        _ = triangulate_ncube(v, IntArray(List[Int](), values=[0]))
 
 
 def main() raises:

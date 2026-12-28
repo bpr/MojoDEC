@@ -16,11 +16,11 @@ from std.python import Python
 
 
 from mojodec import (
-    DUAL,
-    PRIMAL,
     BlockOp,
     CochainPair,
+    DUAL,
     DirectMethod,
+    PRIMAL,
     TypedComplex,
     VTKField,
     loadtxt,
@@ -31,8 +31,8 @@ from mojodec.core.utils import (
     fget,
     fset,
     real_array,
-    take_rows,
     row_list,
+    take_rows,
 )
 from molina.dense import det
 from mojodec.vis import pyplot, show_requested, simplex_quivers
@@ -42,7 +42,8 @@ def main() raises:
     var velocity: List[Float64] = [1.0, 0.0]
     # read the mesh (1-based indices in the file)
     var vertices = loadtxt("vertices.txt")
-    var triangles = loadtxt[DType.int]("triangles.txt")
+    var triangles = loadtxt[.int]("triangles.txt")
+    # SAFETY: The loop runs over the array's own size.
     for i in range(triangles.size):
         triangles.unsafe_set(i, triangles.unsafe_get(i) - 1)
     var tc = TypedComplex[2](vertices, triangles)
@@ -75,6 +76,7 @@ def main() raises:
     # all triangles have the same orientation, so look at the first one
     var t0 = take_rows(vertices, row_list(triangles, 0))
     var edge_mat = real_array(2, 2)
+    # SAFETY: `edge_mat` is `2 x 2`.
     for r in range(2):
         for c in range(2):
             edge_mat.unsafe_set(r * 2 + c, fget(t0, r + 1, c) - fget(t0, 0, c))

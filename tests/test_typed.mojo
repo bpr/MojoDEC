@@ -1,25 +1,26 @@
 from std.math import sqrt
 from std.testing import (
     TestSuite,
-    assert_equal,
     assert_almost_equal,
+    assert_equal,
     assert_raises,
     assert_true,
 )
 
 from mojodec import (
-    Primality,
     CSRMatrix,
     DUAL,
     DiagonalOp,
     MatrixOp,
+    NullSpace,
     PRIMAL,
+    Primality,
+    RealArray,
     SimplicialComplex,
     TypedCochain,
     TypedComplex,
     TypedComplexVisitor,
     TypedSubset,
-    NullSpace,
     cg,
     d,
     delta,
@@ -35,7 +36,7 @@ from mojodec import (
     visit_typed,
     whitney_innerproduct,
 )
-from mojodec.core.utils import fget, fset, real_vector
+from mojodec.core.utils import fget, fset
 from mojodec.routines.io.meshio import read_mesh
 
 
@@ -241,6 +242,7 @@ def test_solvers() raises:
         assert_almost_equal(r[i], 0.0, atol=1e-10, rtol=0)
     # the same iterates as the untyped solver
     var raw = cg(A.mat, b.v, rtol=1e-12).take_x()
+    # SAFETY: The typed and the untyped solutions have a value per vertex.
     for i in range(len(u)):
         assert_equal(u[i], raw.unsafe_get(i))
     # least squares: a potential of the gradient of f
@@ -320,6 +322,8 @@ def test_whitney_and_eigenproblems() raises:
     var eig = eigh_generalized(K, M1)
     var ref_ = eigh_generalized(K.mat.todense(), M1.mat.todense())
     assert_equal(len(eig), ref_.values.size)
+    # SAFETY: Both solvers give an eigenvalue per unknown, more than none, and
+    # the errors are read over their own size.
     for i in range(len(eig)):
         assert_equal(eig.values.unsafe_get(i), ref_.values.unsafe_get(i))
     # each mode solves K x = lambda M x
@@ -472,6 +476,18 @@ def test_operators_keep_their_complex() raises:
     var bare = MatrixOp[2, 0, PRIMAL, 1, PRIMAL](a.sc[0].d.copy())
     _ = bare @ ua
     _ = bare @ ub
+
+
+def test_overwrite_counts_the_values() raises:
+    var m = simplicial_grid_2d(2)
+    var tc = TypedComplex[2](m.vertices, m.elements)
+    var cells = tc.boundary_cells[1]()
+    var whole = tc.cochain[1, PRIMAL]()
+    var short = TypedCochain[2, 1, PRIMAL](tc.sc, RealArray.zeros(1))
+    with assert_raises(contains="values for"):
+        whole.overwrite(cells, short)
+    with assert_raises(contains="values for"):
+        short.overwrite(cells, whole)
 
 
 def main() raises:

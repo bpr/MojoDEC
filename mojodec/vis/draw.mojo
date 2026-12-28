@@ -16,7 +16,7 @@ as a vector field, ready for `quiver`. `pyplot` and `show_requested` set
 up matplotlib for scripts that save figures, or show them on request.
 
 ```mojo
-from mojodec.vis.draw import pyplot, show_requested, triplot, simplex_quivers
+from mojodec.vis.draw import pyplot, show_requested, simplex_quivers, triplot
 
 var plt = pyplot(interactive=show_requested())
 _ = triplot(sc.vertices(), sc.simplices())
@@ -66,7 +66,7 @@ def pyplot(interactive: Bool = False) raises -> PythonObject:
         The `matplotlib.pyplot` module.
 
     Raises:
-        If matplotlib cannot be imported, or the backend cannot be set.
+        Error: If matplotlib cannot be imported, or the backend cannot be set.
     """
     if not interactive:
         Python.import_module("matplotlib").use("Agg")
@@ -104,8 +104,8 @@ def triplot(
         The `PolyCollection` added to the current axes.
 
     Raises:
-        If `vertices` is not `N x 2`, or on a Python error (NumPy or
-        matplotlib missing, or a bad index).
+        Error: If `vertices` is not `N x 2`, or on a Python error (NumPy or
+            matplotlib missing, or a bad index).
     """
     _check_planar(vertices, "triplot")
     var collections = Python.import_module("matplotlib.collections")
@@ -142,8 +142,8 @@ def lineplot(
         The `LineCollection` added to the current axes.
 
     Raises:
-        If `vertices` is not `N x 2` or `indices` is not `M x 2`, or on a
-        Python error (NumPy or matplotlib missing, or a bad index).
+        Error: If `vertices` is not `N x 2` or `indices` is not `M x 2`, or on a
+            Python error (NumPy or matplotlib missing, or a bad index).
     """
     return _lineplot(vertices, indices, labels, PythonObject(linewidths))
 
@@ -166,8 +166,8 @@ def lineplot(
         The `LineCollection` added to the current axes.
 
     Raises:
-        If `vertices` is not `N x 2` or `indices` is not `M x 2`, or on a
-        Python error (NumPy or matplotlib missing, or a bad index).
+        Error: If `vertices` is not `N x 2` or `indices` is not `M x 2`, or on a
+            Python error (NumPy or matplotlib missing, or a bad index).
     """
     return _lineplot(vertices, indices, labels, linewidths.to_numpy())
 
@@ -192,8 +192,8 @@ def lineplot2(
         The `LineCollection` added to the current axes.
 
     Raises:
-        If `tails` or `heads` is not `M x 2`, they differ in length, or on a
-        Python error (NumPy or matplotlib missing).
+        Error: If `tails` or `heads` is not `M x 2`, they differ in length, or
+            on a Python error (NumPy or matplotlib missing).
     """
     _check_planar(tails, "lineplot2")
     _check_planar(heads, "lineplot2")
@@ -237,7 +237,7 @@ def simplex_quivers(sc: SimplicialComplex, form: RealArray) raises -> Quivers:
         `num_top_simplices x embedding_dimension`.
 
     Raises:
-        If `form` does not have one value per edge.
+        Error: If `form` does not have one value per edge.
     """
     var N = sc.complex_dimension()
     var E = sc.embedding_dimension()
@@ -257,6 +257,8 @@ def simplex_quivers(sc: SimplicialComplex, form: RealArray) raises -> Quivers:
             for i in range(N + 1):
                 s += fget(pts, i, e)
             fset(bases, n, e, s / Float64(N + 1))
+        # SAFETY: `simplex_to_index` raises unless it finds the edge, and
+        # `form` has a value per edge, checked above.
         for i in range(N + 1):
             for j in range(i + 1, N + 1):
                 var v = form.unsafe_get(
@@ -265,6 +267,7 @@ def simplex_quivers(sc: SimplicialComplex, form: RealArray) raises -> Quivers:
                 for e in range(E):
                     var g = fget(d_lambda, j, e) - fget(d_lambda, i, e)
                     fset(dirs, n, e, fget(dirs, n, e) + v * g)
+    # SAFETY: `k` is below `dirs.size`.
     for k in range(dirs.size):
         dirs.unsafe_set(k, dirs.unsafe_get(k) / Float64(N + 1))
     return Quivers(bases^, dirs^)
@@ -285,8 +288,8 @@ def cube_quivers(cmplx: RegularCubeComplex, vals: RealArray) raises -> Quivers:
         `num_2_cubes x complex_dimension`.
 
     Raises:
-        If the complex has dimension below 2, or `vals` does not have one
-        value per edge.
+        Error: If the complex has dimension below 2, or `vals` does not have one
+            value per edge.
     """
     var N = cmplx.complex_dimension()
     if N < 2:
@@ -304,6 +307,8 @@ def cube_quivers(cmplx: RegularCubeComplex, vals: RealArray) raises -> Quivers:
     var dirs = real_array(num_faces, N)
     # boundary of the 2-cubes: rows are edges, columns are faces
     var coo = cmplx[2].boundary.to_coo()
+    # SAFETY: The rows of the 2-cubes' boundary are the edges, and `vals` has a
+    # value per edge, checked above.
     for k in range(len(coo.rows)):
         var edge = coo.rows[k]
         var face = coo.cols[k]
@@ -315,7 +320,7 @@ def cube_quivers(cmplx: RegularCubeComplex, vals: RealArray) raises -> Quivers:
 
 def _check_planar(points: RealArray, caller: String) raises:
     if points.ndim != 2 or cols_of(points) != 2:
-        raise Error(caller + ": expected an N x 2 array of 2D points")
+        raise Error(t"{caller}: expected an N x 2 array of 2D points")
 
 
 def _lineplot(

@@ -16,6 +16,6 @@ from mojodec.core.cell_set import CellSet
 from mojodec.core.simplex import Simplex
 from mojodec.core.mesh import SimplicialMesh
 from mojodec.core.simplicial_complex import SimplicialComplex
-from mojodec.core.cochain import Cochain, CochainBasis, d, star, delta
+from mojodec.core.cochain import Cochain, CochainBasis, d, delta, star
 from mojodec.core.iarray import IArray, IntArray
 from mojodec.core.utils import RealArray

@@ -55,7 +55,7 @@ def angle_defect(sc: SimplicialComplex) raises -> RealArray:
         The defect at each vertex, in radians.
 
     Raises:
-        If `sc` is not a 2-complex or was built without geometry.
+        Error: If `sc` is not a 2-complex or was built without geometry.
     """
     _check_surface(sc, "angle_defect")
     ref V = sc.vertices()
@@ -63,6 +63,8 @@ def angle_defect(sc: SimplicialComplex) raises -> RealArray:
     var nv = rows_of(V)
     var E = cols_of(V)
     var defect = real_vector(nv)
+    # SAFETY: `defect` has an entry for each of the `nv` vertices, and the
+    # complex's vertex ids are below `nv`.
     for v in range(nv):
         defect.unsafe_set(v, 2 * pi)
     for ref e in sc.boundary():
@@ -93,9 +95,11 @@ def angle_defect(sc: SimplicialComplex) raises -> RealArray:
                 diff += (nw * u - nu * w) ** 2
                 sum += (nw * u + nu * w) ** 2
             var angle = 2 * atan2(sqrt(diff), sqrt(sum))
+            # SAFETY: `a` is a vertex id of the complex, so it is below `nv`.
             defect.unsafe_set(a, defect.unsafe_get(a) - angle)
     # vertices no triangle uses
     var used = _used_vertices(sc)
+    # SAFETY: `v < nv`, the size of `defect`.
     for v in range(nv):
         if not used[v]:
             defect.unsafe_set(v, 0.0)
@@ -115,14 +119,18 @@ def gaussian_curvature(sc: SimplicialComplex) raises -> RealArray:
         The curvature at each vertex.
 
     Raises:
-        If `sc` is not a 2-complex or was built without geometry.
+        Error: If `sc` is not a 2-complex or was built without geometry.
     """
     var defect = angle_defect(sc)
     var K = real_vector(defect.size)
+    # SAFETY: `v` runs over `K.size`.
     for v in range(K.size):
-        K.unsafe_set(v, nan[DType.float64]())
+        K.unsafe_set(v, nan[.float64]())
     # sc[0] holds only the vertices some simplex uses
     ref level = sc[0]
+    # SAFETY: `K` and `defect` have an entry for each vertex id, and
+    # `dual_volume` one for each 0-simplex: `angle_defect` checked that `sc`
+    # has geometry.
     for j in range(level.num_simplices):
         var v = iget(level.simplices, j, 0)
         K.unsafe_set(v, defect.unsafe_get(v) / level.dual_volume.unsafe_get(j))
@@ -146,7 +154,7 @@ def mean_curvature_normal(sc: SimplicialComplex) raises -> RealArray:
         dimension.
 
     Raises:
-        If `sc` is not a 2-complex or was built without geometry.
+        Error: If `sc` is not a 2-complex or was built without geometry.
     """
     _check_surface(sc, "mean_curvature_normal")
     var L = sc[0].star_inv @ sc[0].d.T() @ sc[1].star @ sc[0].d
@@ -156,15 +164,18 @@ def mean_curvature_normal(sc: SimplicialComplex) raises -> RealArray:
     var out = real_array(nv, E)
     for v in range(nv):
         for k in range(E):
-            fset(out, v, k, nan[DType.float64]())
+            fset(out, v, k, nan[.float64]())
     # L acts on the rows of sc[0], which hold only the vertices some
     # simplex uses
     ref level = sc[0]
     var x = real_vector(level.num_simplices)
     for k in range(E):
+        # SAFETY: `x` was made with `num_simplices` entries.
         for j in range(level.num_simplices):
             x.unsafe_set(j, fget(V, iget(level.simplices, j, 0), k))
         var Lx = L @ x
+        # SAFETY: `L` has a row for each 0-simplex, so `Lx` has `num_simplices`
+        # entries.
         for j in range(level.num_simplices):
             fset(out, iget(level.simplices, j, 0), k, 0.5 * Lx.unsafe_get(j))
     return out^
@@ -180,7 +191,7 @@ def mean_curvature(sc: SimplicialComplex) raises -> RealArray:
         The length of `mean_curvature_normal` at each vertex.
 
     Raises:
-        If `sc` is not a 2-complex or was built without geometry.
+        Error: If `sc` is not a 2-complex or was built without geometry.
     """
     var Hn = mean_curvature_normal(sc)
     var E = cols_of(Hn)
@@ -189,6 +200,7 @@ def mean_curvature(sc: SimplicialComplex) raises -> RealArray:
         var s: Float64 = 0
         for k in range(E):
             s += fget(Hn, v, k) ** 2
+        # SAFETY: `out` has an entry for each row `v` of `Hn`.
         out.unsafe_set(v, sqrt(s))
     return out^
 
@@ -203,6 +215,6 @@ def _used_vertices(sc: SimplicialComplex) raises -> List[Bool]:
 
 def _check_surface(sc: SimplicialComplex, caller: String) raises:
     if sc.complex_dimension() != 2:
-        raise Error(caller + ": needs a 2-complex (a triangulated surface)")
+        raise Error(t"{caller}: needs a 2-complex (a triangulated surface)")
     if not sc.has_geometry():
-        raise Error(caller + ": the complex was built without geometry")
+        raise Error(t"{caller}: the complex was built without geometry")

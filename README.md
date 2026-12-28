@@ -74,14 +74,28 @@ def main() raises:
     var star1 = sc[1].star.copy()                           # diagonal Hodge star
 ```
 
-Installation (linux-64; everything runs through [pixi](https://pixi.sh),
-0.84 or newer: `pixi self-update`):
-- `cd` to the folder where you cloned MojoDEC
-- `pixi install` (Mojo 1.3.0, Python, NumPy, matplotlib, and
-  [molina](https://github.com/bpr/molina), from Mojo Forge)
-- `pixi run package` (builds `build/mojodec.mojoc`)
+## Getting started
 
-Other tasks:
+MojoDEC needs Linux on x86-64 and Mojo 1.3 or newer. To use it in a
+[pixi](https://pixi.sh) project, add
+[Mojo Forge](https://prefix.dev/channels/mojo-forge) to the channels in
+`pixi.toml`, and then mojodec:
+
+```toml
+channels = ["https://conda.modular.com/max", "conda-forge", "https://forge.mojolang.org"]
+```
+
+```sh
+pixi add mojodec
+```
+
+`from mojodec import SimplicialComplex` then works without any `-I`. The
+package holds MojoDEC's sources, and brings
+[molina](https://github.com/bpr/molina), its linear algebra, and Python with
+NumPy and matplotlib, for plotting.
+
+To work on MojoDEC itself, in a checkout, with pixi 0.84 or newer (`pixi
+self-update`), run `pixi install`, and then:
 
 ```sh
 pixi run test                        # all unit tests
@@ -93,15 +107,11 @@ pixi run bench-compare               # vs PyDEC, dexterior, formoniq
 pixi run format
 ```
 
-Notes about installation:
-- MojoDEC targets Mojo 1.3. `pixi.toml` pins Mojo 1.3.0 from the stable
-  channel. MAX is needed only by `benchmarks/parallel_for.mojo`, in the
-  `bench` environment.
-- To use MojoDEC from another project, put `build/mojodec.mojoc` (or
-  `-I /path/to/MojoDEC`) on the import path, with molina's package
-  installed.
-- There is also a conda recipe (`conda.recipe/`), built for Mojo 1.3.0,
-  for the modular-community channel (see `docs/publishing.md`).
+`pixi.toml` pins Mojo 1.3.0 from the stable channel. MAX is needed only by
+`benchmarks/parallel_for.mojo`, in the `bench` environment. `pixi run package`
+builds `build/mojodec.mojoc`, for a project that doesn't use pixi: put it on
+the import path, with molina. `docs/publishing.md` has how a version is
+released.
 
 ## Layout
 
@@ -585,6 +595,12 @@ the published mathematics:
   lazily via `__getattr__`. `SimplicialComplex` computes them at
   construction; pass `compute_geometry=False` to skip that, e.g. for
   degenerate meshes.
+  `compute_geometry()` computes them later. Its steps can also be called one
+  at a time, and each raises if one it needs has not run.
+- **Sizes are checked where values are used.** A `Cochain` can be made from an
+  array of any length, as in PyDEC, and its `v` replaced. `c[s]`, `wedge`,
+  `whitney_form`, `l2_error`, and `overwrite` raise unless it has one value per
+  cell; `c[i]`, with an integer, is not checked.
 - **Precise geometry.** The results agree with PyDEC's to rounding, but
   are computed so as not to lose digits that PyDEC loses. Volumes of
   simplices below the embedding dimension come from a Householder QR

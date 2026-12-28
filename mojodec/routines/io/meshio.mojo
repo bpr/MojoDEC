@@ -38,10 +38,10 @@ def read_mesh(path: String) raises -> SimplicialMesh:
         The mesh, with `float64` vertices and integer elements.
 
     Raises:
-        If a file cannot be opened; the XML has no `<mesh>` node, a `type`
-        other than `simplicial_mesh`, or no `<vertices>` or `<elements>`
-        node with a named `<file>`; an array file is malformed (see
-        `read_array`); or `SimplicialMesh` rejects the arrays.
+        Error: If a file cannot be opened; the XML has no `<mesh>` node, a
+            `type` other than `simplicial_mesh`, or no `<vertices>` or
+            `<elements>` node with a named `<file>`; an array file is malformed
+            (see `read_array`); or `SimplicialMesh` rejects the arrays.
     """
     var xml: String
     with open(path, "r") as f:
@@ -51,14 +51,14 @@ def read_mesh(path: String) raises -> SimplicialMesh:
         raise Error("read_mesh: invalid XML root node")
     var mesh_type = _attribute(xml, mesh_tag, "type")
     if mesh_type != "" and mesh_type != "simplicial_mesh":
-        raise Error("read_mesh: unsupported mesh type [" + mesh_type + "]")
+        raise Error(t"read_mesh: unsupported mesh type [{mesh_type}]")
     var dir = _dirname(path)
     var vertices_file = _field_file(xml, "vertices")
     var elements_file = _field_file(xml, "elements")
     var vertices = real_array_from_iarray(
-        read_array[DType.float64](_join(dir, vertices_file))
+        read_array[.float64](_join(dir, vertices_file))
     )
-    var elements = read_array[DType.int](_join(dir, elements_file))
+    var elements = read_array[.int](_join(dir, elements_file))
     return SimplicialMesh(vertices, elements)
 
 
@@ -68,7 +68,8 @@ def write_mesh(
     """Write a simplicial mesh as an XML file plus one array file per field.
 
     The array files are named `<basename>.vertices` and `<basename>.elements`
-    and written in `format`, next to the XML file. `<basename>` is the file name up to its first `.`.
+    and written in `format`, next to the XML file. `<basename>` is the file name
+    up to its first `.`.
 
     Args:
         path: The XML file to write; existing files are replaced.
@@ -76,7 +77,7 @@ def write_mesh(
         format: The array file format: `BASIC`, `ASCII`, or `BINARY`.
 
     Raises:
-        If a file cannot be written.
+        Error: If a file cannot be written.
     """
     var dir = _dirname(path)
     var filename = _basename(path)
@@ -107,10 +108,8 @@ def _find_tag(xml: String, name: String, start: Int) -> Int:
     """Offset of the first `<name` tag (followed by space, `>` or `/`)."""
     var pos = start
     while True:
-        var found = xml.find("<" + name, pos)
-        if not found:
+        guard case .some(i) = xml.find("<" + name, pos) else:
             return -1
-        var i = found.value()
         var after = i + 1 + name.byte_length()
         if after < xml.byte_length():
             var c = xml[byte=after]
@@ -147,19 +146,19 @@ def _attribute(xml: String, tag_start: Int, name: String) -> String:
 def _field_file(xml: String, field: String) raises -> String:
     var tag = _find_tag(xml, field, 0)
     if tag < 0:
-        raise Error("read_mesh: missing <" + field + "> node")
+        raise Error(t"read_mesh: missing <{field}> node")
     # the <file> must be inside this node, not a later one's
     var open_end = xml.find(">", tag).or_else(-1)
     if open_end < 0:
-        raise Error("read_mesh: unterminated <" + field + "> tag")
+        raise Error(t"read_mesh: unterminated <{field}> tag")
     var close = -1
     if xml[byte=open_end - 1] != "/":
         close = xml.find("</" + field, open_end).or_else(-1)
         if close < 0:
-            raise Error("read_mesh: <" + field + "> node is not closed")
+            raise Error(t"read_mesh: <{field}> node is not closed")
     var file_tag = _find_tag(xml, "file", open_end)
     if file_tag < 0 or close < 0 or file_tag > close:
-        raise Error("read_mesh: missing <file> node for " + field)
+        raise Error(t"read_mesh: missing <file> node for {field}")
     var name = _attribute(xml, file_tag, "name")
     if name == "":
         raise Error("read_mesh: <file> node without a name")

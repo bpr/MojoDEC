@@ -1,11 +1,5 @@
 from std.random import seed
-from std.testing import (
-    TestSuite,
-    assert_equal,
-    assert_true,
-    assert_almost_equal,
-    assert_raises,
-)
+from std.testing import TestSuite, assert_equal, assert_raises, assert_true
 from std.collections import Set
 
 
@@ -18,20 +12,19 @@ from mojodec.core.abstract_simplicial_complex import AbstractSimplicialComplex
 from mojodec.core.kd_tree import KDTree
 from mojodec.core.rips_complex import (
     RipsComplex,
-    rips_simplices,
     rips_chain_complex,
+    rips_simplices,
 )
 from mojodec.core.chain_complex import ChainComplex
 from molina.sparse import CSRMatrix
 from mojodec.core.utils import (
     IntArray,
-    iget,
-    rows_of,
     cols_of,
-    real_row_list,
     fget,
+    iget,
     int_array,
     lexsort_rows,
+    rows_of,
 )
 from mojodec.core.utils import real_array, real_array_from_string
 
@@ -44,6 +37,7 @@ def assert_int_array(a: IntArray, s: String) raises:
     var b = I(s)
     assert_equal(rows_of(a), rows_of(b))
     assert_equal(cols_of(a), cols_of(b))
+    # SAFETY: The two have the same shape, checked above.
     for i in range(a.size):
         assert_equal(Int(a.unsafe_get(i)), Int(b.unsafe_get(i)))
 
@@ -53,6 +47,7 @@ def assert_dense(A: CSRMatrix, s: String) raises:
     assert_equal(A.nrows, rows_of(b))
     assert_equal(A.ncols, cols_of(b))
     var D = A.todense()
+    # SAFETY: The two have the same shape, checked above.
     for i in range(D.size):
         assert_equal(D.unsafe_get(i), b.unsafe_get(i))
 
@@ -203,16 +198,18 @@ def test_kd_tree() raises:
     var kdt = KDTree(
         real_array_from_string("[[0,0],[1,0],[1,1],[0,1],[0.5,0.5]]")
     )
-    assert_equal(kdt.nearest([2.0, 2.0]).value(), 2)
-    assert_equal(kdt.nearest([0.1, 0.2]).value(), 0)
-    assert_equal(kdt.nearest([0.9, 0.0]).value(), 1)
-    assert_equal(kdt.nearest([0.4, 0.6]).value(), 4)
+    assert_equal(kdt.nearest([2.0, 2.0]).or_else(-1), 2)
+    assert_equal(kdt.nearest([0.1, 0.2]).or_else(-1), 0)
+    assert_equal(kdt.nearest([0.9, 0.0]).or_else(-1), 1)
+    assert_equal(kdt.nearest([0.4, 0.6]).or_else(-1), 4)
     seed(0)
     for dim in range(1, 5):
         var sizes: List[Int] = [1, 2, 5, 10, 50]
         for num_pts in sizes:
             var pts = random_real_array(num_pts, dim)
             # separate loops: the scale and the shift round separately (no FMA)
+            # SAFETY: The loops run over the size of `pts`, and the vector
+            # drawn for a coordinate has 1 entry.
             for i in range(pts.size):
                 pts.unsafe_set(i, pts.unsafe_get(i) * 20.0)
             for i in range(pts.size):
@@ -238,7 +235,7 @@ def test_kd_tree() raises:
                     while j > 0 and dist[order[j]] < dist[order[j - 1]]:
                         order.swap_elements(j, j - 1)
                         j -= 1
-                assert_equal(tree.nearest(sample).value(), order[0])
+                assert_equal(tree.nearest(sample).or_else(-1), order[0])
                 var ns: List[Int] = [1, 2, 5]
                 for n in ns:
                     var got = tree.nearest_n(sample, n)
@@ -262,8 +259,9 @@ def test_kd_tree_and_sort_edge_cases() raises:
         _ = asc_of([int_array(0, 3)])
     # entries 1.2e19 apart once overflowed the radix sort's span
     var a = int_array(3, 1)
-    a.unsafe_set(0, Scalar[DType.int](-6_000_000_000_000_000_000))
-    a.unsafe_set(1, Scalar[DType.int](6_000_000_000_000_000_000))
+    # SAFETY: `a` is `3 x 1`.
+    a.unsafe_set(0, Scalar[.int](-6_000_000_000_000_000_000))
+    a.unsafe_set(1, Scalar[.int](6_000_000_000_000_000_000))
     var perm = lexsort_rows(a)
     assert_equal(perm, [0, 2, 1])
 

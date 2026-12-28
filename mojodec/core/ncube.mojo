@@ -37,9 +37,10 @@ struct NCube(Copyable, Equatable, Movable, Writable):
             indices: Vertex indices, shape `(2,)*n`, or `(1,)` for a point.
 
         Raises:
-            If `indices` has another shape or a repeated vertex.
+            Error: If `indices` has another shape or a repeated vertex.
         """
         var n = indices.ndim
+        # SAFETY: `shape` has one entry for each of the `ndim` axes.
         for d in range(n):
             var len_d = Int(indices.shape.unsafe_get(d))
             if not (len_d == 2 or (n == 1 and len_d == 1)):
@@ -47,16 +48,21 @@ struct NCube(Copyable, Equatable, Movable, Writable):
         self.indices = indices.copy()
         if n < 2:
             var vs = List[Int]()
+            # SAFETY: `i` runs over `indices.size`.
             for i in range(indices.size):
                 vs.append(Int(indices.unsafe_get(i)))
             self.corner_simplex = Simplex(vs)
             return
         var corner = 0
+        # SAFETY: `i` runs over `indices.size`, and `corner` is one such `i`,
+        # or 0, which exists because each of the `n >= 2` axes has length 2.
         for i in range(1, indices.size):
             if indices.unsafe_get(i) < indices.unsafe_get(corner):
                 corner = i
         # flat C-order position: bit (n-1-d) is the coordinate along axis d
         var vs = List[Int]()
+        # SAFETY: `corner < 2^n`, the number of entries, since each axis has
+        # length 2; flipping one of its low `n` bits keeps it below `2^n`.
         vs.append(Int(indices.unsafe_get(corner)))
         var coord_sum = 0
         for d in range(n):
@@ -76,7 +82,7 @@ struct NCube(Copyable, Equatable, Movable, Writable):
             True if the orientations are opposite, False if they agree.
 
         Raises:
-            If the cubes do not have the same vertices.
+            Error: If the cubes do not have the same vertices.
         """
         if self.corner_simplex != other.corner_simplex:
             raise Error("NCube: cubes do not share the same vertices")

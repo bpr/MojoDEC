@@ -46,7 +46,7 @@ def eigsh(
         The eigenvalues ascending and the eigenvectors as columns.
 
     Raises:
-        As `molina.lanczos.eigsh`.
+        Error: As `molina.lanczos.eigsh`.
     """
     return molina_lanczos.eigsh(
         K, M, nev, sigma=sigma, tol=tol, ncv=ncv, max_restarts=max_restarts
@@ -81,7 +81,7 @@ def eigsh(
         The eigenvalues ascending and the eigenvectors as columns.
 
     Raises:
-        As `molina.lanczos.eigsh`.
+        Error: As `molina.lanczos.eigsh`.
     """
     return molina_lanczos.eigsh(
         K,
@@ -121,7 +121,7 @@ def eigsh(
         The eigenvalues ascending and the eigenvectors as columns.
 
     Raises:
-        As `molina.lanczos.eigsh`.
+        Error: As `molina.lanczos.eigsh`.
     """
     return molina_lanczos.eigsh(
         K, M, nev, sigma=sigma, tol=tol, ncv=ncv, max_restarts=max_restarts
@@ -170,8 +170,8 @@ def eigsh[
         The eigenpairs, eigenvectors of `K`'s input kind.
 
     Raises:
-        If `K` and `M` are on different complexes, or as the untyped
-        `eigsh`.
+        Error: If `K` and `M` are on different complexes, or as the untyped
+            `eigsh`.
     """
     comptime assert out_k == n - k and out_primal == (
         not primal
@@ -243,15 +243,16 @@ def eigsh[
         The eigenpairs, eigenvectors of `K`'s input kind.
 
     Raises:
-        If the operators are on different complexes, or as the untyped
-        `eigsh`.
+        Error: If the operators are on different complexes, or as the untyped
+            `eigsh`.
     """
     comptime assert out_k == n - k and out_primal == (
         not primal
     ), "eigsh: K and M must map a kind to its dual kind"
     var complex = _complex_of(K.complex, M.complex)
-    if deflate.complex and not deflate.complex.value().is_same(complex):
-        raise Error("eigsh: operands on different complexes")
+    if case .some(other) = deflate.complex:
+        if not other.is_same(complex):
+            raise Error("eigsh: operands on different complexes")
     return TypedEighResult[n, k, primal](
         eigsh(
             K.mat,
@@ -271,10 +272,11 @@ def _complex_of(
     a: Optional[SimplicialComplex], b: Optional[SimplicialComplex]
 ) raises -> SimplicialComplex:
     """The complex both operators were built on."""
-    if a and b and not a.value().is_same(b.value()):
-        raise Error("eigsh: operands on different complexes")
-    if a:
-        return a.value()
-    if b:
-        return b.value()
+    if case .some(first) = a:
+        if case .some(second) = b:
+            if not first.is_same(second):
+                raise Error("eigsh: operands on different complexes")
+        return first
+    if case .some(second) = b:
+        return second
     raise Error("eigsh: neither operator records its complex")

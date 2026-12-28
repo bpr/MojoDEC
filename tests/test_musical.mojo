@@ -40,6 +40,7 @@ def tets() raises -> SimplicialComplex:
 def constant_field(sc: SimplicialComplex, x: List[Float64]) raises -> RealArray:
     var n = sc.complex_dimension()
     var X = real_array(sc[n].num_simplices, len(x))
+    # SAFETY: `X` has `len(x)` columns.
     for t in range(rows_of(X)):
         for c in range(len(x)):
             X.unsafe_set(t * len(x) + c, x[c])
@@ -59,6 +60,7 @@ def test_pieces_sum_to_dual_volumes() raises:
                     assert_equal(P.edge(t, j), e)
                     total[e] += P.piece(t, j)
                     j += 1
+        # SAFETY: The complexes have their geometry: a dual volume per edge.
         for e in range(len(total)):
             assert_almost_equal(
                 total[e], sc[1].dual_volume.unsafe_get(e), atol=1e-14, rtol=0
@@ -101,6 +103,7 @@ def test_obtuse_mesh_has_negative_pieces() raises:
     var sc = obtuse()
     var w = well_centeredness(sc)
     var obtuse_count = 0
+    # SAFETY: The loops run over the arrays' own sizes.
     for i in range(w.size):
         if w.unsafe_get(i) < 0:
             obtuse_count += 1

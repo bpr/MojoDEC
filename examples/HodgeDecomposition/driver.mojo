@@ -17,28 +17,27 @@
 from std.random import seed
 from mojodec.core.utils import random_real_vector
 from mojodec import (
-    SimplicialComplex,
-    well_centered_fraction,
-    VTKField,
-    write_vtu,
     Cochain,
-    d,
-    delta,
+    SimplicialComplex,
+    VTKField,
     cg,
     cohomology_basis,
+    d,
+    delta,
     harmonic_basis,
     lsqr,
     read_mesh,
+    well_centered_fraction,
+    write_vtu,
 )
 from mojodec.core.utils import (
-    RealArray,
+    cols_of,
+    fget,
+    fset,
     norm2,
     real_array,
     rows_of,
-    cols_of,
     take_int_rows,
-    fget,
-    fset,
 )
 from mojodec.vis import pyplot, show_requested, simplex_quivers, triplot
 
@@ -98,6 +97,7 @@ def main() raises:
     # circumcentric DEC prefers well-centered meshes; this one is not, and
     # an obtuse pair of triangles can give an edge a negative dual length
     var negative = 0
+    # SAFETY: The complex has its geometry: a dual length per edge.
     for e in range(sc[1].num_simplices):
         if sc[1].dual_volume.unsafe_get(e) < 0:
             negative += 1
@@ -138,6 +138,7 @@ def main() raises:
     var h = hodge_decomposition(omega)[2].copy()
     var p = basis.periods(h)
     var diff = h.v.copy()
+    # SAFETY: `diff` and every harmonic 1-form have a value per edge.
     for j in range(len(H)):
         for t in range(diff.size):
             diff.unsafe_set(t, diff.unsafe_get(t) - p[j] * H[j].v.unsafe_get(t))

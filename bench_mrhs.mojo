@@ -1,13 +1,21 @@
-from mojodec import SimplicialComplex, SparseLDLT, FactorLayout, kuhn_grid, whitney_innerproduct, amd_ordering
+from mojodec import (
+    FactorLayout,
+    SimplicialComplex,
+    SparseLDLT,
+    kuhn_grid,
+    whitney_innerproduct,
+)
 from molina.sparse import CSRMatrix
-from mojodec.core.utils import probe_vector, real_array, fget, fset, real_vector
+from mojodec.core.utils import fget, fset, probe_vector, real_array, real_vector
 from std.time import perf_counter_ns
+
 
 def lap(sc: SimplicialComplex, k: Int) raises -> CSRMatrix:
     var A = whitney_innerproduct(sc, k)
     if k < sc.complex_dimension():
         A = A + sc[k].d.transpose() @ whitney_innerproduct(sc, k + 1) @ sc[k].d
     return A^
+
 
 def run(A: CSRMatrix, name: String, lay: FactorLayout, steps: Int) raises:
     var n = A.nrows
@@ -16,6 +24,8 @@ def run(A: CSRMatrix, name: String, lay: FactorLayout, steps: Int) raises:
         var B = real_array(n, m)
         for c in range(m):
             var b = probe_vector(n, UInt64(c + 3))
+            # SAFETY: `n` is the order of `A`, and the vectors have `n`
+            # entries.
             for i in range(n):
                 fset(B, i, c, b.unsafe_get(i))
         var best: Float64 = 1e30
@@ -35,7 +45,21 @@ def run(A: CSRMatrix, name: String, lay: FactorLayout, steps: Int) raises:
                 if x.unsafe_get(i) != fget(X, i, c):
                     bad += 1
         var singles = Float64(perf_counter_ns() - t1) / 1e6
-        print(name, lay, "refine", steps, "m", m, "block ms", best, "m singles ms", singles, "mismatches", bad)
+        print(
+            name,
+            lay,
+            "refine",
+            steps,
+            "m",
+            m,
+            "block ms",
+            best,
+            "m singles ms",
+            singles,
+            "mismatches",
+            bad,
+        )
+
 
 def main() raises:
     var A2 = lap(SimplicialComplex(kuhn_grid([300, 300])), 0)

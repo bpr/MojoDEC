@@ -23,10 +23,10 @@ from mojodec.core.subset import Subset
 from mojodec.core.utils import (
     IntArray,
     RealArray,
+    cols_of,
     int_array,
     real_array,
     rows_of,
-    cols_of,
 )
 from mojodec.routines.cube_array import cube_array_boundary
 from mojodec.routines.homology import (
@@ -107,8 +107,8 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             mesh: The cube mesh; its top cubes are the bitmap's set cells.
 
         Raises:
-            Never in practice; the cube array helpers raise only on
-            malformed arrays.
+            Error: Never in practice; the cube array helpers raise only on
+                malformed arrays.
         """
         self.mesh = mesh.copy()
         var N = mesh.dimension()
@@ -134,6 +134,8 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             self.levels.append(CubeLevel(a^, b^, d^))
         ref v = self.levels[0].cube_array
         self.vertices = real_array(rows_of(v), cols_of(v))
+        # SAFETY: `vertices` was made with the shape of `v`, a matrix, so both
+        # have `v.size` entries.
         for i in range(v.size):
             self.vertices.unsafe_set(i, Float64(Int(v.unsafe_get(i))))
 
@@ -151,11 +153,13 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             A reference to `levels[k]`.
 
         Raises:
-            If `k` is out of range.
+            Error: If `k` is out of range.
         """
         if k < 0 or k >= len(self.levels):
             raise Error("RegularCubeComplex: level index out of range")
-        return self.levels.unsafe_ptr()[unsafe_offset=k]
+        # SAFETY: `k` was checked against the length of `levels`, and the
+        # reference has the origin of the list's elements.
+        return self.levels.unsafe_ptr().unsafe_offset(k)[]
 
     def __len__(self) -> Int:
         """The number of levels.
@@ -193,7 +197,7 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             The star.
 
         Raises:
-            If `cells` does not belong to this complex.
+            Error: If `cells` does not belong to this complex.
         """
         return star_of(self, cells)
 
@@ -207,7 +211,7 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             The closure.
 
         Raises:
-            If `cells` does not belong to this complex.
+            Error: If `cells` does not belong to this complex.
         """
         return closure_of(self, cells)
 
@@ -221,7 +225,7 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             The link.
 
         Raises:
-            If `cells` does not belong to this complex.
+            Error: If `cells` does not belong to this complex.
         """
         return link_of(self, cells)
 
@@ -235,8 +239,8 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             The boundary, a closed set.
 
         Raises:
-            If `cells` does not belong to this complex or is not pure (a
-            lower cell is not a face of a top cell).
+            Error: If `cells` does not belong to this complex or is not pure (a
+                lower cell is not a face of a top cell).
         """
         return boundary_of(self, cells)
 
@@ -250,7 +254,7 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             The interior.
 
         Raises:
-            If `cells` does not belong to this complex or is not pure.
+            Error: If `cells` does not belong to this complex or is not pure.
         """
         return interior_of(self, cells)
 
@@ -264,7 +268,7 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             The boundary cells.
 
         Raises:
-            If the complex's operators are inconsistent.
+            Error: If the complex's operators are inconsistent.
         """
         return boundary_of(self)
 
@@ -275,7 +279,7 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             The interior cells.
 
         Raises:
-            If the complex's operators are inconsistent.
+            Error: If the complex's operators are inconsistent.
         """
         return interior_of(self)
 
@@ -289,7 +293,7 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             The cell count.
 
         Raises:
-            If `k` is outside `0..n`.
+            Error: If `k` is outside `0..n`.
         """
         return self[k].num_cubes()
 
@@ -303,7 +307,7 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             Primal (k-1)-cells.
 
         Raises:
-            If k = 0 or `cells` does not fit the complex.
+            Error: If k = 0 or `cells` does not fit the complex.
         """
         var k = cells.dim
         if k < 1:
@@ -320,7 +324,7 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             Primal (k+1)-cells.
 
         Raises:
-            If k = n or `cells` does not fit the complex.
+            Error: If k = n or `cells` does not fit the complex.
         """
         var k = cells.dim
         if k >= self.complex_dimension():
@@ -337,7 +341,7 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             Primal (k-1)-cells.
 
         Raises:
-            If k = 0 or `cells` does not fit the complex.
+            Error: If k = 0 or `cells` does not fit the complex.
         """
         var k = cells.dim
         if k < 1:
@@ -365,7 +369,7 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             loops, enclosed voids, and so on.
 
         Raises:
-            Never in practice.
+            Error: Never in practice.
         """
         return _betti_numbers(self.chain_complex())
 
@@ -379,7 +383,7 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             `b_0, ..., b_n` of the subcomplex.
 
         Raises:
-            If `cells` does not belong to the complex or is not closed.
+            Error: If `cells` does not belong to the complex or is not closed.
         """
         return _betti_numbers(self.chain_complex(), cells)
 
@@ -393,7 +397,7 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             `b_0, ..., b_n` of the pair (complex, `boundary_cells()`).
 
         Raises:
-            Never in practice.
+            Error: Never in practice.
         """
         return _relative_betti_numbers(
             self.chain_complex(), self.boundary_cells()
@@ -409,7 +413,7 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             `b_0, ..., b_n` of the pair.
 
         Raises:
-            If `sub` does not belong to the complex or is not closed.
+            Error: If `sub` does not belong to the complex or is not closed.
         """
         return _relative_betti_numbers(self.chain_complex(), sub)
 
@@ -422,7 +426,7 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             homology manifold.
 
         Raises:
-            Never in practice.
+            Error: Never in practice.
         """
         return _non_manifold_cells(self.chain_complex())
 
@@ -434,7 +438,7 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             True if `non_manifold_cells()` is empty.
 
         Raises:
-            Never in practice.
+            Error: Never in practice.
         """
         return self.non_manifold_cells().is_empty()
 
@@ -448,7 +452,7 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             `coboundary(k)` = `self[k].d`.
 
         Raises:
-            Never in practice; the levels' operators chain.
+            Error: Never in practice; the levels' operators chain.
         """
         var n = self.complex_dimension()
         var bs = List[CSRMatrix](capacity=n)

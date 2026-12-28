@@ -53,7 +53,7 @@ trait CellComplex:
             The cell count.
 
         Raises:
-            If `k` is outside `0..n`.
+            Error: If `k` is outside `0..n`.
         """
         ...
 
@@ -67,7 +67,7 @@ trait CellComplex:
             Primal (k-1)-cells.
 
         Raises:
-            If k = 0 or `cells` does not fit the complex.
+            Error: If k = 0 or `cells` does not fit the complex.
         """
         ...
 
@@ -81,7 +81,7 @@ trait CellComplex:
             Primal (k+1)-cells.
 
         Raises:
-            If k = n or `cells` does not fit the complex.
+            Error: If k = n or `cells` does not fit the complex.
         """
         ...
 
@@ -95,7 +95,7 @@ trait CellComplex:
             Primal (k-1)-cells.
 
         Raises:
-            If k = 0 or `cells` does not fit the complex.
+            Error: If k = 0 or `cells` does not fit the complex.
         """
         ...
 
@@ -118,8 +118,8 @@ struct CellSet(Copyable, Equatable, Movable, Sized, Writable):
             levels: Primal subsets of k-cells for k = 0 to n, in order.
 
         Raises:
-            If `levels` is empty, a subset is dual, or the dimensions do not
-            run `0..n`.
+            Error: If `levels` is empty, a subset is dual, or the dimensions do
+                not run `0..n`.
         """
         if len(levels) == 0:
             raise Error("CellSet: no levels")
@@ -127,11 +127,7 @@ struct CellSet(Copyable, Equatable, Movable, Sized, Writable):
         for k in range(len(levels)):
             ref s = levels[k]
             if s.primality().is_dual() or s.dim != k or s.n != n:
-                raise Error(
-                    String(
-                        "CellSet: level ", k, " is not a set of ", k, "-cells"
-                    )
-                )
+                raise Error(t"CellSet: level {k} is not a set of {k}-cells")
         self.levels = levels^
 
     @staticmethod
@@ -148,7 +144,7 @@ struct CellSet(Copyable, Equatable, Movable, Sized, Writable):
             A set with no cells.
 
         Raises:
-            If `cx` reports no cell counts.
+            Error: If `cx` reports no cell counts.
         """
         var n = cx.complex_dimension()
         var levels = List[Subset](capacity=n + 1)
@@ -170,7 +166,7 @@ struct CellSet(Copyable, Equatable, Movable, Sized, Writable):
             A set with every cell.
 
         Raises:
-            If `cx` reports no cell counts.
+            Error: If `cx` reports no cell counts.
         """
         var out = Self.empty(cx)
         for k in range(len(out.levels)):
@@ -191,7 +187,7 @@ struct CellSet(Copyable, Equatable, Movable, Sized, Writable):
             The set of top cells.
 
         Raises:
-            If `cx` reports no cell counts.
+            Error: If `cx` reports no cell counts.
         """
         var out = Self.empty(cx)
         var n = len(out.levels) - 1
@@ -216,17 +212,13 @@ struct CellSet(Copyable, Equatable, Movable, Sized, Writable):
             The set of those cells.
 
         Raises:
-            If `dim` or an index is out of range.
+            Error: If `dim` or an index is out of range.
         """
         var out = Self.empty(cx)
         if dim < 0 or dim >= len(out.levels):
             raise Error(
-                String(
-                    "cells: ",
-                    dim,
-                    "-cells given, but the complex has dimension ",
-                    len(out.levels) - 1,
-                )
+                t"cells: {dim}-cells given, but the complex has dimension"
+                t" {len(out.levels) - 1}"
             )
         for i in indices:
             out._add(dim, i)
@@ -252,18 +244,14 @@ struct CellSet(Copyable, Equatable, Movable, Sized, Writable):
             The set of those cells.
 
         Raises:
-            If `cells` has more dimensions than `cx` or an index is out of
-            range.
+            Error: If `cells` has more dimensions than `cx` or an index is out
+                of range.
         """
         var out = Self.empty(cx)
         if len(cells) > len(out.levels):
             raise Error(
-                String(
-                    "cells: ",
-                    len(cells),
-                    " dimensions given, but the complex has ",
-                    len(out.levels),
-                )
+                t"cells: {len(cells)} dimensions given, but the complex has"
+                t" {len(out.levels)}"
             )
         for k in range(len(cells)):
             for i in cells[k]:
@@ -285,7 +273,7 @@ struct CellSet(Copyable, Equatable, Movable, Sized, Writable):
             The set with `cells` at dimension k and nothing elsewhere.
 
         Raises:
-            If `cells` is dual or does not fit `cx`.
+            Error: If `cells` is dual or does not fit `cx`.
         """
         var out = Self.empty(cx)
         out._check_level(cells)
@@ -304,7 +292,7 @@ struct CellSet(Copyable, Equatable, Movable, Sized, Writable):
             The set with `s` alone.
 
         Raises:
-            If `s` has the wrong dimension or is not in `sc`.
+            Error: If `s` has the wrong dimension or is not in `sc`.
         """
         var k = len(s) - 1
         if k < 0 or k >= len(sc):
@@ -325,7 +313,7 @@ struct CellSet(Copyable, Equatable, Movable, Sized, Writable):
             The set of those simplices.
 
         Raises:
-            If a simplex has the wrong dimension or is not in `sc`.
+            Error: If a simplex has the wrong dimension or is not in `sc`.
         """
         var out = Self.empty(sc)
         for ref s in simplices:
@@ -353,18 +341,15 @@ struct CellSet(Copyable, Equatable, Movable, Sized, Writable):
             A reference to the subset of k-cells.
 
         Raises:
-            If `k` is out of range.
+            Error: If `k` is out of range.
         """
         if k < 0 or k >= len(self.levels):
             raise Error(
-                String(
-                    "CellSet: dimension ",
-                    k,
-                    " out of range 0..",
-                    len(self.levels) - 1,
-                )
+                t"CellSet: dimension {k} out of range 0..{len(self.levels) - 1}"
             )
-        return self.levels.unsafe_ptr()[unsafe_offset=k]
+        # SAFETY: `k` was checked against the length of `levels`, and the
+        # reference has the origin of the list's elements.
+        return self.levels.unsafe_ptr().unsafe_offset(k)[]
 
     def __len__(self) -> Int:
         """The number of cells in the set, of all dimensions.
@@ -451,7 +436,7 @@ struct CellSet(Copyable, Equatable, Movable, Sized, Writable):
             The simplices, sorted and with parity 0.
 
         Raises:
-            If the set does not belong to `sc`.
+            Error: If the set does not belong to `sc`.
         """
         self.check_complex(sc)
         var out = List[Simplex]()
@@ -511,7 +496,7 @@ struct CellSet(Copyable, Equatable, Movable, Sized, Writable):
             A new set.
 
         Raises:
-            If the sets belong to differently shaped complexes.
+            Error: If the sets belong to differently shaped complexes.
         """
         self._check_same(other)
         var out = self.copy()
@@ -529,7 +514,7 @@ struct CellSet(Copyable, Equatable, Movable, Sized, Writable):
             A new set.
 
         Raises:
-            If the sets belong to differently shaped complexes.
+            Error: If the sets belong to differently shaped complexes.
         """
         self._check_same(other)
         var out = self.copy()
@@ -547,7 +532,7 @@ struct CellSet(Copyable, Equatable, Movable, Sized, Writable):
             A new set.
 
         Raises:
-            If the sets belong to differently shaped complexes.
+            Error: If the sets belong to differently shaped complexes.
         """
         self._check_same(other)
         var out = self.copy()
@@ -569,23 +554,17 @@ struct CellSet(Copyable, Equatable, Movable, Sized, Writable):
             cx: The complex.
 
         Raises:
-            If the set does not fit `cx`.
+            Error: If the set does not fit `cx`.
         """
         var n = cx.complex_dimension()
         if len(self.levels) != n + 1:
             raise Error(
-                String(
-                    "cells: a set for dimension ",
-                    len(self.levels) - 1,
-                    ", but the complex has dimension ",
-                    n,
-                )
+                t"cells: a set for dimension {len(self.levels) - 1}, but the"
+                t" complex has dimension {n}"
             )
         for k in range(n + 1):
             if self.levels[k].size != cx.num_cells(k):
-                raise Error(
-                    String("cells: ", k, "-cell count differs from the complex")
-                )
+                raise Error(t"cells: {k}-cell count differs from the complex")
 
     def _check_level(self, s: Subset) raises:
         if (
@@ -603,7 +582,7 @@ struct CellSet(Copyable, Equatable, Movable, Sized, Writable):
 
     def _add(mut self, k: Int, i: Int) raises:
         if i < 0 or i >= self.levels[k].size:
-            raise Error(String("cells: no ", k, "-cell with index ", i))
+            raise Error(t"cells: no {k}-cell with index {i}")
         self.levels[k].add(i)
 
 
@@ -623,17 +602,20 @@ def cells_in_rows(A: CSRMatrix, rows: Subset, dim: Int) raises -> Subset:
         A primal subset of `A.ncols` cells of dimension `dim`.
 
     Raises:
-        If `A` does not have one row per cell of `rows`'s kind.
+        Error: If `A` does not have one row per cell of `rows`'s kind.
     """
     _check_rows(A, rows)
     var out = Subset(dim, rows.n, Primality.PRIMAL, A.ncols)
+    # SAFETY: `_check_rows` matched `A.nrows` to `rows.size`, so `i < A.nrows`
+    # and `indptr`, of `A.nrows + 1` entries, holds `i + 1`. `CSRMatrix` keeps
+    # the row pointers within `indices` and `data`, which have equal lengths.
     var ip = A.indptr.unsafe_ptr()
     var ix = A.indices.unsafe_ptr()
     var dv = A.data.unsafe_ptr()
     for i in rows.indices():
-        for p in range(ip[unsafe_offset=i], ip[unsafe_offset=i + 1]):
-            if dv[unsafe_offset=p] != 0:
-                out._set(ix[unsafe_offset=p])
+        for p in range(ip.unsafe_offset(i)[], ip.unsafe_offset(i + 1)[]):
+            if dv.unsafe_offset(p)[] != 0:
+                out._set(ix.unsafe_offset(p)[])
     return out^
 
 
@@ -649,18 +631,21 @@ def cells_once_in_rows(A: CSRMatrix, rows: Subset, dim: Int) raises -> Subset:
         A primal subset of `A.ncols` cells of dimension `dim`.
 
     Raises:
-        If `A` does not have one row per cell of `rows`'s kind.
+        Error: If `A` does not have one row per cell of `rows`'s kind.
     """
     _check_rows(A, rows)
     var once = Subset(dim, rows.n, Primality.PRIMAL, A.ncols)
     var twice = once.copy()
+    # SAFETY: `_check_rows` matched `A.nrows` to `rows.size`, so `i < A.nrows`
+    # and `indptr`, of `A.nrows + 1` entries, holds `i + 1`. `CSRMatrix` keeps
+    # the row pointers within `indices` and `data`, which have equal lengths.
     var ip = A.indptr.unsafe_ptr()
     var ix = A.indices.unsafe_ptr()
     var dv = A.data.unsafe_ptr()
     for i in rows.indices():
-        for p in range(ip[unsafe_offset=i], ip[unsafe_offset=i + 1]):
-            if dv[unsafe_offset=p] != 0:
-                var j = ix[unsafe_offset=p]
+        for p in range(ip.unsafe_offset(i)[], ip.unsafe_offset(i + 1)[]):
+            if dv.unsafe_offset(p)[] != 0:
+                var j = ix.unsafe_offset(p)[]
                 if j in once:
                     twice._set(j)
                 else:
@@ -671,13 +656,6 @@ def cells_once_in_rows(A: CSRMatrix, rows: Subset, dim: Int) raises -> Subset:
 def _check_rows(A: CSRMatrix, rows: Subset) raises:
     if rows.primality().is_dual() or A.nrows != rows.size:
         raise Error(
-            String(
-                "cells: ",
-                rows.size,
-                " ",
-                rows.dim,
-                "-cells, but the incidence matrix has ",
-                A.nrows,
-                " rows",
-            )
+            t"cells: {rows.size} {rows.dim}-cells, but the incidence matrix has"
+            t" {A.nrows} rows"
         )

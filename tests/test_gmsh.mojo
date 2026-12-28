@@ -1,7 +1,7 @@
 from std.testing import (
     TestSuite,
-    assert_equal,
     assert_almost_equal,
+    assert_equal,
     assert_false,
     assert_raises,
     assert_true,
@@ -44,6 +44,8 @@ def test_formats_agree() raises:
             var m = read_gmsh(DIR + name + "_" + fmt + ".msh")
             assert_equal(rows_of(m.vertices), rows_of(ref_.vertices))
             assert_equal(cols_of(m.vertices), cols_of(ref_.vertices))
+            # SAFETY: The shapes of the arrays compared are checked before each
+            # loop.
             for i in range(m.vertices.size):
                 assert_almost_equal(
                     m.vertices.unsafe_get(i),
@@ -167,6 +169,8 @@ def test_cube() raises:
     assert_equal(cols_of(msh.vertices), 3)
     var sc = SimplicialComplex(msh.mesh())
     var total: Float64 = 0
+    # SAFETY: The complex has its geometry: a volume per tetrahedron and an
+    # area per triangle, and `faces` holds triangles.
     for t in range(sc[3].num_simplices):
         total += sc[3].primal_volume.unsafe_get(t)
     assert_almost_equal(abs(total), 1.0, atol=1e-14, rtol=0)
@@ -236,9 +240,10 @@ def test_numbering_warning() raises:
     var nv = rows_of(mesh.vertices)
     assert_equal(_numbering_warning("grid.msh", mesh.elements, nv), "")
     var scrambled = mesh.elements.copy()
+    # SAFETY: The loops run over the size of the array they change.
     for i in range(scrambled.size):
         var v = Int(scrambled.unsafe_get(i))
-        scrambled.unsafe_set(i, Scalar[DType.int](v * 7919 % nv))
+        scrambled.unsafe_set(i, Scalar[.int](v * 7919 % nv))
     var message = _numbering_warning("grid.msh", scrambled, nv)
     assert_true("vertex numbering of grid.msh is scattered" in message)
     assert_true("reorder_vertices()" in message)
@@ -247,7 +252,7 @@ def test_numbering_warning() raises:
     var few = small.elements.copy()
     var n = rows_of(small.vertices)
     for i in range(few.size):
-        few.unsafe_set(i, Scalar[DType.int](Int(few.unsafe_get(i)) * 7 % n))
+        few.unsafe_set(i, Scalar[.int](Int(few.unsafe_get(i)) * 7 % n))
     assert_equal(_numbering_warning("small.msh", few, n), "")
     # warn=False reads the same mesh
     var a = read_gmsh(DIR + "cube_v41.msh")
@@ -324,7 +329,7 @@ def test_node_tag_gaps() raises:
         for missing in [tags[1] - 1, 1, tags[3] + 1, 0]:
             _write(_two_triangles(tags, missing))
             with assert_raises(
-                contains=String("element uses unknown node ", missing)
+                contains=String(t"element uses unknown node {missing}")
             ):
                 _ = read_gmsh(TMP)
 
@@ -353,7 +358,7 @@ def _random_rows(
     entry is 0."""
     var rows = List[Int]()
 
-    @always_inline
+    @inline(.always)
     def next(mut seed: UInt64, below: Int) -> Int:
         seed = seed * 6364136223846793005 + 1442695040888963407
         return Int((seed >> 33) % UInt64(below))
@@ -511,7 +516,7 @@ def test_numbering_parallel() raises:
         var missing = 10_000_000_000 if sparse else 1_000_000
         _write(_grid_text(tag, m, [30_000, 10_000], missing))
         with assert_raises(
-            contains=String("element uses unknown node ", missing + 10_000)
+            contains=String(t"element uses unknown node {missing + 10_000}")
         ):
             _ = read_gmsh(TMP)
 
@@ -522,7 +527,7 @@ def _digest(raw: _Raw) -> List[Int]:
     out.append(len(raw.node_tags))
     out.extend(raw.node_tags.copy())
     for x in raw.coords:
-        out.append(Int(bitcast[DType.int64](x)))
+        out.append(Int(bitcast[.int64](x)))
     for ref b in raw.blocks:
         out.append(b.type)
         out.append(len(b.physical))
@@ -580,11 +585,11 @@ def test_parallel_parse_agrees() raises:
         good.replace("$EndElements\n", ""),
     ]
     for i in range(len(texts)):
-        assert_true(i == 0 or texts[i] != good, String("text ", i))
+        assert_true(i == 0 or texts[i] != good, String(t"text {i}"))
         _write(texts[i])
         var r = _parse_both(TMP)
-        assert_equal(r[0], r[1], String("text ", i))
-        assert_equal(r[0].startswith("error"), i >= 5, String("text ", i))
+        assert_equal(r[0], r[1], String(t"text {i}"))
+        assert_equal(r[0].startswith("error"), i >= 5, String(t"text {i}"))
 
 
 def main() raises:

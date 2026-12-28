@@ -1,8 +1,8 @@
 from std.random import random_float64, seed
 from std.testing import (
     TestSuite,
-    assert_equal,
     assert_almost_equal,
+    assert_equal,
     assert_false,
     assert_raises,
     assert_true,
@@ -14,7 +14,7 @@ from mojodec.core.iarray import IArray
 from mojodec.core.simplex import Simplex
 from mojodec.core.simplicial_complex import SimplicialComplex
 from molina.sparse import CSRMatrix
-from mojodec.core.utils import iget, row_list, rows_of, cols_of
+from mojodec.core.utils import cols_of, row_list, rows_of
 from mojodec.routines.io.arrayio import (
     ArrayFormat,
     SparseFormat,
@@ -102,6 +102,7 @@ def test_exactness_faces_boundary() raises:
             for r in range(cell_data.num_simplices):
                 var s = Simplex(row_list(cell_data.simplices, r))
                 var s_index = cell_data.simplex_to_index(s)
+                # SAFETY: There is a parity per cell.
                 var parity = Int(cell_data.simplex_parity.unsafe_get(r))
                 for f in s.boundary():
                     var f_index = face_data.simplex_to_index(f)
@@ -121,6 +122,7 @@ def test_geometry_on_meshes() raises:
         # dual volumes of vertices partition the total (n-)volume
         var total_primal: Float64 = 0
         var total_dual: Float64 = 0
+        # SAFETY: The complexes have their geometry: a volume per simplex.
         for j in range(sc[n].num_simplices):
             total_primal += abs(sc[n].primal_volume.unsafe_get(j))
         for j in range(sc[0].num_simplices):
@@ -141,37 +143,41 @@ def test_dense_roundtrip() raises:
     var formats: List[ArrayFormat] = [.BINARY, .ASCII, .BASIC]
     for ref sh in shapes:
         # IArrays, of any rank (RealArray is rank 1 or 2)
-        var A = IArray[DType.float64].zeros(sh.copy())
+        var A = IArray[.float64].zeros(sh.copy())
+        # SAFETY: What is read back has the dims in the file, those of the
+        # array written.
         for j in range(A.size):
             A.unsafe_set(j, random_float64(0, 1))
-        var Ai = IArray[DType.int32].zeros(sh.copy())
+        var Ai = IArray[.int32].zeros(sh.copy())
         for j in range(Ai.size):
             Ai.unsafe_set(j, Int32(j * 7 - 3))
         for ref fmt in formats:
             if fmt == ArrayFormat.BASIC and len(sh) > 2:
                 continue
             write_array(TMP, A, fmt)
-            var B = read_array[DType.float64](TMP)
+            var B = read_array[.float64](TMP)
             for j in range(A.size):
                 # every format round-trips doubles exactly
                 assert_equal(A.unsafe_get(j), B.unsafe_get(j))
             write_array(TMP, Ai, fmt)
-            var Bi = read_array[DType.int32](TMP)
+            var Bi = read_array[.int32](TMP)
             for j in range(Ai.size):
                 assert_equal(Ai.unsafe_get(j), Bi.unsafe_get(j))
 
 
 def test_int64_precision() raises:
     # integers above 2^53 do not survive a trip through Float64
-    var A = IArray[DType.int64].zeros(3)
+    var A = IArray[.int64].zeros(3)
+    # SAFETY: `A` has 3 entries, and what is read back has the dims in the
+    # file, those of `A`.
     A.unsafe_set(0, Int64(1) << 62)
     A.unsafe_set(1, (Int64(1) << 53) + 1)
     A.unsafe_set(2, -((Int64(1) << 60) + 7))
     var formats: List[ArrayFormat] = [.BINARY, .ASCII, .BASIC]
     for fmt in formats:
         write_array(TMP, A, fmt)
-        var B = read_array[DType.int64](TMP)
-        var C = read_array[DType.int](TMP)
+        var B = read_array[.int64](TMP)
+        var C = read_array[.int](TMP)
         for j in range(3):
             assert_equal(B.unsafe_get(j), A.unsafe_get(j))
             assert_equal(Int64(C.unsafe_get(j)), A.unsafe_get(j))
@@ -179,8 +185,10 @@ def test_int64_precision() raises:
 
 def test_binary_conversions() raises:
     # stored float32 and int32 read as float64 and int; float64 as int32
-    var F = IArray[DType.float32].zeros(2, 2)
-    var I = IArray[DType.int32].zeros(4)
+    var F = IArray[.float32].zeros(2, 2)
+    var I = IArray[.int32].zeros(4)
+    # SAFETY: `F` and `I` have 4 entries, and what is read back has the dims in
+    # the file, those of the array written.
     for j in range(4):
         F.unsafe_set(j, Float32(j) + 0.5)
         I.unsafe_set(j, Int32(-j * 1000))
@@ -188,7 +196,7 @@ def test_binary_conversions() raises:
     var Fd = read_array(TMP)
     assert_equal(Fd.unsafe_get(3), 3.5)
     write_array(TMP, I)
-    var Ii = read_array[DType.int](TMP)
+    var Ii = read_array[.int](TMP)
     assert_equal(Int(Ii.unsafe_get(3)), -3000)
     var Ifl = read_array(TMP)
     assert_equal(Ifl.unsafe_get(2), -2000.0)
@@ -251,6 +259,8 @@ def test_text_floats_roundtrip_exactly() raises:
         -2.5e-300,
     ]
     var a = real_vector(len(values))
+    # SAFETY: `a` has an entry per value, and `b` the dims in the file, those
+    # of `a`.
     for i in range(len(values)):
         a.unsafe_set(i, values[i])
     var formats: List[ArrayFormat] = [.ASCII, .BASIC]
@@ -316,9 +326,7 @@ def test_scan_numbers_match_atof() raises:
     for t in tokens:
         var x = r.float_()
         var y = atof(t)
-        assert_equal(
-            bitcast[DType.uint64](x), bitcast[DType.uint64](y), String(t)
-        )
+        assert_equal(bitcast[.uint64](x), bitcast[.uint64](y), String(t))
     # integers: signs, 15 digits (one pass), 18 and 19 digits
     var ints: List[Int] = [0, -0, 7, -42, 999999999999999999, -(10**18) - 3]
     var itext = String("+5 ")
@@ -391,8 +399,8 @@ def test_parse_numbers_match_reader() raises:
         var r = ByteReader(data^, "test")
         for t in some:
             assert_equal(
-                bitcast[DType.uint64](parsed.float_()),
-                bitcast[DType.uint64](r.float_()),
+                bitcast[.uint64](parsed.float_()),
+                bitcast[.uint64](r.float_()),
                 t,
             )
     # integers, keeping the last 2 of each row of 3
@@ -423,6 +431,7 @@ def test_mesh_roundtrip() raises:
     var mesh = read_mesh("tests/meshes/sphere3.xml")
     write_mesh("/tmp/mojodec_mesh_test.xml", mesh, .BASIC)
     var back = read_mesh("/tmp/mojodec_mesh_test.xml")
+    # SAFETY: `back` has the shapes in the files, those of `mesh`.
     for j in range(mesh.elements.size):
         assert_equal(mesh.elements.unsafe_get(j), back.elements.unsafe_get(j))
     for j in range(mesh.vertices.size):
@@ -446,17 +455,19 @@ def test_hostile_dims_and_narrow_types() raises:
     with assert_raises(contains="negative dims"):
         _ = read_array(TMP)
     # a float32 that Mojo prints with a digit too few
-    var A = IArray[DType.float32].zeros(1, 1)
-    A.unsafe_set(0, bitcast[DType.float32](UInt32(4274181095)))
+    var A = IArray[.float32].zeros(1, 1)
+    # SAFETY: `A` has 1 entry, as has `B`, read back, and `C` has one per line
+    # of the file, 2 of them.
+    A.unsafe_set(0, bitcast[.float32](UInt32(4274181095)))
     var formats: List[ArrayFormat] = [.ASCII, .BASIC]
     for fmt in formats:
         write_array(TMP, A, fmt)
-        var B = read_array[DType.float32](TMP)
-        assert_equal(bitcast[DType.uint32](B.unsafe_get(0)), UInt32(4274181095))
+        var B = read_array[.float32](TMP)
+        assert_equal(bitcast[.uint32](B.unsafe_get(0)), UInt32(4274181095))
     # integers past 2^53 through loadtxt
     with open(TMP, "w") as f:
         f.write("9007199254740993\n-9007199254740995\n")
-    var C = loadtxt[DType.int](TMP)
+    var C = loadtxt[.int](TMP)
     assert_equal(Int(C.unsafe_get(0)), 9007199254740993)
     assert_equal(Int(C.unsafe_get(1)), -9007199254740995)
 
@@ -545,6 +556,30 @@ def test_readers_refuse_invalid_utf8() raises:
     )
     with assert_raises():
         _ = read_ply(ply)
+
+
+def test_binary_into_checks_the_range() raises:
+    var out = IArray[.int32].zeros(4)
+    var bytes = List[Byte](length=16, fill=0)
+    var r = ByteReader(bytes^, "test")
+    with assert_raises(contains="too small"):
+        r.binary_into(out, -1, 2)
+    with assert_raises(contains="too small"):
+        r.binary_into(out, 0, -1)
+    with assert_raises(contains="too small"):
+        r.binary_into(out, 2, 3)
+    var reals = real_vector(2)
+    with assert_raises(contains="too small"):
+        r.binary_into(reals, 1, -1)
+    r.binary_into(out, 0, 4)
+    with assert_raises(contains="ends early"):
+        r.binary_into(out, 0, 1)
+
+
+def test_rank_0_arrays() raises:
+    var a = IArray[.int32](List[Int](), values=[7])
+    with assert_raises(contains="rank 1 or 2"):
+        write_array("build/rank0.arr", a, format=.BASIC)
 
 
 def main() raises:

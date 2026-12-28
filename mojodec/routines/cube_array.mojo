@@ -14,19 +14,20 @@ from molina.sparse import CSRMatrix
 from mojodec.routines.simplex_array import FacesAndBoundary
 from mojodec.core.utils import (
     IntArray,
+    cols_of,
     compare_rows,
     int_array,
     int_vector,
     lexsort_rows,
     rows_of,
-    cols_of,
 )
 
 
 def cube_array_search(
     k_face_array: IntArray, k_faces: IntArray
 ) raises -> IntArray:
-    """Row indices in `k_face_array` of the cubes stored in the rows of `k_faces`.
+    """Row indices in `k_face_array` of the cubes stored in the rows of
+    `k_faces`.
 
     ```mojo
     # k_face_array = [[0,0,0],[0,0,1],[0,1,0],[1,0,1]], k_faces = [[0,1,0],[0,0,1]]
@@ -42,7 +43,7 @@ def cube_array_search(
         `k_face_array`.
 
     Raises:
-        If either array is not 2-D, their column counts differ, or a cube
+        Error: If either array is not 2-D, their column counts differ, or a cube
             of `k_faces` is not in `k_face_array`.
     """
     if k_face_array.ndim != 2 or k_faces.ndim != 2:
@@ -52,6 +53,7 @@ def cube_array_search(
     var c = cols_of(k_face_array)
     # mixed-radix code of each row, radix = column maximum + 1
     var radix = List[Int](length=c, fill=1)
+    # SAFETY: `k_face_array` has `c` columns.
     for i in range(rows_of(k_face_array)):
         for j in range(c):
             radix[j] = max(
@@ -61,6 +63,8 @@ def cube_array_search(
     for i in range(rows_of(k_face_array)):
         lookup[_code(k_face_array, i, radix)] = i
     var out = int_vector(rows_of(k_faces))
+    # SAFETY: `k_faces` has as many columns as `k_face_array`, `c`, and `out`
+    # has one entry for each of its rows.
     for i in range(rows_of(k_faces)):
         for j in range(c):
             var x = Int(k_faces.unsafe_get(i * c + j))
@@ -69,7 +73,7 @@ def cube_array_search(
         var key = _code(k_faces, i, radix)
         if key not in lookup:
             raise Error("cube_array_search: cube not found")
-        out.unsafe_set(i, Scalar[DType.int](lookup[key]))
+        out.unsafe_set(i, Scalar[.int](lookup[key]))
     return out^
 
 
@@ -89,8 +93,16 @@ def cube_array_boundary(cubes: IntArray, dim: Int) raises -> FacesAndBoundary:
         `num_faces x num_cubes` boundary matrix.
 
     Raises:
-        Does not raise in practice.
+        Error: If `cubes` is not 2-D, `dim` is not in `1..N`, or an axis is not
+            in `0..N-1`.
     """
+    if cubes.ndim != 2:
+        raise Error("cube_array_boundary: expected a rank 2 array")
+    if dim < 1 or 2 * dim > cols_of(cubes):
+        raise Error(
+            t"cube_array_boundary: rows of {cols_of(cubes)} entries do not hold"
+            t" {dim}-cubes"
+        )
     var cube_dim = dim
     var width = cols_of(cubes)
     var top_dim = width - cube_dim
@@ -100,6 +112,18 @@ def cube_array_boundary(cubes: IntArray, dim: Int) raises -> FacesAndBoundary:
     var faces = int_array(num_faces, fw)
     var owner = List[Int](length=num_faces, fill=0)
     var sign = List[Float64](length=num_faces, fill=0)
+    # SAFETY: `cubes` has rows of `width` entries.
+    for r in range(num_cubes):
+        for j in range(top_dim, width):
+            var axis = Int(cubes.unsafe_get(r * width + j))
+            if axis < 0 or axis >= top_dim:
+                raise Error(
+                    t"cube_array_boundary: axis {axis} of cube {r} is outside"
+                    t" 0..{top_dim - 1}"
+                )
+    # SAFETY: `faces` has a row of `fw = width - 1` entries for each
+    # `(i, side, r)`, and `cubes` has rows of `width`, whose last `dim` entries
+    # were just checked to be below `top_dim <= fw`.
     for i in range(cube_dim):
         var drop = top_dim + i
         for side in range(2):
@@ -134,6 +158,8 @@ def cube_array_boundary(cubes: IntArray, dim: Int) raises -> FacesAndBoundary:
         cols.append(owner[p])
         vals.append(sign[p])
     var unique_faces = int_array(len(unique_rows), fw)
+    # SAFETY: `unique_faces` has a row for each entry of `unique_rows`, and
+    # these are rows of `faces`.
     for i in range(len(unique_rows)):
         for j in range(fw):
             unique_faces.unsafe_set(
@@ -146,6 +172,7 @@ def cube_array_boundary(cubes: IntArray, dim: Int) raises -> FacesAndBoundary:
 def _code(a: IntArray, i: Int, radix: List[Int]) -> Int:
     var c = len(radix)
     var key = 0
+    # SAFETY: The caller passes a row of `a`, which has `len(radix)` columns.
     for j in range(c):
         key = key * radix[j] + Int(a.unsafe_get(i * c + j))
     return key

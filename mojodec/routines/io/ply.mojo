@@ -16,8 +16,6 @@ the `face` element, skipping every other property and element. Polygons
 with more than three vertices are split into fans of triangles.
 """
 
-from std.sys import size_of
-
 
 from mojodec.core.iarray import IArray
 from mojodec.core.mesh import SimplicialMesh
@@ -94,14 +92,13 @@ def read_ply(path: String) raises -> SimplicialMesh:
         The mesh: vertices with 2 or 3 columns, and the faces as triangles.
 
     Raises:
-        If the file cannot be opened; does not start with `ply` or has no
-        `end_header`; has a malformed header line, an unsupported format
-        or property type, a negative element count, a `property` line
-        before any `element`, or truncated data; has no
-        vertices, or vertices without `x` and `y`; has no `face` element,
-        faces without a `vertex_indices` list, or a face with fewer than 3
-        vertices or an out-of-range index; or `SimplicialMesh` rejects
-        the result.
+        Error: If the file cannot be opened; does not start with `ply` or has no
+            `end_header`; has a malformed header line, an unsupported format or
+            property type, a negative element count, a `property` line before
+            any `element`, or truncated data; has no vertices, or vertices
+            without `x` and `y`; has no `face` element, faces without a
+            `vertex_indices` list, or a face with fewer than 3 vertices or an
+            out-of-range index; or `SimplicialMesh` rejects the result.
     """
     var reader = ByteReader.open(path, "read_ply")
     var header = _Header(reader.data)
@@ -122,16 +119,18 @@ def read_ply(path: String) raises -> SimplicialMesh:
                 for ref prop in element.properties:
                     _skip(reader, ascii, prop)
     if rows_of(vertices) == 0:
-        raise Error("read_ply: no vertex element in " + path)
+        raise Error(t"read_ply: no vertex element in {path}")
     if not have_faces:
-        raise Error("read_ply: no face element in " + path)
+        raise Error(t"read_ply: no face element in {path}")
     var elements = int_array(len(triangles) // 3, 3)
     var nv = rows_of(vertices)
+    # SAFETY: `_read_faces` appends three indices per triangle, so `elements`
+    # has exactly `len(triangles)` entries.
     for i in range(len(triangles)):
         var v = triangles.unsafe_get(i)
         if v < 0 or v >= nv:
             raise Error("read_ply: face vertex index out of range")
-        elements.unsafe_set(i, Scalar[DType.int](v))
+        elements.unsafe_set(i, Scalar[.int](v))
     return SimplicialMesh(vertices, elements)
 
 
@@ -154,8 +153,8 @@ def write_ply(
         format: `ASCII` or `BINARY` (`binary_little_endian`).
 
     Raises:
-        If `vertices` is not `N x 2` or `N x 3`, `triangles` is not
-        `M x 3`, or the file cannot be written.
+        Error: If `vertices` is not `N x 2` or `N x 3`, `triangles` is not `M x
+            3`, or the file cannot be written.
     """
     if vertices.ndim != 2 or cols_of(vertices) < 2 or cols_of(vertices) > 3:
         raise Error("write_ply: vertices must be N x 2 or N x 3")
@@ -178,6 +177,8 @@ def write_ply(
         f.write(header)
         if format == PlyFormat.ASCII:
             var text = String()
+            # SAFETY: `k < E` and `v < nv` index `vertices`, `nv x E`, and
+            # `triangles` is `nt x 3`, both checked above.
             for v in range(nv):
                 for k in range(3):
                     var x: Float64 = (
@@ -198,6 +199,8 @@ def write_ply(
             f.write(text)
         else:
             var bytes = List[Byte](capacity=24 * nv + 13 * nt)
+            # SAFETY: As in the text format, over `nv x E` vertices and
+            # `nt x 3` triangles.
             for v in range(nv):
                 for k in range(3):
                     var x: Float64 = (
@@ -292,61 +295,67 @@ struct _Header(Movable):
             if (
                 key == "format" or key == "element" or key == "property"
             ) and len(words) < need:
-                raise Error("read_ply: malformed header line [" + line + "]")
-            if key == "format":
-                format = String(words[1])
-            elif key == "element":
-                var count = atol(words[2])
-                if count < 0:
-                    raise Error("read_ply: negative element count")
-                self.elements.append(_Element(String(words[1]), count))
-            elif key == "property":
-                if len(self.elements) == 0:
-                    raise Error("read_ply: property before any element")
-                if words[1] == "list":
-                    self.elements[len(self.elements) - 1].properties.append(
-                        _Property(
-                            String(words[4]),
-                            _type_code(String(words[3])),
-                            True,
-                            _type_code(String(words[2])),
+                raise Error(t"read_ply: malformed header line [{line}]")
+            match key:
+                case "format":
+                    format = String(words[1])
+                case "element":
+                    var count = atol(words[2])
+                    if count < 0:
+                        raise Error("read_ply: negative element count")
+                    self.elements.append(_Element(String(words[1]), count))
+                case "property":
+                    if len(self.elements) == 0:
+                        raise Error("read_ply: property before any element")
+                    if words[1] == "list":
+                        self.elements[len(self.elements) - 1].properties.append(
+                            _Property(
+                                String(words[4]),
+                                _type_code(String(words[3])),
+                                True,
+                                _type_code(String(words[2])),
+                            )
                         )
-                    )
-                else:
-                    self.elements[len(self.elements) - 1].properties.append(
-                        _Property(
-                            String(words[2]), _type_code(String(words[1]))
+                    else:
+                        self.elements[len(self.elements) - 1].properties.append(
+                            _Property(
+                                String(words[2]), _type_code(String(words[1]))
+                            )
                         )
-                    )
-        if format == "ascii":
-            self.format = _ASCII
-        elif format == "binary_little_endian":
-            self.format = _LITTLE_ENDIAN
-        elif format == "binary_big_endian":
-            self.format = _BIG_ENDIAN
-        else:
-            raise Error("read_ply: unsupported format [" + format + "]")
+                case _:
+                    pass
+        match format:
+            case "ascii":
+                self.format = _ASCII
+            case "binary_little_endian":
+                self.format = _LITTLE_ENDIAN
+            case "binary_big_endian":
+                self.format = _BIG_ENDIAN
+            case _:
+                raise Error(t"read_ply: unsupported format [{format}]")
 
 
 def _type_code(t: String) raises -> Int:
     """The code of a PLY scalar type name."""
-    if t == "char" or t == "int8":
-        return _INT8
-    if t == "uchar" or t == "uint8":
-        return _UINT8
-    if t == "short" or t == "int16":
-        return _INT16
-    if t == "ushort" or t == "uint16":
-        return _UINT16
-    if t == "int" or t == "int32":
-        return _INT32
-    if t == "uint" or t == "uint32":
-        return _UINT32
-    if t == "float" or t == "float32":
-        return _FLOAT32
-    if t == "double" or t == "float64":
-        return _FLOAT64
-    raise Error("read_ply: unknown property type [" + t + "]")
+    match t:
+        case "char" | "int8":
+            return _INT8
+        case "uchar" | "uint8":
+            return _UINT8
+        case "short" | "int16":
+            return _INT16
+        case "ushort" | "uint16":
+            return _UINT16
+        case "int" | "int32":
+            return _INT32
+        case "uint" | "uint32":
+            return _UINT32
+        case "float" | "float32":
+            return _FLOAT32
+        case "double" | "float64":
+            return _FLOAT64
+        case _:
+            raise Error(t"read_ply: unknown property type [{t}]")
 
 
 def _type_size(t: Int) -> Int:
@@ -369,28 +378,28 @@ def _real(mut r: ByteReader, ascii: Bool, t: Int) raises -> Float64:
     if ascii:
         return r.float_()
     if t == _FLOAT64:
-        return r.binary[DType.float64]()
+        return r.binary[.float64]()
     if t == _FLOAT32:
-        return Float64(r.binary[DType.float32]())
+        return Float64(r.binary[.float32]())
     return Float64(_int(r, ascii, t))
 
 
 def _int(mut r: ByteReader, ascii: Bool, t: Int) raises -> Int:
     """One scalar of integer type `t` (floats are truncated)."""
     if ascii:
-        return Int(r.number[DType.int]())
+        return Int(r.number[.int]())
     if t == _UINT8:
-        return Int(r.binary[DType.uint8]())
+        return Int(r.binary[.uint8]())
     if t == _INT32:
-        return Int(r.binary[DType.int32]())
+        return Int(r.binary[.int32]())
     if t == _UINT32:
-        return Int(r.binary[DType.uint32]())
+        return Int(r.binary[.uint32]())
     if t == _INT8:
-        return Int(r.binary[DType.int8]())
+        return Int(r.binary[.int8]())
     if t == _INT16:
-        return Int(r.binary[DType.int16]())
+        return Int(r.binary[.int16]())
     if t == _UINT16:
-        return Int(r.binary[DType.uint16]())
+        return Int(r.binary[.uint16]())
     return Int(_real(r, ascii, t))
 
 
@@ -433,9 +442,10 @@ def _read_vertices(
         r.binary_into(vertices, 0, n * cols)
         return vertices^
     if plain and element.properties[0].type == _FLOAT32:
-        var block = IArray[DType.float32].zeros(n * cols)
+        var block = IArray[.float32].zeros(n * cols)
         r.binary_into(block, 0, n * cols)
         var vertices = real_array(n, cols)
+        # SAFETY: `block` and `vertices` both have `n * cols` entries.
         for i in range(n * cols):
             vertices.unsafe_set(i, Float64(block.unsafe_get(i)))
         return vertices^
@@ -444,6 +454,8 @@ def _read_vertices(
     for k in range(cols):
         column[axes[k]] = k
     var vertices = real_array(n, cols)
+    # SAFETY: `column[i]` is -1, and skipped, or below `cols`, and `vertices`
+    # is `n x cols`.
     for v in range(n):
         for i in range(len(element.properties)):
             ref prop = element.properties[i]

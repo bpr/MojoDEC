@@ -14,14 +14,22 @@ pixi run bench
 """
 
 from std.time import perf_counter_ns
-from mojodec import *
+from mojodec import (
+    SimplicialComplex,
+    cg,
+    simplicial_grid_2d,
+    whitney_innerproduct,
+)
 from mojodec.core.utils import real_vector
+
 
 def now() -> Int:
     return Int(perf_counter_ns())
 
+
 def ms(t: Int) -> Float64:
     return Float64(now() - t) / 1e6
+
 
 def main() raises:
     print("best of several runs, in ms")
@@ -42,7 +50,14 @@ def main() raises:
         for d in range(3):
             s2.compute_primal_volume(d)
         best_vol = min(best_vol, ms(t))
-    print("320k build+geometry", best_build, " circumcenters", best_cc, " primal volumes", best_vol)
+    print(
+        "320k build+geometry",
+        best_build,
+        " circumcenters",
+        best_cc,
+        " primal volumes",
+        best_vol,
+    )
 
     var g80 = simplicial_grid_2d(200)
     var sc80 = SimplicialComplex(g80.vertices, g80.elements)
@@ -61,6 +76,8 @@ def main() raises:
     var A = sc90[0].d.T() @ (sc90[1].star @ sc90[0].d)
     var x = real_vector(A.ncols)
     for i in range(x.size):
+        # SAFETY: The vectors are filled over their own size, and read back at
+        # 5, a row of a matrix with 90,601 of them; `A8` below has 641,601.
         x.unsafe_set(i, Float64((i * 7) % 13) - 6.0)
     var y = real_vector(A.nrows)
     var bestmv = 1e9
@@ -68,7 +85,15 @@ def main() raises:
         var t = now()
         A.matvec_into(x, y)
         bestmv = min(bestmv, ms(t))
-    print("matvec n=", A.nrows, "nnz=", A.nnz(), bestmv, "ms  y[5]", y.unsafe_get(5))
+    print(
+        "matvec n=",
+        A.nrows,
+        "nnz=",
+        A.nnz(),
+        bestmv,
+        "ms  y[5]",
+        y.unsafe_get(5),
+    )
     var b = A @ x
     var bestcg = 1e9
     var iters = 0
@@ -91,4 +116,14 @@ def main() raises:
     var r8 = cg(A8, b8, rtol=1e-6)
     var el = ms(t)
     var it8 = r8.iterations
-    print("cg n=", A8.nrows, "nnz=", A8.nnz(), el, "ms, iterations", it8, " x[5]", r8^.take_x().unsafe_get(5))
+    print(
+        "cg n=",
+        A8.nrows,
+        "nnz=",
+        A8.nnz(),
+        el,
+        "ms, iterations",
+        it8,
+        " x[5]",
+        r8^.take_x().unsafe_get(5),
+    )

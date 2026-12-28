@@ -19,10 +19,10 @@ from mojodec import (
     PRIMAL,
     TypedCochain,
     TypedComplex,
+    VTKField,
+    eigh_generalized,
     loadtxt,
     whitney_innerproduct,
-    eigh_generalized,
-    VTKField,
     write_vtu,
 )
 from mojodec.core.utils import real_vector_from_list
@@ -32,7 +32,7 @@ from mojodec.vis import pyplot, show_requested, simplex_quivers
 def main() raises:
     # read the mesh and construct the complex
     var vertices = loadtxt("vertices.txt")
-    var triangles = loadtxt[DType.int]("triangles.txt")
+    var triangles = loadtxt[.int]("triangles.txt")
     var tc = TypedComplex[2](vertices, triangles)
     ref sc = tc.sc
 
@@ -57,6 +57,7 @@ def main() raises:
     # how far each pair is from exact for K_int and M_int, relatively
     var eta = eig.residuals(K_int, M_int)
     var worst_eta: Float64 = 0
+    # SAFETY: The loops run over the arrays' own sizes.
     for i in range(eta.size):
         worst_eta = max(worst_eta, eta.unsafe_get(i))
     print("largest backward error of any eigenpair:", worst_eta)
@@ -66,6 +67,7 @@ def main() raises:
     var NUM_EIGS = 50  # number of eigenvalues to report
     var values = List[Float64]()
     var columns = List[Int]()
+    # SAFETY: There are `len(eig)` eigenvalues.
     for i in range(len(eig)):
         var v = eig.values.unsafe_get(i)
         if v > 1e-10 and len(values) < NUM_EIGS:

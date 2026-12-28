@@ -25,7 +25,6 @@ from mojodec.core.utils import (
     fget,
     int_array,
     real_array,
-    real_array_from_rows,
     rows_of,
 )
 from mojodec.routines.geometry import signed_volume
@@ -42,13 +41,14 @@ def _simplex(n: Int) raises -> SimplicialComplex:
         [0.1, 0.2, 0.4, 0.8],
     ]
     var pts = real_array(n + 1, n)
+    # SAFETY: `pts` is `(n + 1) x n`, and `T` is `1 x (n + 1)`.
     for i in range(n + 1):
         for a in range(n):
             pts.unsafe_set(i * n + a, rows[i][a])
     var T = int_array(1, n + 1)
     # an odd order, so the element is oriented against its sorted list
     for i in range(n + 1):
-        T.unsafe_set(i, Scalar[DType.int](n - i))
+        T.unsafe_set(i, Scalar[.int](n - i))
     return SimplicialComplex(SimplicialMesh(pts, T))
 
 
@@ -59,6 +59,8 @@ def _element(sc: SimplicialComplex, t: Int) raises -> RealArray:
     ref T = sc.simplices()
     var N = cols_of(V)
     var out = real_array(n + 1, N)
+    # SAFETY: The callers pass an element `t` of `T`, a row of `n + 1`
+    # vertices, and `out` is `(n + 1) x N`.
     for i in range(n + 1):
         var v = Int(T.unsafe_get(t * (n + 1) + i))
         for a in range(N):
@@ -203,6 +205,7 @@ def test_prolongation_reproduces_constant_forms() raises:
     for k in [1, 2]:
         var Pc = r.prolongation(k) @ derham_map(sc, k, 1, omega).v
         var f = derham_map(r.fine, k, 1, omega).v.copy()
+        # SAFETY: Both have a value per k-simplex of the fine mesh.
         for i in range(f.size):
             assert_almost_equal(
                 Pc.unsafe_get(i), f.unsafe_get(i), atol=1e-15, rtol=0

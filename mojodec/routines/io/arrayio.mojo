@@ -74,12 +74,13 @@ struct ArrayFormat(Equatable, ImplicitlyCopyable, Writable):
         Args:
             writer: The destination.
         """
-        if self == Self.BASIC:
-            writer.write("basic")
-        elif self == Self.ASCII:
-            writer.write("ascii")
-        else:
-            writer.write("binary")
+        match self:
+            case Self.BASIC:
+                writer.write("basic")
+            case Self.ASCII:
+                writer.write("ascii")
+            case _:
+                writer.write("binary")
 
 
 struct SparseFormat(Equatable, ImplicitlyCopyable, Writable):
@@ -139,9 +140,9 @@ def read_array(path: String) raises -> RealArray:
         The array, with the shape recorded in the header's `dims`.
 
     Raises:
-        As `read_array[dtype]`, or if the array has rank above 2.
+        Error: As `read_array[dtype]`, or if the array has rank above 2.
     """
-    return real_array_from_iarray(read_array[DType.float64](path))
+    return real_array_from_iarray(read_array[.float64](path))
 
 
 def read_array[dtype: DType](path: String) raises -> IArray[dtype]:
@@ -151,7 +152,7 @@ def read_array[dtype: DType](path: String) raises -> IArray[dtype]:
 
     ```mojo
     var V = read_array("mesh.vertices")                  # RealArray
-    var E = read_array[DType.int]("mesh.elements")
+    var E = read_array[.int]("mesh.elements")
     ```
 
     Binary values are converted from the file's `dtype` directly, so
@@ -168,10 +169,10 @@ def read_array[dtype: DType](path: String) raises -> IArray[dtype]:
         The array, with the shape recorded in the header's `dims`.
 
     Raises:
-        If the file cannot be opened, holds a sparse matrix, or is
-        malformed: a bad header, an unknown `format` or `type`, a `basic`
-        array that is not 2-D, an unsupported binary `dtype`, or too little
-        data for `dims`.
+        Error: If the file cannot be opened, holds a sparse matrix, or is
+            malformed: a bad header, an unknown `format` or `type`, a `basic`
+            array that is not 2-D, an unsupported binary `dtype`, or too little
+            data for `dims`.
     """
     var reader = ByteReader.open(path, "arrayio")
     var header = _read_header(reader)
@@ -196,9 +197,9 @@ def read_sparse(path: String, max_dim: Int = 1 << 31) raises -> CSRMatrix:
         The matrix, converted to CSR.
 
     Raises:
-        If the file cannot be opened, its `dims` are not 2-D, negative or
-        above `max_dim`, its `sptype` is not `csr`, `csc`, or `coo`, or a
-        header or component array is malformed or truncated.
+        Error: If the file cannot be opened, its `dims` are not 2-D, negative or
+            above `max_dim`, its `sptype` is not `csr`, `csc`, or `coo`, or a
+            header or component array is malformed or truncated.
     """
     var reader = ByteReader.open(path, "arrayio")
     var header = _read_header(reader)
@@ -208,13 +209,13 @@ def read_sparse(path: String, max_dim: Int = 1 << 31) raises -> CSRMatrix:
     for x in dims:
         if x < 0 or x > max_dim:
             raise Error(
-                String("arrayio: sparse dims ", _get(header, "dims"))
-                + String(" outside 0..", max_dim, " (raise max_dim to allow)")
+                t"arrayio: sparse dims {_get(header, 'dims')} outside"
+                t" 0..{max_dim} (raise max_dim to allow)"
             )
     var sptype = _get(header, "sptype")
-    var a = _to_floats(_read_dense[DType.float64](reader, _read_header(reader)))
-    var b = _to_ints(_read_dense[DType.int](reader, _read_header(reader)))
-    var c = _to_ints(_read_dense[DType.int](reader, _read_header(reader)))
+    var a = _to_floats(_read_dense[.float64](reader, _read_header(reader)))
+    var b = _to_ints(_read_dense[.int](reader, _read_header(reader)))
+    var c = _to_ints(_read_dense[.int](reader, _read_header(reader)))
     if sptype == "csr":
         return CSRMatrix(dims[0], dims[1], c^, b^, a^)
     if sptype == "csc":
@@ -234,8 +235,8 @@ def read_header(path: String) raises -> Dict[String, String]:
         The header's `key=value` lines, keyed by `key`.
 
     Raises:
-        If the file cannot be opened, ends early, or its first line is not a
-        line count, or a header line is not `key=value`.
+        Error: If the file cannot be opened, ends early, or its first line is
+            not a line count, or a header line is not `key=value`.
     """
     var reader = ByteReader.open(path, "arrayio")
     return _read_header(reader)
@@ -254,7 +255,7 @@ def write_array(
             values).
 
     Raises:
-        If the file cannot be written.
+        Error: If the file cannot be written.
     """
     write_array(path, iarray_from_real_array(A), format)
 
@@ -277,8 +278,8 @@ def write_array[
             (little-endian raw values).
 
     Raises:
-        If `BASIC` is used for rank > 2, `dtype` has no NumPy name here,
-        or the file cannot be written.
+        Error: If `BASIC` is used for rank > 2, `dtype` has no NumPy name here,
+            or the file cannot be written.
     """
     var out = List[Byte]()
     _write_dense(out, A, format)
@@ -298,7 +299,7 @@ def write_sparse(
         format: `ASCII` or `BINARY`.
 
     Raises:
-        If the file cannot be written.
+        Error: If the file cannot be written.
     """
     var out = List[Byte]()
     var header = Dict[String, String]()
@@ -307,9 +308,12 @@ def write_sparse(
     header["dims"] = String(A.nrows, ",", A.ncols)
     header["format"] = String(format)
     _write_header(out, header^)
-    var data = IArray[DType.float64].zeros(A.nnz())
-    var indices = IArray[DType.int32].zeros(A.nnz())
-    var indptr = IArray[DType.int32].zeros(A.nrows + 1)
+    var data = IArray[.float64].zeros(A.nnz())
+    var indices = IArray[.int32].zeros(A.nnz())
+    var indptr = IArray[.int32].zeros(A.nrows + 1)
+    # SAFETY: A `CSRMatrix` holds `nnz()` values and column indices and
+    # `nrows + 1` row pointers, checked when it is built, and the new arrays
+    # have those lengths.
     for k in range(A.nnz()):
         data.unsafe_set(k, A.data.unsafe_get(k))
         indices.unsafe_set(k, Int32(A.indices.unsafe_get(k)))
@@ -335,7 +339,7 @@ def _read_header(mut reader: ByteReader) raises -> Dict[String, String]:
     try:
         numlines = Int(first)
     except:
-        raise Error("arrayio: invalid header line count [" + first + "]")
+        raise Error(t"arrayio: invalid header line count [{first}]")
     var header = Dict[String, String]()
     for i in range(numlines):
         if reader.pos >= len(reader.data):
@@ -343,9 +347,7 @@ def _read_header(mut reader: ByteReader) raises -> Dict[String, String]:
         var line = String(reader.line().strip())
         var parts = line.split("=")
         if len(parts) != 2:
-            raise Error(
-                String("arrayio: header error: line #", i, " [", line, "]")
-            )
+            raise Error(t"arrayio: header error: line #{i} [{line}]")
         header[String(parts[0])] = String(parts[1])
     return header^
 
@@ -355,7 +357,7 @@ def _read_dense[
 ](mut reader: ByteReader, header: Dict[String, String]) raises -> IArray[dtype]:
     var format = _get(header, "format")
     if format not in ("", "basic", "ascii", "binary"):
-        raise Error("arrayio: unknown format [" + format + "]")
+        raise Error(t"arrayio: unknown format [{format}]")
     var dims = _split_dims(_get(header, "dims"))
     # a value takes at least one byte in any format: check before
     # allocating, without letting the product overflow
@@ -363,14 +365,14 @@ def _read_dense[
     var count = 1
     for x in dims:
         if x < 0:
-            raise Error("arrayio: negative dims " + _get(header, "dims"))
+            raise Error(t"arrayio: negative dims {_get(header, 'dims')}")
         if x == 0:
             count = 0
     if count != 0:
         for x in dims:
             if count > left // x:
                 raise Error(
-                    "arrayio: too little data for dims " + _get(header, "dims")
+                    t"arrayio: too little data for dims {_get(header, 'dims')}"
                 )
             count *= x
     var shape = dims.copy()
@@ -382,6 +384,7 @@ def _read_dense[
     if format != "basic" and _get(header, "type") != "ndarray":
         raise Error("arrayio: unknown array type")
     if format != "binary":
+        # SAFETY: `count` is the product of `dims`, so the size of `out`.
         for i in range(count):
             if not reader.more():
                 raise Error("arrayio: too few values in text array")
@@ -392,28 +395,29 @@ def _read_dense[
             reader.skip_line()
         return out^
     var name = _get(header, "dtype")
-    if name == "float64":
-        _read_binary[DType.float64](reader, out, count)
-    elif name == "float32":
-        _read_binary[DType.float32](reader, out, count)
-    elif name == "int64":
-        _read_binary[DType.int64](reader, out, count)
-    elif name == "uint64":
-        _read_binary[DType.uint64](reader, out, count)
-    elif name == "int32":
-        _read_binary[DType.int32](reader, out, count)
-    elif name == "uint32":
-        _read_binary[DType.uint32](reader, out, count)
-    elif name == "int16":
-        _read_binary[DType.int16](reader, out, count)
-    elif name == "uint16":
-        _read_binary[DType.uint16](reader, out, count)
-    elif name == "int8":
-        _read_binary[DType.int8](reader, out, count)
-    elif name == "uint8" or name == "bool":
-        _read_binary[DType.uint8](reader, out, count)
-    else:
-        raise Error("arrayio: unsupported dtype [" + name + "]")
+    match name:
+        case "float64":
+            _read_binary[.float64](reader, out, count)
+        case "float32":
+            _read_binary[.float32](reader, out, count)
+        case "int64":
+            _read_binary[.int64](reader, out, count)
+        case "uint64":
+            _read_binary[.uint64](reader, out, count)
+        case "int32":
+            _read_binary[.int32](reader, out, count)
+        case "uint32":
+            _read_binary[.uint32](reader, out, count)
+        case "int16":
+            _read_binary[.int16](reader, out, count)
+        case "uint16":
+            _read_binary[.uint16](reader, out, count)
+        case "int8":
+            _read_binary[.int8](reader, out, count)
+        case "uint8" | "bool":
+            _read_binary[.uint8](reader, out, count)
+        case _:
+            raise Error(t"arrayio: unsupported dtype [{name}]")
     return out^
 
 
@@ -434,9 +438,13 @@ def _read_binary[
         # then convert
         var block = IArray[stored].zeros(count)
         reader.binary_into(block, 0, count)
+        # SAFETY: `block` has `count` entries, and `out` as many or more:
+        # `binary_into` would raise for fewer in the first branch, and
+        # `_read_dense` passes the size of `out` as `count`.
         for i in range(count):
             out.unsafe_set(i, block.unsafe_get(i).cast[dtype]())
     else:
+        # SAFETY: As above, `count` is the size of `out`.
         for i in range(count):
             out.unsafe_set(i, reader.binary[stored]().cast[dtype]())
 
@@ -454,35 +462,38 @@ def _split_dims(s: String) raises -> List[Int]:
     return out^
 
 
-def _to_floats(A: IArray[DType.float64]) -> List[Float64]:
+def _to_floats(A: IArray[.float64]) -> List[Float64]:
     var out = List[Float64](capacity=A.size)
+    # SAFETY: `i` is below `A.size`.
     for i in range(A.size):
         out.append(A.unsafe_get(i))
     return out^
 
 
-def _to_ints(A: IArray[DType.int]) -> List[Int]:
+def _to_ints(A: IArray[.int]) -> List[Int]:
     var out = List[Int](capacity=A.size)
+    # SAFETY: `i` is below `A.size`.
     for i in range(A.size):
         out.append(Int(A.unsafe_get(i)))
     return out^
 
 
 def _numpy_dtype_name[dtype: DType]() raises -> String:
-    comptime if dtype == DType.float64:
-        return "float64"
-    elif dtype == DType.float32:
-        return "float32"
-    elif dtype == DType.int32:
-        return "int32"
-    elif dtype == DType.int64 or dtype == DType.int:
-        return "int64"
-    elif dtype == DType.int8:
-        return "int8"
-    elif dtype == DType.uint8:
-        return "uint8"
-    else:
-        raise Error("arrayio: unsupported dtype for writing")
+    comptime match dtype:
+        case .float64:
+            return "float64"
+        case .float32:
+            return "float32"
+        case .int32:
+            return "int32"
+        case .int64 | .int:
+            return "int64"
+        case .int8:
+            return "int8"
+        case .uint8:
+            return "uint8"
+        case _:
+            raise Error("arrayio: unsupported dtype for writing")
 
 
 def _write_header(mut out: List[Byte], var header: Dict[String, String]):
@@ -498,6 +509,7 @@ def _write_dense[
 ](mut out: List[Byte], A: IArray[dtype], format: ArrayFormat) raises:
     var header = Dict[String, String]()
     var dims = String()
+    # SAFETY: `shape` has `ndim` entries.
     for d in range(A.ndim):
         if d > 0:
             dims += ","
@@ -505,16 +517,18 @@ def _write_dense[
     header["dims"] = dims
     header["dtype"] = _numpy_dtype_name[dtype]()
     if format == ArrayFormat.BASIC:
-        if A.ndim > 2:
+        if A.ndim < 1 or A.ndim > 2:
             raise Error(
                 "write_array: basic format only works for rank 1 or 2 arrays"
             )
         header["format"] = "basic"
+        # SAFETY: `shape` has `ndim` entries, 1 or 2 of them.
         var cols = Int(A.shape.unsafe_get(A.ndim - 1))
         if A.ndim == 1:
             header["dims"] = String("1,", cols)
         _write_header(out, header^)
         var s = String()
+        # SAFETY: `i` is below `A.size`.
         for i in range(A.size):
             _write_value(s, A.unsafe_get(i))
             s += "\n" if (i + 1) % cols == 0 else " "
@@ -526,6 +540,7 @@ def _write_dense[
     _write_header(out, header^)
     if format == ArrayFormat.ASCII:
         var s = String()
+        # SAFETY: `i` is below `A.size`.
         for i in range(A.size):
             if i > 0:
                 s += " "
@@ -536,7 +551,8 @@ def _write_dense[
         return
     comptime if dtype == DType.int:
         # DType.int is written as int64
-        var wide = IArray[DType.int64].zeros(A.size)
+        var wide = IArray[.int64].zeros(A.size)
+        # SAFETY: `wide` has as many entries as `A`.
         for i in range(A.size):
             wide.unsafe_set(i, Int64(A.unsafe_get(i)))
         append_le_array(out, wide)

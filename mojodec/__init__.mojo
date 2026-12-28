@@ -10,7 +10,7 @@ inspired by PyDEC, with `RealArray` and `IntArray` (`IArray`) in place of
 NumPy and `CSRMatrix` in place of `scipy.sparse`.
 
 ```mojo
-from mojodec import SimplicialComplex, d, star, delta
+from mojodec import SimplicialComplex, d, delta, star
 from mojodec.core.utils import int_array_from_string, real_array_from_string
 
 def main() raises:
@@ -54,36 +54,36 @@ from mojodec.core.subset import Subset
 from mojodec.core.cell_set import CellComplex, CellSet
 from mojodec.core.chain_complex import ChainComplex
 from mojodec.core.simplex import Simplex
-from mojodec.core.mesh import SimplicialMesh, RegularCubeMesh
+from mojodec.core.mesh import RegularCubeMesh, SimplicialMesh
 from mojodec.core.ncube import NCube
-from mojodec.core.simplicial_complex import SimplicialComplex, SimplexLevel
+from mojodec.core.simplicial_complex import SimplexLevel, SimplicialComplex
 from mojodec.core.abstract_simplicial_complex import AbstractSimplicialComplex
 from mojodec.core.rips_complex import (
     RipsComplex,
-    rips_simplices,
     rips_chain_complex,
+    rips_simplices,
 )
-from mojodec.core.regular_cube_complex import RegularCubeComplex, CubeLevel
+from mojodec.core.regular_cube_complex import CubeLevel, RegularCubeComplex
 from mojodec.core.cochain import (
     Cochain,
     CochainBasis,
     CochainLike,
     d,
-    star,
     delta,
-    laplace_derham,
     laplace_beltrami,
+    laplace_derham,
+    star,
 )
 from mojodec.core.typed import (
-    TypedComplex,
-    TypedCochain,
-    TypedSubset,
-    TypedComplexVisitor,
-    visit_typed,
-    MatrixOp,
-    DiagonalOp,
-    PRIMAL,
     DUAL,
+    DiagonalOp,
+    MatrixOp,
+    PRIMAL,
+    TypedCochain,
+    TypedComplex,
+    TypedComplexVisitor,
+    TypedSubset,
+    visit_typed,
 )
 from mojodec.core.typed_block import BlockOp, CochainPair
 from mojodec.core.kd_tree import KDTree
@@ -92,48 +92,48 @@ from mojodec.core.utils import RealArray
 
 from mojodec.routines.simplex_array import (
     FacesAndBoundary,
-    simplex_array_searchsorted,
-    simplex_array_parity,
-    simplex_array_boundary,
     coherent_orientation,
+    simplex_array_boundary,
+    simplex_array_parity,
+    simplex_array_searchsorted,
 )
-from mojodec.routines.cube_array import cube_array_search, cube_array_boundary
+from mojodec.routines.cube_array import cube_array_boundary, cube_array_search
 from mojodec.routines.combinatorial import (
     combinations,
-    permutations,
     permutation_parity,
+    permutations,
     relative_parity,
 )
 from mojodec.routines.geometry import (
     Circumsphere,
-    unsigned_volume,
-    signed_volume,
+    barycentric_gradients,
     circumcenter,
     circumcenter_barycentric,
     is_wellcentered,
-    barycentric_gradients,
+    signed_volume,
+    unsigned_volume,
 )
 from mojodec.routines.innerproduct import (
     COOPattern,
-    whitney_innerproduct,
-    regular_cube_innerproduct,
     massmatrix_rowcols,
+    regular_cube_innerproduct,
+    whitney_innerproduct,
 )
 from mojodec.routines.linalg import (
     DenseCholesky,
+    DirectMethod,
     EigenvalueRange,
     NullSpace,
-    cg,
-    eigenvalue_range,
-    jacobi,
-    minres,
-    lsqr,
-    spsolve,
-    eigh_generalized,
     SolveResult,
     StopReason,
-    DirectMethod,
     TypedEighResult,
+    cg,
+    eigenvalue_range,
+    eigh_generalized,
+    jacobi,
+    lsqr,
+    minres,
+    spsolve,
 )
 from molina.dense import (
     EighResult,
@@ -147,6 +147,7 @@ from mojodec.routines.gmg import (
 from mojodec.routines.lanczos import eigsh
 from molina.ordering import amd_ordering
 from mojodec.routines.sparse_ldlt import (
+    BlockSparseLDLT,
     FactorLayout,
     FillOrdering,
     Inertia,
@@ -154,7 +155,6 @@ from mojodec.routines.sparse_ldlt import (
     SparseLDLT,
     TypedSparseCholesky,
     TypedSparseLDLT,
-    BlockSparseLDLT,
     cholesky_nonzeros,
 )
 from mojodec.routines.time import (
@@ -192,24 +192,24 @@ from mojodec.routines.homology import (
 )
 from mojodec.routines.mesh_generation import (
     CubeGrid,
-    flat_torus,
-    klein_bottle,
-    mobius_band,
-    kuhn_grid,
-    simplicial_grid_2d,
-    cube_grid,
-    triangulate_ncube,
-    loop_subdivision,
-    orient_coherently,
     ReorderedMesh,
-    morton_keys,
-    numbering_spread,
-    reorder_vertices,
+    cube_grid,
+    flat_torus,
     icosahedron,
     icosphere,
+    klein_bottle,
+    kuhn_grid,
+    loop_subdivision,
+    mobius_band,
+    morton_keys,
+    numbering_spread,
+    orient_coherently,
+    reorder_vertices,
+    simplicial_grid_2d,
+    triangulate_ncube,
 )
 from mojodec.routines.wedge import wedge
-from mojodec.routines.musical import DualEdgePieces, flat, dual_edge_pieces
+from mojodec.routines.musical import DualEdgePieces, dual_edge_pieces, flat
 from mojodec.routines.curvature import (
     angle_defect,
     gaussian_curvature,
@@ -217,23 +217,23 @@ from mojodec.routines.curvature import (
     mean_curvature_normal,
 )
 from mojodec.routines.topology import (
-    star_of,
-    closure_of,
-    link_of,
     boundary_of,
+    closure_of,
     interior_of,
+    link_of,
+    star_of,
 )
 from mojodec.routines.quality import (
-    well_centeredness,
-    well_centered_fraction,
     shape_regularity,
+    well_centered_fraction,
+    well_centeredness,
 )
 from mojodec.routines.io.arrayio import (
     ArrayFormat,
     SparseFormat,
     read_array,
-    read_sparse,
     read_header,
+    read_sparse,
     write_array,
     write_sparse,
 )
@@ -246,4 +246,4 @@ from mojodec.routines.io.vtk import (
     write_vtu_cubes,
 )
 from mojodec.routines.io.ply import PlyFormat, read_ply, write_ply
-from mojodec.routines.io.gmsh import read_gmsh, GmshMesh, GmshGroup
+from mojodec.routines.io.gmsh import GmshGroup, GmshMesh, read_gmsh

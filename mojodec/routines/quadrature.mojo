@@ -83,7 +83,8 @@ struct QuadratureRule(Copyable, Movable, Sized):
         Args:
             dim: The simplex dimension.
             degree: The degree of exactness.
-            points: The barycentric nodes, one per row.
+            points: The barycentric nodes, one per row. `integrate` checks that
+                there are as many as weights.
             weights: The weights, summing to 1.
         """
         self.dim = dim
@@ -107,6 +108,7 @@ struct QuadratureRule(Copyable, Movable, Sized):
             The sum of the absolute weights.
         """
         var s: Float64 = 0
+        # SAFETY: `q` is below the size of `weights`.
         for q in range(self.weights.size):
             s += abs(self.weights.unsafe_get(q))
         return s
@@ -128,17 +130,13 @@ struct QuadratureRule(Copyable, Movable, Sized):
             `vol * sum_q w_q f(x_q)` with the unsigned volume.
 
         Raises:
-            If `vertices` does not have `n + 1` rows, or `f` raises.
+            Error: If `vertices` does not have `n + 1` rows, `points` does not
+                have one row of `n + 1` coordinates per weight, or `f` raises.
         """
         if vertices.ndim != 2 or rows_of(vertices) != self.dim + 1:
             raise Error(
-                String(
-                    "QuadratureRule.integrate: expected ",
-                    self.dim + 1,
-                    " vertices of a ",
-                    self.dim,
-                    "-simplex",
-                )
+                t"QuadratureRule.integrate: expected {self.dim + 1} vertices of"
+                t" a {self.dim}-simplex"
             )
         var x = List[Float64](length=cols_of(vertices), fill=0.0)
         return unsigned_volume(vertices) * self._sum(vertices, f, x)
@@ -149,7 +147,15 @@ struct QuadratureRule(Copyable, Movable, Sized):
         """`sum_q w_q f(x_q)` on a simplex (shape checked by the caller)."""
         var n1 = self.dim + 1
         var N = len(x)
+        if self.points.size != self.weights.size * n1:
+            raise Error(
+                t"QuadratureRule: {self.points.size} coordinates for"
+                t" {self.weights.size} nodes on a {self.dim}-simplex"
+            )
         var s: Float64 = 0
+        # SAFETY: `points` was just checked to have a row of `dim + 1`
+        # coordinates per weight, and the callers pass `dim + 1` vertices with
+        # `N` coordinates each.
         for q in range(self.weights.size):
             for c in range(N):
                 var v: Float64 = 0
@@ -181,19 +187,14 @@ def grundmann_moeller(n: Int, degree: Int) raises -> QuadratureRule:
         The rule, with weights summing to 1.
 
     Raises:
-        If `n` is negative or `degree` is outside `0..MAX_DEGREE`.
+        Error: If `n` is negative or `degree` is outside `0..MAX_DEGREE`.
     """
     if n < 0:
-        raise Error(String("grundmann_moeller: n = ", n, " is negative"))
+        raise Error(t"grundmann_moeller: n = {n} is negative")
     if degree < 0 or degree > MAX_DEGREE:
         raise Error(
-            String(
-                "grundmann_moeller: degree ",
-                degree,
-                " is outside 0..",
-                MAX_DEGREE,
-                " (higher degrees lose accuracy to cancellation)",
-            )
+            t"grundmann_moeller: degree {degree} is outside 0..{MAX_DEGREE}"
+            t" (higher degrees lose accuracy to cancellation)"
         )
     var s = degree // 2
     var d = 2 * s + 1
@@ -209,6 +210,8 @@ def grundmann_moeller(n: Int, degree: Int) raises -> QuadratureRule:
         var denom = Float64(d + n - 2 * i)
         # every beta in N^(n+1) with |beta| = s - i
         _first_composition(beta, s - i)
+        # SAFETY: `count` is the number of compositions the loops visit, so
+        # `row < count`, the size of `weights`.
         while True:
             for j in range(n + 1):
                 fset(points, row, j, Float64(2 * beta[j] + 1) / denom)
@@ -250,25 +253,28 @@ def integrate_simplices[
         One integral per k-simplex, in the order of `sc[k]`.
 
     Raises:
-        If `k` or `degree` is out of range, or `f` raises.
+        Error: If `k` or `degree` is out of range, `sc` was built without
+            geometry, or `f` raises.
     """
     if k < 0 or k > sc.complex_dimension():
         raise Error(
-            String(
-                "integrate_simplices: k = ",
-                k,
-                " is outside 0..",
-                sc.complex_dimension(),
-            )
+            t"integrate_simplices: k = {k} is outside"
+            t" 0..{sc.complex_dimension()}"
         )
     var rule = grundmann_moeller(k, degree)
     ref level = sc[k]
     ref V = sc.vertices()
     var N = cols_of(V)
     var m = level.num_simplices
+    if level.primal_volume.size != m:
+        raise Error(
+            "integrate_simplices: the complex was built without geometry"
+        )
     var out = real_vector(m)
     var verts = real_array(k + 1, N)
     var x = List[Float64](length=N, fill=0.0)
+    # SAFETY: `simplices` has `m` rows of `k + 1` vertices, and `out` has `m`
+    # entries, as `primal_volume` was checked to.
     for i in range(m):
         for j in range(k + 1):
             var v = Int(level.simplices.unsafe_get(i * (k + 1) + j))

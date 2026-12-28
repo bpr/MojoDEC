@@ -22,6 +22,8 @@ def assert_mesh(mesh: SimplicialMesh, V: RealArray, T: IntArray) raises:
     assert_equal(rows_of(mesh.vertices), rows_of(V))
     assert_equal(cols_of(mesh.vertices), cols_of(V))
     assert_equal(rows_of(mesh.elements), rows_of(T))
+    # SAFETY: The shapes are equal, checked above, with 3 columns in both
+    # element arrays.
     for i in range(V.size):
         assert_equal(mesh.vertices.unsafe_get(i), V.unsafe_get(i))
     for i in range(T.size):
@@ -31,7 +33,7 @@ def assert_mesh(mesh: SimplicialMesh, V: RealArray, T: IntArray) raises:
 def test_vtk_files_in_every_encoding() raises:
     # written by VTK, with normals and colors to skip
     var V = loadtxt(DIR + "sphere_points.txt")
-    var T = loadtxt[DType.int](DIR + "sphere_triangles.txt")
+    var T = loadtxt[.int](DIR + "sphere_triangles.txt")
     for name in ["ascii", "binary_le", "binary_be"]:
         assert_mesh(read_ply(DIR + "sphere_" + name + ".ply"), V, T)
 

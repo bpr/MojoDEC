@@ -7,13 +7,13 @@ from std.testing import (
 )
 
 from mojodec import (
-    DUAL,
-    PRIMAL,
     BlockOp,
-    CochainPair,
     CSRMatrix,
+    CochainPair,
+    DUAL,
     DirectMethod,
     MatrixOp,
+    PRIMAL,
     TypedComplex,
     minres,
     simplicial_grid_2d,
@@ -70,6 +70,7 @@ def test_apply_matches_assembled() raises:
     var y = A @ x  # CochainPair[2, 1, DUAL, 2, PRIMAL]
     var ref_ = A.to_csr() @ x.stacked()
     var s = y.stacked()
+    # SAFETY: `s` and `ref_` have a value per equation of `A`.
     for i in range(s.size):
         assert_almost_equal(
             s.unsafe_get(i), ref_.unsafe_get(i), atol=1e-14, rtol=0
@@ -113,6 +114,7 @@ def test_solve_with_fixed_unknowns() raises:
             assert_almost_equal(r.second[i], 0.0, atol=1e-13, rtol=0)
         # the sparse saddle-point factorization agrees with the dense LU
         var e = (x - dense).stacked()
+        # SAFETY: The loop runs over the array's own size.
         for i in range(e.size):
             assert_almost_equal(e.unsafe_get(i), 0.0, atol=1e-12, rtol=0)
 
@@ -135,6 +137,7 @@ def test_solve_whole_system() raises:
     for method in [DirectMethod.dense_lu, DirectMethod.sparse_ldlt]:
         var x = spsolve(A, b, method=method)
         var e = (x - x0).stacked()
+        # SAFETY: The loop runs over the array's own size.
         for i in range(e.size):
             assert_almost_equal(e.unsafe_get(i), 0.0, atol=5e-13, rtol=0)
     # SPARSE_LDLT needs a symmetric matrix
@@ -164,10 +167,12 @@ def test_minres_on_blocks() raises:
     var e = (x - direct).stacked()
     for i in range(e.size):
         # rtol=1e-13 times cond(A) ~ 1e3, |x| ~ 30
+        # SAFETY: The loop runs over the array's own size.
         assert_almost_equal(e.unsafe_get(i), 0.0, atol=1e-8, rtol=0)
     # the blocks are applied one by one, the same as assembled
     var y = A.to_csr() @ x0.stacked()
     var z = b.stacked()
+    # SAFETY: `y` and `z` have a value per equation of `A`.
     for i in range(y.size):
         assert_almost_equal(
             z.unsafe_get(i), y.unsafe_get(i), atol=1e-14, rtol=0

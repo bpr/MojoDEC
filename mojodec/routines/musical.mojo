@@ -55,7 +55,7 @@ def flat[
         The primal 1-cochain `flat(X)`.
 
     Raises:
-        If the complex was built without geometry, or `X` has the wrong
+        Error: If the complex was built without geometry, or `X` has the wrong
             shape.
     """
     comptime assert n >= 1, "flat: the complex has no edges"
@@ -82,8 +82,8 @@ def flat(sc: SimplicialComplex, X: RealArray) raises -> Cochain:
         The primal 1-cochain `flat(X)`.
 
     Raises:
-        If `sc` has no edges or was built without geometry, or `X` has the
-            wrong shape.
+        Error: If `sc` has no edges or was built without geometry, or `X` has
+            the wrong shape.
     """
     var n = sc.complex_dimension()
     var E = sc.embedding_dimension()
@@ -94,13 +94,8 @@ def flat(sc: SimplicialComplex, X: RealArray) raises -> Cochain:
     ref top = sc[n]
     if X.ndim != 2 or rows_of(X) != top.num_simplices or cols_of(X) != E:
         raise Error(
-            String(
-                "flat: X must be ",
-                top.num_simplices,
-                " x ",
-                E,
-                " (one vector per top simplex)",
-            )
+            t"flat: X must be {top.num_simplices} x {E} (one vector per top"
+            t" simplex)"
         )
     ref edges = sc[1]
     var weighted = real_vector(edges.num_simplices)
@@ -110,6 +105,9 @@ def flat(sc: SimplicialComplex, X: RealArray) raises -> Cochain:
     var pieces = dual_edge_pieces(sc)
     ref V = sc.vertices()
     var pairs = (n + 1) * n // 2
+    # SAFETY: `X` was checked to have `E` columns and a row per top simplex.
+    # `e` is an edge of the complex, so the edge arrays have an entry for it,
+    # its two vertices are rows of `V`, and `V` has `E` columns.
     for t in range(top.num_simplices):
         for j in range(pairs):
             var e = pieces.edge(t, j)
@@ -126,6 +124,8 @@ def flat(sc: SimplicialComplex, X: RealArray) raises -> Cochain:
             size.unsafe_set(e, size.unsafe_get(e) + abs(piece))
             count[e] += 1
     var out = real_vector(edges.num_simplices)
+    # SAFETY: Every array here has one entry per edge; `dual_volume` does
+    # because `sc` has geometry.
     for e in range(edges.num_simplices):
         var dual = edges.dual_volume.unsafe_get(e)
         if abs(dual) > 1e-12 * size.unsafe_get(e):
@@ -167,6 +167,9 @@ struct DualEdgePieces(Copyable, Movable):
         Returns:
             The edge's index.
         """
+        _assert_entry(rows_of(self.edges), cols_of(self.edges), t, j)
+        # SAFETY: `t` and `j` are within the rows and columns of `edges`, as
+        # asserted above.
         return Int(self.edges.unsafe_get(t * cols_of(self.edges) + j))
 
     def piece(self, t: Int, j: Int) -> Float64:
@@ -179,11 +182,24 @@ struct DualEdgePieces(Copyable, Movable):
         Returns:
             `|*e ^ t|`, signed as the dual volumes are.
         """
+        _assert_entry(rows_of(self.values), cols_of(self.values), t, j)
+        # SAFETY: `t` and `j` are within the rows and columns of `values`, as
+        # asserted above.
         return self.values.unsafe_get(t * cols_of(self.values) + j)
 
 
+@inline(.always)
+def _assert_entry(rows: Int, cols: Int, t: Int, j: Int):
+    """Abort unless `(t, j)` is an entry of a `rows x cols` array, as
+    indexing a `List` does: compiled out with `-D ASSERT=none`."""
+    debug_assert[assert_mode="safe"](
+        0 <= t < rows and 0 <= j < cols, "no entry (", t, ", ", j, ")"
+    )
+
+
 def dual_edge_pieces(sc: SimplicialComplex) raises -> DualEdgePieces:
-    """The signed sizes `|*e ^ t|` of each edge's dual cell inside each top simplex.
+    """The signed sizes `|*e ^ t|` of each edge's dual cell inside each top
+    simplex.
 
     Summing an edge's pieces over its top simplices gives its dual volume,
     `sc[1].dual_volume`:
@@ -202,7 +218,7 @@ def dual_edge_pieces(sc: SimplicialComplex) raises -> DualEdgePieces:
         The pieces, with the edge each one belongs to.
 
     Raises:
-        If `sc` has no edges or was built without geometry.
+        Error: If `sc` has no edges or was built without geometry.
     """
     var n = sc.complex_dimension()
     if n < 1:
@@ -214,6 +230,8 @@ def dual_edge_pieces(sc: SimplicialComplex) raises -> DualEdgePieces:
     var values = sc.dual_edge_piece_values()
     var edges = int_array(top.num_simplices, pairs)
     var key = List[Int](length=2, fill=0)
+    # SAFETY: `top.simplices` has `n + 1` columns, and `edges` has `pairs`, one
+    # per step of `j`, for each top simplex.
     for t in range(top.num_simplices):
         var j = 0
         for a in range(n + 1):
@@ -221,7 +239,7 @@ def dual_edge_pieces(sc: SimplicialComplex) raises -> DualEdgePieces:
                 key[0] = Int(top.simplices.unsafe_get(t * (n + 1) + a))
                 key[1] = Int(top.simplices.unsafe_get(t * (n + 1) + b))
                 edges.unsafe_set(
-                    t * pairs + j, Scalar[DType.int](sc[1].find_vertices(key))
+                    t * pairs + j, Scalar[.int](sc[1].find_vertices(key))
                 )
                 j += 1
     return DualEdgePieces(values^, edges^)

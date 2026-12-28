@@ -60,7 +60,7 @@ def star_of[C: CellComplex](cx: C, cells: CellSet) raises -> CellSet:
         The star.
 
     Raises:
-        If `cells` does not belong to `cx`.
+        Error: If `cells` does not belong to `cx`.
     """
     cells.check_complex(cx)
     var out = cells.copy()
@@ -84,7 +84,7 @@ def closure_of[C: CellComplex](cx: C, cells: CellSet) raises -> CellSet:
         The closure.
 
     Raises:
-        If `cells` does not belong to `cx`.
+        Error: If `cells` does not belong to `cx`.
     """
     cells.check_complex(cx)
     var out = cells.copy()
@@ -108,7 +108,7 @@ def link_of[C: CellComplex](cx: C, cells: CellSet) raises -> CellSet:
         The link.
 
     Raises:
-        If `cells` does not belong to `cx`.
+        Error: If `cells` does not belong to `cx`.
     """
     return closure_of(cx, star_of(cx, cells)) - star_of(
         cx, closure_of(cx, cells)
@@ -133,7 +133,7 @@ def boundary_of[C: CellComplex](cx: C, cells: CellSet) raises -> CellSet:
         The boundary, a closed set.
 
     Raises:
-        If `cells` does not belong to `cx` or is not pure.
+        Error: If `cells` does not belong to `cx` or is not pure.
     """
     cells.check_complex(cx)
     var k = cells.dimension()
@@ -146,15 +146,8 @@ def boundary_of[C: CellComplex](cx: C, cells: CellSet) raises -> CellSet:
         var stray = cells.levels[d] - spanned.levels[d]
         if not stray.is_empty():
             raise Error(
-                String(
-                    "boundary: the cells are not pure: ",
-                    d,
-                    "-cell ",
-                    stray.indices()[0],
-                    " is not a face of a ",
-                    k,
-                    "-cell",
-                )
+                t"boundary: the cells are not pure: {d}-cell"
+                t" {stray.indices()[0]} is not a face of a {k}-cell"
             )
     if k == 0:
         return faces^
@@ -178,7 +171,7 @@ def boundary_of[C: CellComplex](cx: C) raises -> CellSet:
         The boundary.
 
     Raises:
-        Never in practice; the top cells form a pure set.
+        Error: Never in practice; the top cells form a pure set.
     """
     return boundary_of(cx, CellSet.top_cells(cx))
 
@@ -197,7 +190,7 @@ def interior_of[C: CellComplex](cx: C, cells: CellSet) raises -> CellSet:
         The interior.
 
     Raises:
-        If `cells` does not belong to `cx` or is not pure.
+        Error: If `cells` does not belong to `cx` or is not pure.
     """
     var bd = boundary_of(cx, cells)
     return closure_of(cx, cells) - bd
@@ -216,6 +209,6 @@ def interior_of[C: CellComplex](cx: C) raises -> CellSet:
         The interior.
 
     Raises:
-        Never in practice; the top cells form a pure set.
+        Error: Never in practice; the top cells form a pure set.
     """
     return interior_of(cx, CellSet.top_cells(cx))

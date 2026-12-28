@@ -92,6 +92,7 @@ def main() raises:
 
     # grow rings around the center: R_0 = Cl(St(v)), R_k = Cl(St(R_{k-1}))
     var ring = real_vector(sc[2].num_simplices)
+    # SAFETY: `ring` has a value per triangle, and `region[2]` holds triangles.
     for t in range(ring.size):
         ring.unsafe_set(t, -1)
     var on_edge = sc.boundary_cells()
@@ -194,7 +195,7 @@ def main() raises:
 
 def _check(ok: Bool, what: String) raises:
     if not ok:
-        raise Error("check failed: " + what)
+        raise Error(t"check failed: {what}")
 
 
 def _join(simplices: List[Simplex]) -> String:

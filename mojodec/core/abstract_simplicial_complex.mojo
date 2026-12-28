@@ -13,6 +13,7 @@ of each dimension, e.g. the graph used for least-squares ranking.
 from molina.sparse import CSRMatrix
 from mojodec.core.utils import (
     IntArray,
+    cols_of,
     compare_rows,
     int_array,
     int_vector,
@@ -20,7 +21,6 @@ from mojodec.core.utils import (
     max_entry,
     require_distinct_simplices,
     rows_of,
-    cols_of,
     sort_each_row,
     take_int_rows,
     vstack_int,
@@ -80,9 +80,9 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
                 `N x (k+1)` array of vertex ids holds k-simplices.
 
         Raises:
-            If `simplices` is empty, the highest-dimensional array has no
-            rows, or a top simplex repeats a vertex or has the same vertices
-            as another.
+            Error: If `simplices` is empty, the highest-dimensional array has no
+                rows, or a top simplex repeats a vertex or has the same vertices
+                as another.
         """
         var D = 0
         for ref s in simplices:
@@ -90,12 +90,12 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
         var given = List[Optional[IntArray]](length=D + 1, fill=None)
         for ref s in simplices:
             given[cols_of(s) - 1] = s.copy()
-        if not given[D]:
+        guard case .some(ref top) = given[D] else:
             raise Error("AbstractSimplicialComplex: no simplices given")
-        if rows_of(given[D].value()) == 0:
+        if rows_of(top) == 0:
             raise Error("AbstractSimplicialComplex: the top array has no rows")
 
-        var s = given[D].value().copy()
+        var s = top.copy()
         var parity = simplex_array_parity(s)
         sort_each_row(s)
         require_distinct_simplices(s, "AbstractSimplicialComplex")
@@ -103,15 +103,15 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
         var out_simplices = List[IntArray](length=D + 1, fill=int_array(0, 1))
         var chain = List[CSRMatrix](length=D + 1, fill=CSRMatrix(0, 0))
         # as in PyDEC, the top simplices keep the order and orientation given
-        out_simplices[D] = given[D].value().copy()
+        out_simplices[D] = top.copy()
 
         for d in range(D - 1, -1, -1):
             var fb = simplex_array_boundary(s, parity)
             s = fb.faces.copy()
             var B = fb.boundary.copy()
-            if given[d]:
+            if case .some(ref extra) = given[d]:
                 var old_s = s.copy()
-                var user = given[d].value().copy()
+                var user = extra.copy()
                 sort_each_row(user)
                 var merged = vstack_int(s, user)
                 merged = take_int_rows(merged, lexsort_rows(merged))
@@ -119,6 +119,8 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
                 var remap = simplex_array_searchsorted(s, old_s)
                 var coo = B.to_coo()
                 var rows = List[Int](capacity=len(coo.rows))
+                # SAFETY: `r` is a row of `B`, which has one row per row of
+                # `old_s`, and `remap` holds one entry per row of `old_s`.
                 for r in coo.rows:
                     rows.append(Int(remap.unsafe_get(r)))
                 B = CSRMatrix.from_coo(
@@ -133,14 +135,17 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
         if D >= 1:
             var coo = chain[1].to_coo()
             var rows = List[Int](capacity=len(coo.rows))
+            # SAFETY: `chain[1]` has one row per row of `s`, the one-column
+            # array of the 0-simplices.
             for r in coo.rows:
                 rows.append(Int(s.unsafe_get(r)))
             chain[1] = CSRMatrix.from_coo(
                 num_vertices, chain[1].ncols, rows, coo.cols, coo.values
             )
         var verts = int_array(num_vertices, 1)
+        # SAFETY: `verts` was made with `num_vertices` entries.
         for i in range(num_vertices):
-            verts.unsafe_set(i, Scalar[DType.int](i))
+            verts.unsafe_set(i, Scalar[.int](i))
         out_simplices[0] = verts^
 
         _ = chain.pop(0)
@@ -164,7 +169,7 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             loops, enclosed voids, and so on.
 
         Raises:
-            Never in practice.
+            Error: Never in practice.
         """
         return _betti_numbers(self.chain_complex())
 
@@ -178,7 +183,7 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             `b_0, ..., b_n` of the subcomplex.
 
         Raises:
-            If `cells` does not belong to the complex or is not closed.
+            Error: If `cells` does not belong to the complex or is not closed.
         """
         return _betti_numbers(self.chain_complex(), cells)
 
@@ -192,7 +197,7 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             `b_0, ..., b_n` of the pair (complex, `boundary_cells()`).
 
         Raises:
-            Never in practice.
+            Error: Never in practice.
         """
         return _relative_betti_numbers(
             self.chain_complex(), self.boundary_cells()
@@ -208,7 +213,7 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             `b_0, ..., b_n` of the pair.
 
         Raises:
-            If `sub` does not belong to the complex or is not closed.
+            Error: If `sub` does not belong to the complex or is not closed.
         """
         return _relative_betti_numbers(self.chain_complex(), sub)
 
@@ -221,7 +226,7 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             homology manifold.
 
         Raises:
-            Never in practice.
+            Error: Never in practice.
         """
         return _non_manifold_cells(self.chain_complex())
 
@@ -233,7 +238,7 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             True if `non_manifold_cells()` is empty.
 
         Raises:
-            Never in practice.
+            Error: Never in practice.
         """
         return self.non_manifold_cells().is_empty()
 
@@ -257,7 +262,7 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             The star.
 
         Raises:
-            If `cells` does not belong to this complex.
+            Error: If `cells` does not belong to this complex.
         """
         return star_of(self, cells)
 
@@ -271,7 +276,7 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             The closure.
 
         Raises:
-            If `cells` does not belong to this complex.
+            Error: If `cells` does not belong to this complex.
         """
         return closure_of(self, cells)
 
@@ -285,7 +290,7 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             The link.
 
         Raises:
-            If `cells` does not belong to this complex.
+            Error: If `cells` does not belong to this complex.
         """
         return link_of(self, cells)
 
@@ -299,8 +304,8 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             The boundary, a closed set.
 
         Raises:
-            If `cells` does not belong to this complex or is not pure (a
-            lower cell is not a face of a top cell).
+            Error: If `cells` does not belong to this complex or is not pure (a
+                lower cell is not a face of a top cell).
         """
         return boundary_of(self, cells)
 
@@ -314,7 +319,7 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             The interior.
 
         Raises:
-            If `cells` does not belong to this complex or is not pure.
+            Error: If `cells` does not belong to this complex or is not pure.
         """
         return interior_of(self, cells)
 
@@ -328,7 +333,7 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             The boundary cells.
 
         Raises:
-            If the complex's operators are inconsistent.
+            Error: If the complex's operators are inconsistent.
         """
         return boundary_of(self)
 
@@ -339,7 +344,7 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             The interior cells.
 
         Raises:
-            If the complex's operators are inconsistent.
+            Error: If the complex's operators are inconsistent.
         """
         return interior_of(self)
 
@@ -353,7 +358,7 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             The cell count.
 
         Raises:
-            If `k` is outside `0..n`.
+            Error: If `k` is outside `0..n`.
         """
         return self._chains.num_cells(k)
 
@@ -367,7 +372,7 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             Primal (k-1)-cells.
 
         Raises:
-            If k = 0 or `cells` does not fit the complex.
+            Error: If k = 0 or `cells` does not fit the complex.
         """
         return self._chains.faces_of(cells)
 
@@ -381,7 +386,7 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             Primal (k+1)-cells.
 
         Raises:
-            If k = n or `cells` does not fit the complex.
+            Error: If k = n or `cells` does not fit the complex.
         """
         return self._chains.cofaces_of(cells)
 
@@ -395,7 +400,7 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             Primal (k-1)-cells.
 
         Raises:
-            If k = 0 or `cells` does not fit the complex.
+            Error: If k = 0 or `cells` does not fit the complex.
         """
         return self._chains.boundary_faces_of(cells)
 

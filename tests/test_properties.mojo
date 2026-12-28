@@ -36,10 +36,10 @@ from mojodec.core.utils import (
     int_array,
     int_vector,
     lexsort_rows,
-    rows_of,
     real_array_from_rows,
     real_vector_from_list,
     require_distinct_simplices,
+    rows_of,
 )
 from mojodec.routines.combinatorial import (
     combinations,
@@ -289,7 +289,7 @@ def _dense(
 
 def _assert_zero(A: CSRMatrix, what: String) raises:
     if A.max_abs() != 0.0:
-        fail(String(what, " has an entry of size ", A.max_abs()))
+        fail(String(t"{what} has an entry of size {A.max_abs()}"))
 
 
 # ===----------------------------------------------------------------------=== #
@@ -377,7 +377,7 @@ def test_volume_is_invariant_under_translation_and_reordering() raises:
                 row[j] += Float64(shift)
             moved.append(row^)
         var W = unsigned_volume(real_array_from_rows(moved))
-        assert_true(_close(V, W), String(V, " != ", W))
+        assert_true(_close(V, W), String(t"{V} != {W}"))
 
     given(
         composite(_simplex_points),
@@ -396,7 +396,7 @@ def test_volume_is_invariant_under_embedding() raises:
     def prop(t: Tuple[List[List[Float64]], List[List[Float64]]]) raises:
         var V = unsigned_volume(real_array_from_rows(t[0]))
         var W = unsigned_volume(real_array_from_rows(t[1]))
-        assert_true(_close(V, W), String(V, " != ", W))
+        assert_true(_close(V, W), String(t"{V} != {W}"))
 
     given(composite(_embedded_simplex), prop, quick())
 
@@ -417,7 +417,7 @@ def test_signed_volume_changes_sign_with_odd_reorderings() raises:
         var v = signed_volume(real_array_from_rows(pts))
         var w = signed_volume(real_array_from_rows(permuted))
         var sign = -1.0 if permutation_parity(perm) == 1 else 1.0
-        assert_true(_close(w, sign * v), String(w, " != ", sign, " * ", v))
+        assert_true(_close(w, sign * v), String(t"{w} != {sign} * {v}"))
 
     given(
         composite(_simplex_points),
@@ -434,12 +434,13 @@ def test_circumcenter_is_equidistant_from_the_vertices() raises:
         var s = circumcenter(P)
         for i in range(len(pts)):
             var d2 = 0.0
+            # SAFETY: The center has as many coordinates as the points.
             for j in range(len(pts[i])):
                 var x = pts[i][j] - s.center.unsafe_get(j)
                 d2 += x * x
             assert_true(
                 _close(d2, s.radius * s.radius, 1e-6),
-                String("vertex ", i, " is at distance^2 ", d2),
+                String(t"vertex {i} is at distance^2 {d2}"),
             )
 
     given(composite(_simplex_points), prop, quick())
@@ -454,9 +455,10 @@ def test_barycentric_gradients_sum_to_zero() raises:
         var dim = len(pts[0])
         for j in range(dim):
             var s = 0.0
+            # SAFETY: `G` has the shape of `P`, `n x dim`.
             for i in range(n):
                 s += G.unsafe_get(i * dim + j)
-            assert_true(abs(s) < 1e-9, String("component ", j, " sums to ", s))
+            assert_true(abs(s) < 1e-9, String(t"component {j} sums to {s}"))
 
     given(composite(_simplex_points), prop, quick())
 
@@ -570,22 +572,12 @@ def test_thin_simplex_gradients_are_dual_to_the_edges() raises:
         for i in range(1, m + 1):
             for j in range(1, m + 1):
                 var s = 0.0
+                # SAFETY: `G` has the shape of `P`, `(m + 1) x n`.
                 for k in range(n):
                     s += G.unsafe_get(i * n + k) * (pts[j][k] - pts[0][k])
                 var want = 1.0 if i == j else 0.0
                 if abs(s - want) > tol:
-                    fail(
-                        String(
-                            "L/h=",
-                            kappa,
-                            ": grad ",
-                            i,
-                            " . edge ",
-                            j,
-                            " = ",
-                            s,
-                        )
-                    )
+                    fail(String(t"L/h={kappa}: grad {i} . edge {j} = {s}"))
 
     given(composite(_thin_simplex), prop, quick())
 
@@ -600,8 +592,9 @@ def test_thin_simplex_top_form_mass_is_inverse_volume() raises:
         var kappa = _thinness(pts)
         assume(kappa > 0)
         var T = int_array(1, m + 1)
+        # SAFETY: `T` is `1 x (m + 1)`.
         for i in range(m + 1):
-            T.unsafe_set(i, Scalar[DType.int](i))
+            T.unsafe_set(i, Scalar[.int](i))
         var sc: SimplicialComplex
         try:
             sc = SimplicialComplex(P, T)
@@ -612,10 +605,12 @@ def test_thin_simplex_top_form_mass_is_inverse_volume() raises:
             # the mass matrix does not need it, but the complex does
             assume("circumcenter: degenerate simplex" not in String(e))
             raise e^
+        # SAFETY: The complex is one m-simplex, so has one top volume and a
+        # `1 x 1` top mass matrix.
         var M = whitney_innerproduct(sc, m).todense().unsafe_get(0)
         var got = M * abs(sc[m].primal_volume.unsafe_get(0))
         if abs(got - 1) > 64 * 2.220446049250313e-16 * kappa:
-            fail(String("L/h=", kappa, ": M * volume = ", got))
+            fail(String(t"L/h={kappa}: M * volume = {got}"))
 
     given(composite(_thin_simplex), prop, quick())
 
@@ -631,7 +626,7 @@ def test_from_coo_sums_duplicates_like_a_dense_matrix() raises:
         var D = _dense(t[0], t[1], t[2], t[3], t[4])
         for i in range(t[0]):
             for j in range(t[1]):
-                assert_equal(A[i, j], D[i][j], String("entry ", i, ", ", j))
+                assert_equal(A[i, j], D[i][j], String(t"entry {i}, {j}"))
 
     given(composite(_sparse_triplets), prop, quick())
 
@@ -639,9 +634,9 @@ def test_from_coo_sums_duplicates_like_a_dense_matrix() raises:
 def _same_csr(A: CSRMatrix, B: CSRMatrix, what: String) raises:
     assert_equal(A.nrows, B.nrows, what)
     assert_equal(A.ncols, B.ncols, what)
-    assert_true(A.indptr == B.indptr, what + ": indptr")
-    assert_true(A.indices == B.indices, what + ": indices")
-    assert_true(A.data == B.data, what + ": data")
+    assert_true(A.indptr == B.indptr, String(t"{what}: indptr"))
+    assert_true(A.indices == B.indices, String(t"{what}: indices"))
+    assert_true(A.data == B.data, String(t"{what}: data"))
 
 
 def test_boundary_by_buckets_matches_lexsort() raises:
@@ -651,11 +646,13 @@ def test_boundary_by_buckets_matches_lexsort() raises:
         var K = t[0]
         var N = len(t[2])
         var s = int_array(N, K)
+        # SAFETY: `s` is `N x K`, `parity` has `N` entries, and the sizes of
+        # the faces are compared before their entries.
         for i in range(N * K):
-            s.unsafe_set(i, Scalar[DType.int](t[1][i]))
+            s.unsafe_set(i, Scalar[.int](t[1][i]))
         var parity = int_vector(N)
         for i in range(N):
-            parity.unsafe_set(i, Scalar[DType.int](t[2][i]))
+            parity.unsafe_set(i, Scalar[.int](t[2][i]))
         var y = _boundary_by_lexsort(s, parity)
         # packed integer keys, and the comparator they replace
         for pack in [True, False]:
@@ -678,8 +675,9 @@ def test_lexsort_rows_is_stable_lexicographic() raises:
         var K = t[0]
         var N = len(t[1]) // K
         var a = int_array(N, K)
+        # SAFETY: `a` is `N x K`.
         for i in range(N * K):
-            a.unsafe_set(i, Scalar[DType.int](t[1][i]))
+            a.unsafe_set(i, Scalar[.int](t[1][i]))
         var expected = _stable_row_order(a)
         assert_true(lexsort_rows(a) == expected)
         var duplicate = 0
@@ -703,8 +701,9 @@ def test_require_distinct_simplices_finds_duplicates() raises:
         var K = t[0]
         var N = len(t[2])
         var s = int_array(N, K)
+        # SAFETY: `s` is `N x K`.
         for i in range(N * K):
-            s.unsafe_set(i, Scalar[DType.int](t[1][i]))
+            s.unsafe_set(i, Scalar[.int](t[1][i]))
         var duplicate = False
         for a in range(N):
             for b in range(a + 1, N):
@@ -730,7 +729,7 @@ def test_require_distinct_simplices_finds_duplicates() raises:
                     var a = min(order[i - 1], order[i])
                     var b = max(order[i - 1], order[i])
                     assert_true(
-                        String("simplices ", a, " and ", b) in message,
+                        String(t"simplices {a} and {b}") in message,
                         message,
                     )
                     break
@@ -783,6 +782,8 @@ def test_matrix_vector_products_associate() raises:
         var right = (A @ B) @ xv
         for i in range(a[0]):
             # integer data: the results are exact
+            # SAFETY: `A` has `a[0]` rows, so both products have as many
+            # entries.
             assert_equal(left.unsafe_get(i), right.unsafe_get(i))
 
     given(
@@ -814,24 +815,12 @@ def _reshaped(t: Triplets, nrows: Int, ncols: Int) raises -> CSRMatrix:
 
 def _assert_matches(A: CSRMatrix, D: List[List[Float64]], what: String) raises:
     """A equals the dense matrix D (integer data, so exactly)."""
-    assert_equal(A.nrows, len(D), String(what, ": rows"))
+    assert_equal(A.nrows, len(D), String(t"{what}: rows"))
     for i in range(A.nrows):
-        assert_equal(A.ncols, len(D[i]), String(what, ": columns"))
+        assert_equal(A.ncols, len(D[i]), String(t"{what}: columns"))
         for j in range(A.ncols):
             if A[i, j] != D[i][j]:
-                fail(
-                    String(
-                        what,
-                        "[",
-                        i,
-                        ", ",
-                        j,
-                        "] = ",
-                        A[i, j],
-                        ", not ",
-                        D[i][j],
-                    )
-                )
+                fail(String(t"{what}[{i}, {j}] = {A[i, j]}, not {D[i][j]}"))
 
 
 def _dense_of(A: CSRMatrix) raises -> List[List[Float64]]:
@@ -901,7 +890,8 @@ def test_products_match_dense() raises:
             var s = 0.0
             for j in range(a[1]):
                 s += DA[i][j] * x[j]
-            assert_equal(y.unsafe_get(i), s, String("(A x)[", i, "]"))
+            # SAFETY: `A` has `a[0]` rows, so `y` has as many entries.
+            assert_equal(y.unsafe_get(i), s, String(t"(A x)[{i}]"))
 
     given(
         composite(_sparse_triplets),
@@ -1002,6 +992,7 @@ def test_dense_and_coo_round_trips() raises:
         )
         var diag = A.diagonal()
         assert_equal(diag.size, min(A.nrows, A.ncols))
+        # SAFETY: The loop runs over the array's own size.
         for i in range(diag.size):
             assert_equal(diag.unsafe_get(i), A[i, i])
         _assert_zero(CSRMatrix.identity(A.nrows) @ A - A, "I @ A - A")
@@ -1020,13 +1011,13 @@ def _check_chain_complex(sc: SimplicialComplex) raises:
     for k in range(n):
         _assert_zero(
             sc[k].d.T() - sc[k + 1].boundary,
-            String("d", k, "^T - boundary", k + 1),
+            String(t"d{k}^T - boundary{k + 1}"),
         )
     for k in range(n - 1):
-        _assert_zero(sc[k + 1].d @ sc[k].d, String("d", k + 1, " d", k))
+        _assert_zero(sc[k + 1].d @ sc[k].d, String(t"d{k + 1} d{k}"))
         _assert_zero(
             sc[k + 1].boundary @ sc[k + 2].boundary,
-            String("boundary", k + 1, " boundary", k + 2),
+            String(t"boundary{k + 1} boundary{k + 2}"),
         )
 
 
@@ -1094,7 +1085,7 @@ def test_hodge_star_inverse_on_icospheres() raises:
             var sign = -1.0 if (k * (dim - k)) % 2 == 1 else 1.0
             for i in range(sc[k].num_simplices):
                 var p = sc[k].star[i] * sc[k].star_inv[i]
-                assert_true(_close(p, sign), String("k=", k, " i=", i, ": ", p))
+                assert_true(_close(p, sign), String(t"k={k} i={i}: {p}"))
 
     given(integers(0, 2), prop, meshes())
 

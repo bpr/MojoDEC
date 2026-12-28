@@ -29,7 +29,7 @@ from std.sys import argv
 from std.os import makedirs
 from std.os.path import exists
 
-from mojodec import *
+from mojodec import SimplicialMesh, kuhn_grid, write_array
 from mojodec.core.utils import fget, fset, iget, iset
 
 
@@ -122,7 +122,7 @@ def _require_positive(mesh: SimplicialMesh, dim: Int) raises:
                 + m[2] * (m[3] * m[7] - m[4] * m[6])
             )
         if not det > 0:
-            raise Error("element " + String(e) + " is not positively oriented")
+            raise Error(t"element {e} is not positively oriented")
 
 
 def main() raises:

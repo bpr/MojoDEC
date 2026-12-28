@@ -87,8 +87,6 @@ doc strings. Where it differs from the upstream guide, it wins:
   The generator uses that title in the index, so keep it; the
   verb-phrase summary rule applies to everything else.
 - **`Args:` lists every argument except `self`.**
-- Its example writes `Raises:` as a bare condition. In new doc strings,
-  name the type as the guide asks: `Error: If no group has that name.`
 - Code in doc strings isn't compiled; keep examples short and check them
   by hand.
 
@@ -100,8 +98,8 @@ user-visible feature also gets a page in `docs/guide/`, and
 ## Refreshing the guide
 
 `references/docstring-style-guide.md` is the upstream
-[`docstring-style-guide.md`](https://github.com/modular/modular/blob/main/Mojo/docs/contributing/stdlib/docstring-style-guide.md) at modular/modular `88c25bf02d9`
-(2026-12-16), unchanged. To update it, from the repository root:
+[`docstring-style-guide.md`](https://github.com/modular/modular/blob/main/Mojo/docs/contributing/stdlib/docstring-style-guide.md) at modular/modular `30aec897270`
+(2026-12-27), unchanged. To update it, from the repository root:
 
 ```sh
 git -C ~/src/mojo/repos/modular fetch origin main

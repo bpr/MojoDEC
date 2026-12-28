@@ -1,7 +1,7 @@
 from std.testing import (
     TestSuite,
-    assert_equal,
     assert_almost_equal,
+    assert_equal,
     assert_raises,
     assert_true,
 )
@@ -12,11 +12,12 @@ from mojodec.core.utils import int_array_from_string
 from mojodec.core.simplex import Simplex
 from mojodec.core.simplicial_complex import SimplicialComplex
 from mojodec.core.cochain import (
+    Cochain,
     d,
-    star,
     delta,
     laplace_beltrami,
     laplace_derham,
+    star,
 )
 from molina.sparse import CSRMatrix
 from mojodec.core.primality import Primality
@@ -147,6 +148,8 @@ def test_star() raises:
         var N = sc.complex_dimension()
         for p in range(N):
             var wellcentered = True
+            # SAFETY: The complexes have their geometry: a dual volume per
+            # simplex.
             for i in range(sc[p].num_simplices):
                 if sc[p].dual_volume.unsafe_get(i) <= 0:
                     wellcentered = False
@@ -209,10 +212,28 @@ def test_basis_matches_vector() raises:
         c[i] = Float64(i + 1)
     var Lc = laplace_derham(c)
     var Lv = L @ c.v
+    # SAFETY: `L` is square, with a row per 1-simplex, so `Lv` has the size of
+    # `c.v`.
     for i in range(c.v.size):
         assert_almost_equal(Lc[i], Lv.unsafe_get(i), atol=1e-13, rtol=0)
     var h = delta(c)
     assert_equal(h.k, 0)
+
+
+def test_values_are_counted_where_used() raises:
+    var sc = SimplicialComplex(
+        real_array_from_string("[[0,0],[1,0],[1,1],[0,1]]"),
+        int_array_from_string("[[0,1,3],[1,2,3]]"),
+    )
+    var short = Cochain(sc, 1, .PRIMAL, RealArray.zeros(2))
+    with assert_raises(contains="2 values for a primal 1-cochain"):
+        _ = short[Simplex([2, 3])]
+    with assert_raises(contains="with 5 such cells"):
+        short[Simplex([2, 3])] = 1.0
+    # a dual 2-cochain has a value per vertex
+    var dual = Cochain(sc, 2, .DUAL, RealArray.zeros(3))
+    with assert_raises(contains="with 4 such cells"):
+        _ = dual[Simplex([3])]
 
 
 def main() raises:

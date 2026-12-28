@@ -138,10 +138,10 @@ def _build(kind: String, sc: SimplicialComplex) raises -> CSRMatrix:
         A = whitney_innerproduct(sc, k)
     elif base.startswith("d"):
         if dirichlet:
-            raise Error("no Dirichlet form of " + base)
+            raise Error(t"no Dirichlet form of {base}")
         return sc[atol(base[byte=1:])].d.copy()
     else:
-        raise Error("unknown kind " + kind)
+        raise Error(t"unknown kind {kind}")
     if dirichlet:
         var keep = _interior(sc, k)
         return A.select(keep, keep)
@@ -152,7 +152,7 @@ def _write_value(mut s: String, x: Float64):
     # integers as integers (the coboundaries are all +-1); otherwise
     # Mojo's shortest round-trip text, which write_float in
     # mojodec/routines/io/scan.mojo shows is exact below 2^53
-    if x == 0 and bitcast[DType.uint64](x) != 0:
+    if x == 0 and bitcast[.uint64](x) != 0:
         s.write("-0.0")
     elif x == Float64(Int(x)) and abs(x) < 9007199254740992.0:
         s.write(Int(x))
@@ -166,10 +166,9 @@ def _write_csr(path: String, A: CSRMatrix, comment: String) raises:
     var values = List[Float64]()
     var which = List[Int](capacity=A.nnz())
     for t in range(A.nnz()):
-        var key = bitcast[DType.uint64](A.data[t])
-        var found = ids.get(key)
-        if found:
-            which.append(found.value())
+        var key = bitcast[.uint64](A.data[t])
+        if case .some(id) = ids.get(key):
+            which.append(id)
         else:
             ids[key] = len(values)
             which.append(len(values))
@@ -198,9 +197,9 @@ def _check_csr(path: String, A: CSRMatrix) raises:
         k += 1
     var head = lines[k].split()
     if atol(head[0]) != A.nrows or atol(head[1]) != A.ncols:
-        raise Error(path + ": wrong shape")
+        raise Error(t"{path}: wrong shape")
     if atol(head[2]) != A.nnz():
-        raise Error(path + ": wrong entry count")
+        raise Error(t"{path}: wrong entry count")
     var nv = atol(head[3])
     var values = List[Float64]()
     for v in range(nv):
@@ -209,14 +208,14 @@ def _check_csr(path: String, A: CSRMatrix) raises:
     for i in range(A.nrows):
         var w = lines[first + i].split()
         if len(w) != 2 * (A.indptr[i + 1] - A.indptr[i]):
-            raise Error(String(path, ": row ", i, " differs"))
+            raise Error(t"{path}: row {i} differs")
         for q in range(A.indptr[i], A.indptr[i + 1]):
             var p = 2 * (q - A.indptr[i])
             var x = values[atol(w[p + 1])]
-            if atol(w[p]) != A.indices[q] or bitcast[DType.uint64](
-                x
-            ) != bitcast[DType.uint64](A.data[q]):
-                raise Error(String(path, ": row ", i, " differs"))
+            if atol(w[p]) != A.indices[q] or bitcast[.uint64](x) != bitcast[
+                .uint64
+            ](A.data[q]):
+                raise Error(t"{path}: row {i} differs")
 
 
 def main() raises:

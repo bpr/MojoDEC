@@ -7,7 +7,6 @@ from std.testing import (
 )
 
 from mojodec import (
-    PRIMAL,
     SimplicialComplex,
     TypedComplex,
     d,
@@ -69,6 +68,8 @@ def _deta(x: List[Float64]) -> List[Float64]:
 
 def _max_diff(a: Cochain, b: Cochain) -> Float64:
     var m: Float64 = 0
+    # SAFETY: The callers compare cochains of one degree on one complex, so
+    # `b.v` has the size of `a.v`.
     for i in range(a.v.size):
         m = max(m, abs(a.v.unsafe_get(i) - b.v.unsafe_get(i)))
     return m
@@ -121,6 +122,8 @@ def test_stokes() raises:
         return [0.0, 0.0, 1.0]
 
     var rise = derham_map(sc, 1, 0, dz)
+    # SAFETY: `simplices` has a row of 2 vertices per edge, and `rise` a value
+    # per edge.
     for e in range(sc[1].num_simplices):
         var a = Int(sc[1].simplices.unsafe_get(2 * e))
         var b = Int(sc[1].simplices.unsafe_get(2 * e + 1))
@@ -136,6 +139,7 @@ def test_stokes() raises:
 
     var V = derham_map(sc, 3, 0, vol)
     var total: Float64 = 0
+    # SAFETY: `V` has a value per tetrahedron.
     for t in range(sc[3].num_simplices):
         assert_true(V.v.unsafe_get(t) > 0)
         total += V.v.unsafe_get(t)
@@ -156,6 +160,7 @@ def _faces_with_elements(
             var face = List[Int]()
             for j in range(n + 1):
                 if (mask >> j) & 1 == 1:
+                    # SAFETY: An element is a row of `n + 1` vertices.
                     face.append(
                         Int(sc[n].simplices.unsafe_get(t * (n + 1) + j))
                     )
@@ -172,6 +177,7 @@ def _integrate_whitney(c: Cochain, t: Int, face: List[Int]) raises -> Float64:
     var k = len(face) - 1
     var N = cols_of(sc.vertices())
     var bary = List[Float64](length=n + 1, fill=0.0)
+    # SAFETY: The callers pass an element `t`, a row of `n + 1` vertices.
     for j in range(n + 1):
         var v = Int(sc[n].simplices.unsafe_get(t * (n + 1) + j))
         for f in face:
@@ -196,30 +202,37 @@ def _integrate_whitney(c: Cochain, t: Int, face: List[Int]) raises -> Float64:
                     - fget(sc.vertices(), face[0], sets[I][col]),
                 )
         var det: Float64 = 1
-        if k == 1:
-            det = fget(M, 0, 0)
-        elif k == 2:
-            det = fget(M, 0, 0) * fget(M, 1, 1) - fget(M, 0, 1) * fget(M, 1, 0)
-        elif k == 3:
-            det = (
-                fget(M, 0, 0)
-                * (
-                    fget(M, 1, 1) * fget(M, 2, 2)
-                    - fget(M, 1, 2) * fget(M, 2, 1)
+        match k:
+            case 1:
+                det = fget(M, 0, 0)
+            case 2:
+                det = fget(M, 0, 0) * fget(M, 1, 1) - fget(M, 0, 1) * fget(
+                    M, 1, 0
                 )
-                - fget(M, 0, 1)
-                * (
-                    fget(M, 1, 0) * fget(M, 2, 2)
-                    - fget(M, 1, 2) * fget(M, 2, 0)
+            case 3:
+                det = (
+                    fget(M, 0, 0)
+                    * (
+                        fget(M, 1, 1) * fget(M, 2, 2)
+                        - fget(M, 1, 2) * fget(M, 2, 1)
+                    )
+                    - fget(M, 0, 1)
+                    * (
+                        fget(M, 1, 0) * fget(M, 2, 2)
+                        - fget(M, 1, 2) * fget(M, 2, 0)
+                    )
+                    + fget(M, 0, 2)
+                    * (
+                        fget(M, 1, 0) * fget(M, 2, 1)
+                        - fget(M, 1, 1) * fget(M, 2, 0)
+                    )
                 )
-                + fget(M, 0, 2)
-                * (
-                    fget(M, 1, 0) * fget(M, 2, 1)
-                    - fget(M, 1, 1) * fget(M, 2, 0)
-                )
-            )
+            case _:
+                pass
         total += w[I] * det
     # the elements' cochain values follow the mesh's orientation
+    # SAFETY: `face` is a k-simplex of the complex, so `find_vertices` gives
+    # its row, and there is a parity per row.
     if sc[k].simplex_parity.unsafe_get(sc[k].find_vertices(face)) == 1:
         total = -total
     return total / kfact
@@ -232,6 +245,8 @@ def test_derham_of_whitney_is_identity() raises:
     var sc = _box()
     for k in range(4):
         var c = sc.get_cochain(k)
+        # SAFETY: `c` has a value per k-simplex, and a k-simplex is a row of
+        # `k + 1` vertices.
         for i in range(c.v.size):
             c.v.unsafe_set(i, Float64((i * 7) % 5) - 2.0 + 0.25 * Float64(k))
         var elems = _faces_with_elements(sc, k)
@@ -254,6 +269,7 @@ def test_whitney_properties() raises:
     var bary: List[Float64] = [0.1, 0.2, 0.3, 0.4]
     # partition of unity: the Whitney 0-forms sum to 1
     var ones = sc.get_cochain(0)
+    # SAFETY: The cochains are written over their own size.
     for i in range(ones.v.size):
         ones.v.unsafe_set(i, 1.0)
     for t in [0, 17, 47]:
@@ -271,6 +287,7 @@ def test_whitney_properties() raises:
         var sets_k1 = form_index_sets(3, k + 1)
         for t in [0, 17, 47]:
             var pts = real_array(4, 3)
+            # SAFETY: The mesh has 48 tetrahedra, rows of 4 vertices.
             for j in range(4):
                 var v = Int(sc[n].simplices.unsafe_get(t * 4 + j))
                 for col in range(3):
@@ -331,6 +348,9 @@ def test_mass_matrices_match_whitney_innerproduct() raises:
         var M = whitney_innerproduct(sc, k).todense()
         var N = sc[k].num_simplices
         var ours = real_array(N, N)
+        # SAFETY: The complex has its geometry, an area per triangle; `rule`
+        # has a row of `n + 1` coordinates per weight, and `unit` a value per
+        # k-simplex.
         for t in range(sc[n].num_simplices):
             var vol = abs(sc[n].primal_volume.unsafe_get(t))
             # the element's k-faces
@@ -387,6 +407,7 @@ def test_load_projection_and_error() raises:
         var r = derham_map(sc, k, 0, const)
         var b = whitney_load(sc, k, 1, const)
         var Mr = whitney_innerproduct(sc, k) @ r.v
+        # SAFETY: `b`, `Mr`, `p` and `r` have a value per k-simplex.
         for i in range(b.size):
             assert_almost_equal(
                 b.unsafe_get(i), Mr.unsafe_get(i), atol=1e-14, rtol=0
@@ -424,6 +445,7 @@ def test_typed_and_errors() raises:
 
     var typed = derham_map[1](tc, 2, g)
     var plain = derham_map(tc.sc, 1, 2, g)
+    # SAFETY: The typed and the untyped results have a value per edge.
     for i in range(len(typed)):
         assert_equal(typed[i], plain.v.unsafe_get(i))
     var bary: List[Float64] = [0.2, 0.3, 0.5]
@@ -451,6 +473,28 @@ def test_typed_and_errors() raises:
         _ = whitney_form(plain, 0, [0.5, 0.5])
     with assert_raises(contains="sum to"):
         _ = whitney_form(plain, 0, [0.5, 0.5, 0.5])
+
+
+def test_values_and_geometry_are_checked() raises:
+    var m = kuhn_grid([3, 3])
+
+    def g(x: List[Float64]) -> List[Float64]:
+        return [x[1], x[0]]
+
+    var sc = SimplicialComplex(m)
+    var bary: List[Float64] = [0.2, 0.3, 0.5]
+    var short = Cochain(sc, 1, .PRIMAL, real_vector(2))
+    with assert_raises(contains="2 values"):
+        _ = whitney_form(short, 17, bary)
+    with assert_raises(contains="2 values"):
+        _ = l2_error(short, 3, g)
+    var bare = SimplicialComplex(m, compute_geometry=False)
+    with assert_raises(contains="without geometry"):
+        _ = whitney_form(bare.get_cochain(1), 17, bary)
+    with assert_raises(contains="without geometry"):
+        _ = l2_error(bare.get_cochain(1), 3, g)
+    with assert_raises(contains="without geometry"):
+        _ = whitney_load(bare, 1, 3, g)
 
 
 def main() raises:

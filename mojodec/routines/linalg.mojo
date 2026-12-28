@@ -26,14 +26,13 @@ use, over `CSRMatrix` and `RealArray`.
 
 `cg` and `minres` take any `LinearOperator` (`molina.operator`) and,
 as `M`, any `Preconditioner`, and optionally a starting guess (`x0`), a
-`NullSpace`, and `ritz=True` for the Ritz values. Each solver has a typed overload on
-`MatrixOp`s and `TypedCochain`s, and `minres` and `spsolve` one on a
-`BlockOp` and `CochainPair`s (`spsolve` with some unknowns optionally
-given). An operator
-from one kind of cochain to another, such as the stiffness matrix
+`NullSpace`, and `ritz=True` for the Ritz values. Each solver has a typed
+overload on `MatrixOp`s and `TypedCochain`s, and `minres` and `spsolve` one on a
+`BlockOp` and `CochainPair`s (`spsolve` with some unknowns optionally given). An
+operator from one kind of cochain to another, such as the stiffness matrix
 `tc.d[0, PRIMAL]().T() @ tc.star[1, PRIMAL]() @ tc.d[0, PRIMAL]()` from primal
-0-cochains to dual n-cochains, takes a right-hand side of the output kind
-and gives a solution of the input kind:
+0-cochains to dual n-cochains, takes a right-hand side of the output kind and
+gives a solution of the input kind:
 
 ```mojo
 var d0 = tc.d[0, PRIMAL]()
@@ -42,9 +41,10 @@ var b = tc.cochain[2, DUAL]()              # one value per dual cell
 var u = cg(A, b, rtol=1e-10).take_x()      # TypedCochain[2, 0, PRIMAL]
 ```
 
-The untyped solvers are molina's (`molina.linalg`), re-exported here. `cg`, `minres`, `jacobi`, `lsqr`, `spsolve`, and
-`eigh_generalized` are defined here as well, forwarding to it, because
-Mojo does not merge overloads of one name imported from two modules.
+The untyped solvers are molina's (`molina.linalg`), re-exported here. `cg`,
+`minres`, `jacobi`, `lsqr`, `spsolve`, and `eigh_generalized` are defined here
+as well, forwarding to it, because Mojo does not merge overloads of one name
+imported from two modules.
 """
 
 
@@ -60,13 +60,13 @@ from mojodec.core.typed_block import BlockOp, CochainPair
 from mojodec.core.utils import (
     RealArray,
     axpy,
+    cols_of,
     dot,
     norm2,
     probe_vector,
     real_array,
     real_vector,
     rows_of,
-    cols_of,
 )
 from molina import dense
 from molina.dense import EighResult
@@ -120,7 +120,7 @@ def cg[
         The solution with why the iteration stopped.
 
     Raises:
-        As `molina.linalg.cg`.
+        Error: As `molina.linalg.cg`.
     """
     return molina_linalg.cg(
         A,
@@ -170,7 +170,7 @@ def cg[
         The solution with why the iteration stopped.
 
     Raises:
-        As `molina.linalg.cg`.
+        Error: As `molina.linalg.cg`.
     """
     return molina_linalg.cg(
         A,
@@ -218,7 +218,7 @@ def minres[
         The solution with why the iteration stopped.
 
     Raises:
-        As `molina.linalg.minres`.
+        Error: As `molina.linalg.minres`.
     """
     return molina_linalg.minres(
         A,
@@ -267,7 +267,7 @@ def minres[
         The solution with why the iteration stopped.
 
     Raises:
-        As `molina.linalg.minres`.
+        Error: As `molina.linalg.minres`.
     """
     return molina_linalg.minres(
         A,
@@ -293,7 +293,7 @@ def jacobi(A: CSRMatrix) raises -> DiagonalOperator:
         The inverse of `A`'s diagonal.
 
     Raises:
-        As `molina.linalg.jacobi`.
+        Error: As `molina.linalg.jacobi`.
     """
     return molina_linalg.jacobi(A)
 
@@ -318,7 +318,7 @@ def lsqr(
         The least-squares solution with why the iteration stopped.
 
     Raises:
-        As `molina.linalg.lsqr`.
+        Error: As `molina.linalg.lsqr`.
     """
     return molina_linalg.lsqr(A, b, atol, btol, iter_lim)
 
@@ -341,7 +341,7 @@ def spsolve(
         The solution.
 
     Raises:
-        As `molina.linalg.spsolve`.
+        Error: As `molina.linalg.spsolve`.
     """
     return molina_linalg.spsolve(A, b, method=method)
 
@@ -358,7 +358,7 @@ def eigh_generalized(K: RealArray, M: RealArray) raises -> EighResult:
         The eigenvalues ascending, and `M`-orthonormal eigenvectors.
 
     Raises:
-        As `molina.linalg.eigh_generalized`.
+        Error: As `molina.linalg.eigh_generalized`.
     """
     return molina_linalg.eigh_generalized(K, M)
 
@@ -375,7 +375,7 @@ def eigh_generalized(K: RealArray, M: DiagonalOperator) raises -> EighResult:
         The eigenvalues ascending, and `M`-orthonormal eigenvectors.
 
     Raises:
-        As `molina.linalg.eigh_generalized`.
+        Error: As `molina.linalg.eigh_generalized`.
     """
     return molina_linalg.eigh_generalized(K, M)
 
@@ -417,7 +417,7 @@ struct TypedEighResult[n: Int, k: Int, primal: Bool](Movable, Sized):
             complex: The complex the eigenvectors live on.
 
         Raises:
-            Only if allocating an empty array fails.
+            Error: Only if allocating an empty array fails.
         """
         self.values = real_vector(0)
         self.vectors = real_vector(0)
@@ -443,13 +443,14 @@ struct TypedEighResult[n: Int, k: Int, primal: Bool](Movable, Sized):
             The k-cochain of `values[i]`.
 
         Raises:
-            If `i` is out of range.
+            Error: If `i` is out of range.
         """
         var m = self.values.size
         if i < 0 or i >= m:
             raise Error("TypedEighResult.mode: index out of range")
         var rows = self.vectors.size // m  # n x m: all pairs, or a few
         var v = real_vector(rows)
+        # SAFETY: `vectors` is `rows x m`, and `i < m` is checked above.
         for r in range(rows):
             v.unsafe_set(r, self.vectors.unsafe_get(r * m + i))
         return TypedCochain[Self.n, Self.k, Self.primal](self.complex, v^)
@@ -476,8 +477,8 @@ struct TypedEighResult[n: Int, k: Int, primal: Bool](Movable, Sized):
             One backward error per eigenpair.
 
         Raises:
-            If `K` or `M` is on another complex than the eigenvectors, or
-            not square of the right size.
+            Error: If `K` or `M` is on another complex than the eigenvectors, or
+                not square of the right size.
         """
         _typed_complex(K.complex, self.complex, "residuals")
         _typed_complex(M.complex, self.complex, "residuals")
@@ -510,8 +511,8 @@ struct TypedEighResult[n: Int, k: Int, primal: Bool](Movable, Sized):
             One backward error per eigenpair.
 
         Raises:
-            If `K` or `M` is on another complex than the eigenvectors, or
-            not square of the right size.
+            Error: If `K` or `M` is on another complex than the eigenvectors, or
+                not square of the right size.
         """
         _typed_complex(K.complex, self.complex, "residuals")
         _typed_complex(M.complex, self.complex, "residuals")
@@ -522,8 +523,9 @@ def _typed_complex(
     op: Optional[SimplicialComplex], b: SimplicialComplex, caller: String
 ) raises:
     """Raise unless an operator built on a complex is applied on it."""
-    if op and not op.value().is_same(b):
-        raise Error(String(caller, ": operands on different complexes"))
+    if case .some(complex) = op:
+        if not complex.is_same(b):
+            raise Error(t"{caller}: operands on different complexes")
 
 
 def _typed_result[
@@ -585,14 +587,15 @@ def cg[
         The solution, of `A`'s input kind, with why the iteration stopped.
 
     Raises:
-        If `A` and `b` are on different complexes, or as the untyped `cg`.
+        Error: If `A` and `b` are on different complexes, or as the untyped
+            `cg`.
     """
     _typed_complex(A.complex, b.complex, "cg")
     var guess: Optional[RealArray] = None
-    if x0:
-        if not x0.value().complex.is_same(b.complex):
+    if case .some(ref start) = x0:
+        if not start.complex.is_same(b.complex):
             raise Error("cg: x0 is on a different complex")
-        guess = x0.value().v.copy()
+        guess = start.v.copy()
     return _typed_result[n, in_k, in_primal](
         cg(
             A.mat,
@@ -652,15 +655,16 @@ def cg[
         The solution, of `A`'s input kind, with why the iteration stopped.
 
     Raises:
-        If the operands are on different complexes, or as the untyped `cg`.
+        Error: If the operands are on different complexes, or as the untyped
+            `cg`.
     """
     _typed_complex(A.complex, b.complex, "cg")
     _typed_complex(M.complex, b.complex, "cg")
     var guess: Optional[RealArray] = None
-    if x0:
-        if not x0.value().complex.is_same(b.complex):
+    if case .some(ref start) = x0:
+        if not start.complex.is_same(b.complex):
             raise Error("cg: x0 is on a different complex")
-        guess = x0.value().v.copy()
+        guess = start.v.copy()
     return _typed_result[n, in_k, in_primal](
         cg(
             A.mat,
@@ -713,15 +717,15 @@ def minres[
         The solution, of `A`'s input kind, with why the iteration stopped.
 
     Raises:
-        If `A` and `b` are on different complexes, or as the untyped
-        `minres`.
+        Error: If `A` and `b` are on different complexes, or as the untyped
+            `minres`.
     """
     _typed_complex(A.complex, b.complex, "minres")
     var guess: Optional[RealArray] = None
-    if x0:
-        if not x0.value().complex.is_same(b.complex):
+    if case .some(ref start) = x0:
+        if not start.complex.is_same(b.complex):
             raise Error("minres: x0 is on a different complex")
-        guess = x0.value().v.copy()
+        guess = start.v.copy()
     return _typed_result[n, in_k, in_primal](
         minres(
             A.mat,
@@ -776,16 +780,16 @@ def minres[
         The solution, of `A`'s input kind, with why the iteration stopped.
 
     Raises:
-        If the operands are on different complexes, or as the untyped
-        `minres`.
+        Error: If the operands are on different complexes, or as the untyped
+            `minres`.
     """
     _typed_complex(A.complex, b.complex, "minres")
     _typed_complex(M.complex, b.complex, "minres")
     var guess: Optional[RealArray] = None
-    if x0:
-        if not x0.value().complex.is_same(b.complex):
+    if case .some(ref start) = x0:
+        if not start.complex.is_same(b.complex):
             raise Error("minres: x0 is on a different complex")
-        guess = x0.value().v.copy()
+        guess = start.v.copy()
     return _typed_result[n, in_k, in_primal](
         minres(
             A.mat,
@@ -848,8 +852,8 @@ def minres[
         The unknowns, of `A`'s input kinds, with why the iteration stopped.
 
     Raises:
-        If `A` and `b` are on different complexes, or as the untyped
-        `minres`.
+        Error: If `A` and `b` are on different complexes, or as the untyped
+            `minres`.
     """
     var complex = b.first.complex
     _typed_complex(A.complex, complex, "minres")
@@ -888,7 +892,7 @@ def jacobi[
         `diag(1 / |a_ii|)`, from `A`'s output kind to its input kind.
 
     Raises:
-        As the untyped `jacobi`.
+        Error: As the untyped `jacobi`.
     """
     return DiagonalOp[n, out_k, out_primal, in_k, in_primal](
         jacobi(A.mat), A.complex
@@ -927,8 +931,8 @@ def lsqr[
         The minimum-norm least-squares solution, of `A`'s input kind.
 
     Raises:
-        If `A` and `b` are on different complexes, or as the untyped
-        `lsqr`.
+        Error: If `A` and `b` are on different complexes, or as the untyped
+            `lsqr`.
     """
     _typed_complex(A.complex, b.complex, "lsqr")
     return _typed_result[n, in_k, in_primal](
@@ -962,8 +966,8 @@ def spsolve[
         The solution, of `A`'s input kind.
 
     Raises:
-        If `A` and `b` are on different complexes, `A` is not square, or
-        `A` is singular.
+        Error: If `A` and `b` are on different complexes, `A` is not square, or
+            `A` is singular.
     """
     _typed_complex(A.complex, b.complex, "spsolve")
     return TypedCochain[n, in_k, in_primal](
@@ -1000,12 +1004,11 @@ def eigh_generalized[
         input kind.
 
     Raises:
-        If either operator was built without a complex, or they are on
-        different complexes; or as the untyped `eigh_generalized`.
+        Error: If either operator was built without a complex, or they are on
+            different complexes; or as the untyped `eigh_generalized`.
     """
-    if not K.complex or not M.complex:
+    guard case (.some(complex), .some(_)) = (K.complex, M.complex) else:
         raise Error("eigh_generalized: the operators carry no complex")
-    var complex = K.complex.value()
     _typed_complex(M.complex, complex, "eigh_generalized")
     var eig = eigh_generalized(K.mat.todense(), M.mat.todense())
     return TypedEighResult[n, in_k, in_primal](eig^, complex)
@@ -1041,12 +1044,11 @@ def eigh_generalized[
         input kind.
 
     Raises:
-        If either operator was built without a complex, or they are on
-        different complexes; or as the untyped `eigh_generalized`.
+        Error: If either operator was built without a complex, or they are on
+            different complexes; or as the untyped `eigh_generalized`.
     """
-    if not K.complex or not M.complex:
+    guard case (.some(complex), .some(_)) = (K.complex, M.complex) else:
         raise Error("eigh_generalized: the operators carry no complex")
-    var complex = K.complex.value()
     _typed_complex(M.complex, complex, "eigh_generalized")
     var eig = eigh_generalized(K.mat.todense(), M.diag)
     return TypedEighResult[n, in_k, in_primal](eig^, complex)
@@ -1060,6 +1062,8 @@ def _split[
     """A stacked vector cut back into its two cochains."""
     var first = real_vector(n1)
     var second = real_vector(x.size - n1)
+    # SAFETY: The callers pass a stacked vector of the first cochain's `n1`
+    # values and then the second's.
     for i in range(n1):
         first.unsafe_set(i, x.unsafe_get(i))
     for i in range(x.size - n1):
@@ -1109,8 +1113,8 @@ def spsolve[
         The unknowns, of `A`'s input kinds.
 
     Raises:
-        If `A` and `b` are on different complexes, `A` is not square, or
-        `A` is singular.
+        Error: If `A` and `b` are on different complexes, `A` is not square, or
+            `A` is singular.
     """
     var complex = b.first.complex
     _typed_complex(A.complex, complex, "spsolve")
@@ -1181,8 +1185,8 @@ def spsolve[
         The unknowns: `values` on the fixed cells, the solution elsewhere.
 
     Raises:
-        If the operands are on different complexes, or the reduced system
-        is singular.
+        Error: If the operands are on different complexes, or the reduced system
+            is singular.
     """
     comptime assert (
         out1_k == n - in1_k
@@ -1206,6 +1210,9 @@ def spsolve[
         if i not in fixed_second:
             free.append(n1 + i)
     # only the given values move to the right-hand side
+    # SAFETY: `free` holds stacked unknowns, below the size of `x`. The system
+    # is square, so `r` has that size too, and `rf` and `u` have one entry per
+    # free unknown.
     for i in free:
         x.unsafe_set(i, 0.0)
     var r = b.stacked() - M @ x

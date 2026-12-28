@@ -9,26 +9,24 @@ from std.testing import (
 from mojodec import (
     NullSpace,
     SimplicialComplex,
-    cg,
-    minres,
-    jacobi,
     TypedComplex,
+    cg,
     cohomology_basis,
     d,
     delta,
     flat_torus,
     harmonic_basis,
+    jacobi,
     kuhn_grid,
+    minres,
     read_mesh,
     whitney_innerproduct,
 )
 from mojodec.core.cell_set import CellSet
 from mojodec.core.cochain import Cochain
 from mojodec.core.primality import Primality
-from molina.sparse import CSRMatrix
 from mojodec.core.utils import (
     RealArray,
-    cols_of,
     dot,
     fget,
     norm2,
@@ -49,6 +47,7 @@ def _remove_cells(
     for t in range(rows_of(m.elements)):
         var x: Float64 = 0
         var y: Float64 = 0
+        # SAFETY: `elements` has a row of 3 vertices per triangle.
         for j in range(3):
             var v = Int(m.elements.unsafe_get(3 * t + j))
             x += fget(m.vertices, v, 0) / 3
@@ -100,6 +99,8 @@ def test_cocycles_and_cycles() raises:
             for i in range(len(B)):
                 ref z = B.cocycles[i].v
                 ref cyc = B.cycles[i]
+                # SAFETY: `z` and `cyc` have a value per k-simplex; `dz` and
+                # `bc` are read over their own size.
                 for t in range(z.size):
                     var a = z.unsafe_get(t)
                     var b = cyc.unsafe_get(t)
@@ -126,6 +127,9 @@ def _fit_residual(h: RealArray, basis: List[RealArray]) raises -> Float64:
         var v = b.copy()
         for ref u in q:
             var c = dot(u, v)
+            # SAFETY: The callers pass cochains of one degree on one complex,
+            # so `h`, the basis and the vectors made from them all have one
+            # size.
             for t in range(v.size):
                 v.unsafe_set(t, v.unsafe_get(t) - c * u.unsafe_get(t))
         var s = norm2(v)
@@ -160,6 +164,8 @@ def test_constant_forms_on_flat_torus() raises:
     var constant = List[RealArray]()
     for a in range(3):
         var w = real_vector(E)
+        # SAFETY: `simplices` has a row of 2 vertices per edge, and `w` and the
+        # harmonic 1-forms have a value per edge, `E` of them.
         for e in range(E):
             var iu = _grid_index(Int(sc[1].simplices.unsafe_get(2 * e)), dims)
             var iv = _grid_index(
@@ -217,6 +223,8 @@ def test_top_degree_is_the_volume_form() raises:
     var H = harmonic_basis(sc, 2)
     assert_equal(len(H), 1)
     var area: Float64 = 0
+    # SAFETY: The complex has its geometry, so an area per triangle, and the
+    # 2-form a value per triangle.
     for t in range(sc[2].num_simplices):
         area += sc[2].primal_volume.unsafe_get(t)
     var sign = 1.0 if H[0].v.unsafe_get(0) > 0 else -1.0
@@ -232,6 +240,7 @@ def test_top_degree_is_the_volume_form() raises:
     var H0 = harmonic_basis(two, 0)
     assert_equal(len(H0), 2)
     var total = real_vector(two[0].num_simplices)
+    # SAFETY: `total` and the 0-forms have a value per vertex.
     for ref h in H0:
         for t in range(h.v.size):
             var x = h.v.unsafe_get(t)
@@ -265,6 +274,7 @@ def test_square_with_holes() raises:
     # a closed cochain is its periods' combination plus an exact part: d of
     # a vertex function changes no period
     var f = real_vector(sc[0].num_simplices)
+    # SAFETY: `f` has a value per vertex, and `z` and `df` one per edge.
     for v in range(f.size):
         f.unsafe_set(v, Float64((7 * v) % 11))
     var z = B.cocycles[0].v.copy()
@@ -302,6 +312,8 @@ def test_relative_counts_and_duality() raises:
                 ref c = B.cycles[i]
                 for t in range(z.size):
                     if on_bd[t]:
+                        # SAFETY: `z` and `c` have a value per k-simplex; `dz`
+                        # and `bc` are read over their own size.
                         assert_equal(z.unsafe_get(t), 0.0)
                         assert_equal(c.unsafe_get(t), 0.0)
                 if k < n:
@@ -337,6 +349,8 @@ def test_dirichlet_harmonic_forms() raises:
         if not on_bd[v]:
             free.append(v)
     var du = List[RealArray]()
+    # SAFETY: `u` and `rhs_full` have a value per vertex, and `free` holds
+    # vertices; `rhs` and `uf` have a value per entry of `free`.
     for hole in range(2):
         var lo = 0.2 if hole == 0 else 0.6
         var u = real_vector(sc[0].num_simplices)
@@ -365,6 +379,8 @@ def test_dirichlet_harmonic_forms() raises:
     var on_bd1 = bd[1].mask()
     for i in range(2):
         assert_true(_fit_residual(H[i].v, du) < 1e-10)
+        # SAFETY: The 1-forms have a value per edge; `dl` is read over its own
+        # size.
         for t in range(H[i].v.size):
             if on_bd1[t]:
                 assert_equal(H[i].v.unsafe_get(t), 0.0)
@@ -379,6 +395,7 @@ def test_dirichlet_harmonic_forms() raises:
     var H2 = harmonic_basis(sc, 2, bd)
     assert_equal(len(H2), 1)
     var area: Float64 = 0
+    # SAFETY: There is an area and a value of the 2-form per triangle.
     for t in range(sc[2].num_simplices):
         area += sc[2].primal_volume.unsafe_get(t)
     for t in range(sc[2].num_simplices):
@@ -400,6 +417,7 @@ def test_typed() raises:
     var Uw = harmonic_basis(sc, 1, whitney_innerproduct(sc, 1))
     assert_equal(len(H), 1)
     assert_equal(len(Hw), 1)
+    # SAFETY: All are 1-forms on one mesh, with a value per edge.
     for t in range(U[0].v.size):
         assert_equal(H[0].v.unsafe_get(t), U[0].v.unsafe_get(t))
         assert_equal(Hw[0].v.unsafe_get(t), Uw[0].v.unsafe_get(t))
@@ -468,6 +486,7 @@ def test_harmonic_forms_as_null_space() raises:
     var ns = NullSpace(vectors)
     var E = sc[1].num_simplices
     var b = real_vector(E)
+    # SAFETY: `b`, `Pb` and `r` have a value per edge, `E` of them.
     for e in range(E):
         b.unsafe_set(e, Float64((e * 7) % 11) - 5.0)
     # b has a harmonic part: no solution, and MINRES alone stalls

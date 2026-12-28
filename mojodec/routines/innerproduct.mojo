@@ -19,8 +19,9 @@ from molina.parallel import chunk_scratch, num_chunks, parallel_ranges
 from mojodec.core.regular_cube_complex import RegularCubeComplex
 from mojodec.core.simplicial_complex import SimplicialComplex
 from molina.sparse import CSRMatrix
-from mojodec.core.typed import DUAL, PRIMAL, MatrixOp, TypedComplex
+from mojodec.core.typed import DUAL, MatrixOp, PRIMAL, TypedComplex
 from mojodec.core.utils import (
+    cols_of,
     factorial,
     frame_dual_basis,
     iget,
@@ -28,7 +29,6 @@ from mojodec.core.utils import (
     int_array_from_rows,
     real_array,
     rows_of,
-    cols_of,
 )
 from mojodec.routines.combinatorial import combinations
 from mojodec.routines.cube_array import cube_array_boundary, cube_array_search
@@ -76,7 +76,7 @@ def massmatrix_rowcols(sc: SimplicialComplex, k: Int) raises -> COOPattern:
         The row and column index lists, of equal length.
 
     Raises:
-        If a k-face of a top simplex is missing from `sc[k]`.
+        Error: If a k-face of a top simplex is missing from `sc[k]`.
     """
     var p = sc.complex_dimension()
     ref simplices = sc[p].simplices
@@ -94,6 +94,8 @@ def massmatrix_rowcols(sc: SimplicialComplex, k: Int) raises -> COOPattern:
     var k_faces = combinations(local, k + 1)
     var fps = len(k_faces)
     var faces = int_array(num_simplices * fps, k + 1)
+    # SAFETY: `faces` has `num_simplices * fps` rows of `k + 1` entries, and
+    # `k_faces` holds positions below `p + 1`, the width of `simplices`.
     for s in range(num_simplices):
         for n in range(fps):
             for m in range(k + 1):
@@ -104,6 +106,8 @@ def massmatrix_rowcols(sc: SimplicialComplex, k: Int) raises -> COOPattern:
     var indices = simplex_array_searchsorted(sc[k].simplices, faces)
     rows = List[Int](length=num_simplices * fps * fps, fill=0)
     cols = List[Int](length=num_simplices * fps * fps, fill=0)
+    # SAFETY: `rows` and `cols` have `num_simplices * fps * fps` entries, one
+    # per step of `at`; `indices` has one entry per row of `faces`.
     var rp = rows.unsafe_ptr()
     var cp = cols.unsafe_ptr()
     var at = 0
@@ -111,8 +115,8 @@ def massmatrix_rowcols(sc: SimplicialComplex, k: Int) raises -> COOPattern:
         for n in range(fps):
             var r = Int(indices.unsafe_get(s * fps + n))
             for m in range(fps):
-                rp[unsafe_offset=at] = r
-                cp[unsafe_offset=at] = Int(indices.unsafe_get(s * fps + m))
+                rp.unsafe_offset(at)[] = r
+                cp.unsafe_offset(at)[] = Int(indices.unsafe_get(s * fps + m))
                 at += 1
     return COOPattern(rows^, cols^)
 
@@ -142,7 +146,7 @@ def whitney_innerproduct[
         The symmetric mass matrix, on `tc`'s complex.
 
     Raises:
-        As the untyped overload.
+        Error: As the untyped overload.
     """
     comptime assert (
         0 <= k and k <= n
@@ -167,8 +171,8 @@ def whitney_innerproduct(sc: SimplicialComplex, k: Int) raises -> CSRMatrix:
         The symmetric `N_k x N_k` mass matrix.
 
     Raises:
-        If `k` is out of range, `sc` was built without geometry, or a top
-        simplex is degenerate.
+        Error: If `k` is out of range, `sc` was built without geometry, or a top
+            simplex is degenerate.
     """
     var p = sc.complex_dimension()
     if k < 0 or k > p:
@@ -233,6 +237,8 @@ def whitney_innerproduct(sc: SimplicialComplex, k: Int) raises -> CSRMatrix:
         for v in a:
             sets.append(v)
     var dim = cols_of(sc.vertices())
+    # SAFETY: `term_start` has `nfp + 1` entries that index `term_pair` and
+    # `term_coef`, and every pair index is below `num_forms * num_forms`.
     var tsp = term_start.unsafe_ptr()
     var tpp = term_pair.unsafe_ptr()
     var tcp = term_coef.unsafe_ptr()
@@ -241,6 +247,9 @@ def whitney_innerproduct(sc: SimplicialComplex, k: Int) raises -> CSRMatrix:
     var num_top = top.num_simplices
     # the parallel loops below write every entry of these (a degenerate
     # simplex raises before any is read), and so touch their pages first
+    # SAFETY: The loop below writes the `nfp` entries of every top simplex. A
+    # chunk stops early only at a degenerate simplex, and then the function
+    # raises without reading any.
     var data = List[Float64](unsafe_uninit_length=num_top * nfp)
     var datap = data.unsafe_ptr()
     # The k-face indices of each top simplex, in the order of k_faces, as
@@ -266,19 +275,31 @@ def whitney_innerproduct(sc: SimplicialComplex, k: Int) raises -> CSRMatrix:
         for v in f:
             M |= 1 << v
         face_mask.append(M)
-    var d_indptr = List[Pointer[Int, MutUntrackedOrigin]]()
-    var d_indices = List[Pointer[Int, MutUntrackedOrigin]]()
+    var d_indptr = List[Pointer[Int, MutUnsafeUntrackedOrigin]]()
+    var d_indices = List[Pointer[Int, MutUnsafeUntrackedOrigin]]()
+    # SAFETY: The casts drop the origins of arrays that `sc` owns; `sc` is
+    # borrowed for the whole call, and `simplices` only reads through these
+    # pointers.
     for L in range(p):
         d_indptr.append(
-            sc[L].d.indptr.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
+            sc[L]
+            .d.indptr.unsafe_ptr()
+            .unsafe_origin_cast[MutUnsafeUntrackedOrigin]()
         )
         d_indices.append(
             sc[L]
             .d.indices.unsafe_ptr()
-            .unsafe_origin_cast[MutUntrackedOrigin]()
+            .unsafe_origin_cast[MutUnsafeUntrackedOrigin]()
         )
+    # SAFETY: As for `data`: every entry is written, or the function raises
+    # before one is read.
     var faces = List[Int](unsafe_uninit_length=num_top * num_k_faces)
     var facesp = faces.unsafe_ptr()
+    # SAFETY: `Xp` is read at `v * dim + c` for vertex ids `v` of the complex,
+    # which the mesh checked against its vertices, `Sp` at the `p + 1` ids of a
+    # top simplex, and `volp` at a top simplex: `has_geometry` means that each
+    # has a volume. `badp` has one entry per chunk of the loop, and each chunk
+    # writes only its own.
     var Xp = sc.vertices().unsafe_ptr()
     var Sp = top.simplices.unsafe_ptr()
     var volp = top.primal_volume.unsafe_ptr()
@@ -330,6 +351,12 @@ def whitney_innerproduct(sc: SimplicialComplex, k: Int) raises -> CSRMatrix:
         var dets = chunk_scratch[Float64](num_forms * num_forms, 1)
         var work = chunk_scratch[Float64](k * k, 0)
         var diag = chunk_scratch[Float64](p, 0)
+        # SAFETY: Each table is indexed by the loop bounds it was sized with;
+        # `gp` has at least `size` entries, one for each mask of vertex
+        # positions. The masks' global indices are found from the top dimension
+        # down, so `gp[M]` is the index of an `L`-simplex, whose row of
+        # `d_{L-1}` has `L + 1` entries. A chunk writes `datap` and `facesp`
+        # only at its own simplices `i`.
         var Dp = grads.unsafe_ptr()
         var mp = minors.unsafe_ptr()
         var dp = dets.unsafe_ptr()
@@ -339,14 +366,16 @@ def whitney_innerproduct(sc: SimplicialComplex, k: Int) raises -> CSRMatrix:
         # triangles in 2D and 3D and tetrahedra in 3D: the same arithmetic
         # unrolled at compile time, four simplices to a SIMD vector
         if fixed:
+            # SAFETY: The pointers in `args` lose their origins: the arrays
+            # outlive the loop, and `gidx` is kept until the kernels return.
             var args = _ElementArgs(
-                Xp.unsafe_origin_cast[MutUntrackedOrigin](),
-                Sp.unsafe_origin_cast[MutUntrackedOrigin](),
-                volp.unsafe_origin_cast[MutUntrackedOrigin](),
+                Xp.unsafe_origin_cast[MutUnsafeUntrackedOrigin](),
+                Sp.unsafe_origin_cast[MutUnsafeUntrackedOrigin](),
+                volp.unsafe_origin_cast[MutUnsafeUntrackedOrigin](),
                 scale_integration,
-                facesp.unsafe_origin_cast[MutUntrackedOrigin](),
-                datap.unsafe_origin_cast[MutUntrackedOrigin](),
-                gp.unsafe_origin_cast[MutUntrackedOrigin](),
+                facesp.unsafe_origin_cast[MutUnsafeUntrackedOrigin](),
+                datap.unsafe_origin_cast[MutUnsafeUntrackedOrigin](),
+                gp.unsafe_origin_cast[MutUnsafeUntrackedOrigin](),
             )
             var bad: Int
             if p == 3:
@@ -358,50 +387,50 @@ def whitney_innerproduct(sc: SimplicialComplex, k: Int) raises -> CSRMatrix:
             # args holds gp untracked: keep gidx alive until here
             _ = gidx^
             if bad >= 0:
-                badp[unsafe_offset=chunk] = bad
+                badp.unsafe_offset(chunk)[] = bad
             return
         for i in range(lo, hi):
-            gp[unsafe_offset=size - 1] = i
+            gp.unsafe_offset(size - 1)[] = i
             for L in range(p, k, -1):
                 var ip = d_indptr[L - 1]
                 var ix = d_indices[L - 1]
                 for M in range(size):
                     if pop.unsafe_get(M) != L + 1:
                         continue
-                    var base = ip[unsafe_offset=gp[unsafe_offset=M]]
+                    var base = ip.unsafe_offset(gp.unsafe_offset(M)[])[]
                     for q in range(L + 1):
                         var bit = bitpos.unsafe_get(M * w + L - q)
-                        gp[unsafe_offset=M ^ (1 << bit)] = ix[
-                            unsafe_offset=base + q
-                        ]
+                        gp.unsafe_offset(M ^ (1 << bit))[] = ix.unsafe_offset(
+                            base + q
+                        )[]
             for a in range(num_k_faces):
-                facesp[unsafe_offset=i * num_k_faces + a] = gp[
-                    unsafe_offset=face_mask.unsafe_get(a)
-                ]
+                facesp.unsafe_offset(i * num_k_faces + a)[] = gp.unsafe_offset(
+                    face_mask.unsafe_get(a)
+                )[]
             if k > 0:
-                var v0 = Int(Sp[unsafe_offset=i * (p + 1)])
+                var v0 = Int(Sp.unsafe_offset(i * (p + 1))[])
                 # frame_dual_basis takes edges mut, so take the pointer anew
                 var ep = edges.unsafe_ptr()
                 for r in range(p):
-                    var v = Int(Sp[unsafe_offset=i * (p + 1) + r + 1])
+                    var v = Int(Sp.unsafe_offset(i * (p + 1) + r + 1)[])
                     for c in range(dim):
-                        ep[unsafe_offset=r * dim + c] = (
-                            Xp[unsafe_offset=v * dim + c]
-                            - Xp[unsafe_offset=v0 * dim + c]
+                        ep.unsafe_offset(r * dim + c)[] = (
+                            Xp.unsafe_offset(v * dim + c)[]
+                            - Xp.unsafe_offset(v0 * dim + c)[]
                         )
                 if not frame_dual_basis(edges, p, dim, frame, diag):
-                    badp[unsafe_offset=chunk] = i
+                    badp.unsafe_offset(chunk)[] = i
                     return
                 for c in range(p):
                     var t: Float64 = 0
                     for r in range(p):
                         var g = frame[r * p + c]
-                        Dp[unsafe_offset=(r + 1) * p + c] = g
+                        Dp.unsafe_offset((r + 1) * p + c)[] = g
                         t += g
-                    Dp[unsafe_offset=c] = -t
+                    Dp.unsafe_offset(c)[] = -t
                 for a in range(num_forms):
                     for q in range(num_sets):
-                        mp[unsafe_offset=a * num_sets + q] = _minor_det(
+                        mp.unsafe_offset(a * num_sets + q)[] = _minor_det(
                             grads, p, forms, a * k, sets, q * k, k, work
                         )
                 for a in range(num_forms):
@@ -409,59 +438,61 @@ def whitney_innerproduct(sc: SimplicialComplex, k: Int) raises -> CSRMatrix:
                         var det: Float64 = 0
                         for q in range(num_sets):
                             det += (
-                                mp[unsafe_offset=a * num_sets + q]
-                                * mp[unsafe_offset=b * num_sets + q]
+                                mp.unsafe_offset(a * num_sets + q)[]
+                                * mp.unsafe_offset(b * num_sets + q)[]
                             )
-                        dp[unsafe_offset=a * num_forms + b] = det
-                        dp[unsafe_offset=b * num_forms + a] = det
-            var weight = abs(volp[unsafe_offset=i]) * scale_integration
+                        dp.unsafe_offset(a * num_forms + b)[] = det
+                        dp.unsafe_offset(b * num_forms + a)[] = det
+            var weight = abs(volp.unsafe_offset(i)[]) * scale_integration
             for t in range(nfp):
                 var s: Float64 = 0
-                for q in range(tsp[unsafe_offset=t], tsp[unsafe_offset=t + 1]):
+                for q in range(
+                    tsp.unsafe_offset(t)[], tsp.unsafe_offset(t + 1)[]
+                ):
                     s += (
-                        tcp[unsafe_offset=q]
-                        * dp[unsafe_offset=tpp[unsafe_offset=q]]
+                        tcp.unsafe_offset(q)[]
+                        * dp.unsafe_offset(tpp.unsafe_offset(q)[])[]
                     )
-                datap[unsafe_offset=i * nfp + t] = s * weight
+                datap.unsafe_offset(i * nfp + t)[] = s * weight
 
     parallel_ranges(num_top, SERIAL_BELOW, simplices)
     for i in degenerate:
         if i >= 0:
-            raise Error(
-                String(
-                    "whitney_innerproduct: top simplex ", i, " is degenerate"
-                )
-            )
+            raise Error(t"whitney_innerproduct: top simplex {i} is degenerate")
     if k == p:
         # one entry per top simplex, on the diagonal
         var A = CSRMatrix(num_top, num_top)
+        # SAFETY: `A.indptr` starts as `num_top + 1` zeros, so its first entry
+        # is right already; the loop writes the others and all `num_top`
+        # entries of `indices`, new and not read before.
         var ip = A.indptr.unsafe_ptr()
         A.indices = List[Int](unsafe_uninit_length=num_top)
         var ixp = A.indices.unsafe_ptr()
         for i in range(num_top):
-            ip[unsafe_offset=i + 1] = i + 1
-            ixp[unsafe_offset=i] = i
+            ip.unsafe_offset(i + 1)[] = i + 1
+            ixp.unsafe_offset(i)[] = i
         A.data = data^
         return A^
     if k == p - 1:
         var Nk = sc[k].num_simplices
         var A: Optional[CSRMatrix]
-        if num_k_faces == 3:
-            A = _assemble_codim1[3](Nk, 3, faces, data, sc[p].boundary)
-        elif num_k_faces == 4:
-            A = _assemble_codim1[4](Nk, 4, faces, data, sc[p].boundary)
-        else:
-            A = _assemble_codim1[0](
-                Nk, num_k_faces, faces, data, sc[p].boundary
-            )
+        match num_k_faces:
+            case 3:
+                A = _assemble_codim1[3](Nk, 3, faces, data, sc[p].boundary)
+            case 4:
+                A = _assemble_codim1[4](Nk, 4, faces, data, sc[p].boundary)
+            case _:
+                A = _assemble_codim1[0](
+                    Nk, num_k_faces, faces, data, sc[p].boundary
+                )
         if A:
             return A.take()
     return _assemble(sc[k].num_simplices, num_k_faces, faces, data)
 
 
-comptime _FPtr = Pointer[Float64, MutUntrackedOrigin]
-comptime _NPtr = Pointer[Int, MutUntrackedOrigin]
-comptime _SPtr = Pointer[Scalar[DType.int], MutUntrackedOrigin]
+comptime _FPtr = Pointer[Float64, MutUnsafeUntrackedOrigin]
+comptime _NPtr = Pointer[Int, MutUnsafeUntrackedOrigin]
+comptime _SPtr = Pointer[Scalar[.int], MutUnsafeUntrackedOrigin]
 
 
 @fieldwise_init
@@ -484,7 +515,7 @@ struct _ElementArgs(Copyable, Movable):
     """Scratch: global index of each face mask."""
 
 
-@always_inline
+@inline(.always)
 def _whitney_fixed[
     p: Int, dim: Int
 ](
@@ -538,19 +569,23 @@ def _whitney_one[
     return _whitney_element[p, dim, k, 1](i, args, d_indptr, d_indices)
 
 
-@always_inline
-def _ld[W: Int](ptr: _FPtr, idx: Int) -> SIMD[DType.float64, W]:
+@inline(.always)
+def _ld[W: Int](ptr: _FPtr, idx: Int) -> SIMD[.float64, W]:
     """Vector `idx` of a stack array of `W`-lane vectors."""
+    # SAFETY: The caller passes an array of more than `idx` vectors of `W`
+    # lanes, and has stored vector `idx`.
     return ptr.unsafe_load[width=W](idx * W)
 
 
-@always_inline
-def _st[W: Int](ptr: _FPtr, idx: Int, v: SIMD[DType.float64, W]):
+@inline(.always)
+def _st[W: Int](ptr: _FPtr, idx: Int, v: SIMD[.float64, W]):
     """Stores vector `idx` of a stack array of `W`-lane vectors."""
+    # SAFETY: The caller passes an array of more than `idx` vectors of `W`
+    # lanes.
     ptr.unsafe_store(idx * W, v)
 
 
-@always_inline
+@inline(.always)
 def _element_faces[
     p: Int, k: Int, W: Int
 ](i: Int, args: _ElementArgs, d_indptr: List[_NPtr], d_indices: List[_NPtr]):
@@ -562,9 +597,14 @@ def _element_faces[
     comptime w = p + 1
     comptime size = 1 << w
     comptime nkf = _binom(p + 1, k + 1)
+    # SAFETY: `gidx` has `size` entries for each of the `W` lanes, one per mask
+    # of vertex positions. Faces are found from the top dimension down, so
+    # `gp[l * size + M]` is already the index of an `L`-simplex, whose row of
+    # `d_{L-1}` has `L + 1` entries. `faces` has `nkf` entries for each top
+    # simplex, and only this chunk writes those of `i` to `i + W - 1`.
     var gp = args.gidx
     comptime for l in range(W):
-        gp[unsafe_offset=l * size + size - 1] = i + l
+        gp.unsafe_offset(l * size + size - 1)[] = i + l
     comptime for jj in range(p - k):
         comptime L = p - jj
         var ip = d_indptr[L - 1]
@@ -573,19 +613,21 @@ def _element_faces[
             # a row without position 0 names no face by _first_container
             comptime if _bit_count(M) == L + 1 and M & 1 == 1:
                 comptime for l in range(W):
-                    var base = ip[unsafe_offset=gp[unsafe_offset=l * size + M]]
+                    var base = ip.unsafe_offset(
+                        gp.unsafe_offset(l * size + M)[]
+                    )[]
                     comptime for q in range(L + 1):
                         comptime face = M ^ (1 << _nth_bit(M, L - q))
                         comptime if _first_container(w, face) == M:
-                            gp[unsafe_offset=l * size + face] = ix[
-                                unsafe_offset=base + q
-                            ]
+                            gp.unsafe_offset(
+                                l * size + face
+                            )[] = ix.unsafe_offset(base + q)[]
     comptime for a in range(nkf):
         comptime mask = _comb_mask(w, k + 1, a)
         comptime for l in range(W):
-            args.faces[unsafe_offset=(i + l) * nkf + a] = gp[
-                unsafe_offset=l * size + mask
-            ]
+            args.faces.unsafe_offset((i + l) * nkf + a)[] = gp.unsafe_offset(
+                l * size + mask
+            )[]
 
 
 def _first_container(w: Int, F: Int) -> Int:
@@ -598,7 +640,7 @@ def _first_container(w: Int, F: Int) -> Int:
     return -1
 
 
-@always_inline
+@inline(.always)
 def _whitney_element[
     p: Int, dim: Int, k: Int, W: Int
 ](
@@ -615,7 +657,7 @@ def _whitney_element[
     pair determinants and of terms) are explicit fused multiply-adds here,
     so the results are the same bit for bit, whatever `W`. Returns False
     if any of the simplices is degenerate."""
-    comptime V = SIMD[DType.float64, W]
+    comptime V = SIMD[.float64, W]
     comptime w = p + 1
     comptime nkf = _binom(p + 1, k + 1)
     comptime nfp = nkf * nkf
@@ -628,16 +670,18 @@ def _whitney_element[
         _st[W](dets, 0, V(1.0))
     else:
         # edges from vertex 0, then Householder QR as _householder_rows
+        # SAFETY: `S` has `w` vertex ids for each top simplex, each a row of
+        # the `dim` columns of `X`.
         var A = stack_allocation[p * dim * W, DType.float64]()
         comptime for r in range(p):
             comptime for c in range(dim):
                 var e = V()
                 comptime for l in range(W):
-                    var v0 = Int(args.S[unsafe_offset=(i + l) * w])
-                    var v = Int(args.S[unsafe_offset=(i + l) * w + r + 1])
+                    var v0 = Int(args.S.unsafe_offset((i + l) * w)[])
+                    var v = Int(args.S.unsafe_offset((i + l) * w + r + 1)[])
                     e[l] = (
-                        args.X[unsafe_offset=v * dim + c]
-                        - args.X[unsafe_offset=v0 * dim + c]
+                        args.X.unsafe_offset(v * dim + c)[]
+                        - args.X.unsafe_offset(v0 * dim + c)[]
                     )
                 _st[W](A, r * dim + c, e)
         var diag = stack_allocation[p * W, DType.float64]()
@@ -708,13 +752,15 @@ def _whitney_element[
                     )
                 _st[W](dets, a * nforms + b, det)
                 _st[W](dets, b * nforms + a, det)
+    # SAFETY: `vol` has an entry for each top simplex, and `i + W` is at most
+    # their number.
     var vol = V()
     comptime for l in range(W):
-        vol[l] = args.vol[unsafe_offset=i + l]
+        vol[l] = args.vol.unsafe_offset(i + l)[]
     var weight = abs(vol) * args.scale
 
-    @always_inline
-    def entry[t: Int]() {dets, weight} -> SIMD[DType.float64, W]:
+    @inline(.always)
+    def entry[t: Int]() {dets, weight} -> SIMD[.float64, W]:
         var s = V(0)
         comptime for q in range(T):
             comptime coef = _term_coef(p, k, t, q)
@@ -722,13 +768,16 @@ def _whitney_element[
             s = V(coef).fma(_ld[W](dets, pair), s)
         return s * weight
 
+    # SAFETY: `data` has `nfp` entries for each top simplex, which these stores
+    # fill for `i` to `i + W - 1` (rows of 4 entries at a time, `nfp` a
+    # multiple of 4), and only this chunk writes them.
     comptime if W == 4 and nfp % 4 == 0:
         # four entries at a time, transposed to four simplices' rows
         comptime for g in range(nfp // 4):
-            var x0 = rebind[SIMD[DType.float64, 4]](entry[4 * g]())
-            var x1 = rebind[SIMD[DType.float64, 4]](entry[4 * g + 1]())
-            var x2 = rebind[SIMD[DType.float64, 4]](entry[4 * g + 2]())
-            var x3 = rebind[SIMD[DType.float64, 4]](entry[4 * g + 3]())
+            var x0 = rebind[SIMD[.float64, 4]](entry[4 * g]())
+            var x1 = rebind[SIMD[.float64, 4]](entry[4 * g + 1]())
+            var x2 = rebind[SIMD[.float64, 4]](entry[4 * g + 2]())
+            var x3 = rebind[SIMD[.float64, 4]](entry[4 * g + 3]())
             var a = x0.shuffle[0, 4, 2, 6](x1)
             var b = x0.shuffle[1, 5, 3, 7](x1)
             var c = x2.shuffle[0, 4, 2, 6](x3)
@@ -742,70 +791,71 @@ def _whitney_element[
         comptime for t in range(nfp):
             var x = entry[t]()
             comptime for l in range(W):
-                args.data[unsafe_offset=(i + l) * nfp + t] = x[l]
+                args.data.unsafe_offset((i + l) * nfp + t)[] = x[l]
     return True
 
 
-@always_inline
+@inline(.always)
 def _minor_fixed[
     p: Int, k: Int, form: Int, axes: Int, W: Int
-](D: _FPtr) -> SIMD[DType.float64, W]:
+](D: _FPtr) -> SIMD[.float64, W]:
     """`_minor_det` of the `(p + 1) x p` gradients `D` (`W`-lane vectors)
     for a degree `k` known at compile time, with its fused multiply-adds
     explicit and its row pivoting done by selects: the minor in the rows of
     k-form `form` (vertex positions, in the order of `combinations`) and
     the columns of k-subset `axes` of the frame's axes."""
-    comptime V = SIMD[DType.float64, W]
-    comptime N = SIMD[DType.int, W]
+    comptime V = SIMD[.float64, W]
+    comptime N = SIMD[.int, W]
 
-    @always_inline
-    def g[a: Int, b: Int]() {D} -> SIMD[DType.float64, W]:
+    @inline(.always)
+    def g[a: Int, b: Int]() {D} -> SIMD[.float64, W]:
         comptime row = _nth_bit(_comb_mask(p + 1, k, form), a)
         comptime col = _nth_bit(_comb_mask(p, k, axes), b)
         return _ld[W](D, row * p + col)
 
-    comptime if k == 1:
-        return g[0, 0]()
-    elif k == 2:
-        return g[0, 0]().fma(g[1, 1](), -(g[0, 1]() * g[1, 0]()))
-    else:
-        var work = stack_allocation[k * k * W, DType.float64]()
-        comptime for a in range(k):
-            comptime for b in range(k):
-                _st[W](work, a * k + b, g[a, b]())
-        var det = V(1)
-        var zero = SIMD[DType.bool, W](fill=False)
-        comptime for c in range(k):
-            # the first row from c with the largest magnitude in column c
-            var piv = N(c)
-            var best = abs(_ld[W](work, c * k + c))
-            comptime for r in range(c + 1, k):
-                var x = abs(_ld[W](work, r * k + c))
-                var m = x.gt(best)
-                piv = m.select(N(r), piv)
-                best = m.select(x, best)
-            det = piv.ne(N(c)).select(-det, det)
-            comptime for r in range(c + 1, k):
-                var m = piv.eq(N(r))
+    comptime match k:
+        case 1:
+            return g[0, 0]()
+        case 2:
+            return g[0, 0]().fma(g[1, 1](), -(g[0, 1]() * g[1, 0]()))
+        case _:
+            var work = stack_allocation[k * k * W, DType.float64]()
+            comptime for a in range(k):
                 comptime for b in range(k):
-                    var x = _ld[W](work, c * k + b)
-                    var y = _ld[W](work, r * k + b)
-                    _st[W](work, c * k + b, m.select(y, x))
-                    _st[W](work, r * k + b, m.select(x, y))
-            var pv = _ld[W](work, c * k + c)
-            zero |= pv.eq(0)
-            det *= pv
-            comptime for r in range(c + 1, k):
-                var f = _ld[W](work, r * k + c) / pv
-                comptime for b in range(c + 1, k):
-                    _st[W](
-                        work,
-                        r * k + b,
-                        (-f).fma(
-                            _ld[W](work, c * k + b), _ld[W](work, r * k + b)
-                        ),
-                    )
-        return zero.select(V(0), det)
+                    _st[W](work, a * k + b, g[a, b]())
+            var det = V(1)
+            var zero = SIMD[.bool, W](fill=False)
+            comptime for c in range(k):
+                # the first row from c with the largest magnitude in column c
+                var piv = N(c)
+                var best = abs(_ld[W](work, c * k + c))
+                comptime for r in range(c + 1, k):
+                    var x = abs(_ld[W](work, r * k + c))
+                    var m = x.gt(best)
+                    piv = m.select(N(r), piv)
+                    best = m.select(x, best)
+                det = piv.ne(N(c)).select(-det, det)
+                comptime for r in range(c + 1, k):
+                    var m = piv.eq(N(r))
+                    comptime for b in range(k):
+                        var x = _ld[W](work, c * k + b)
+                        var y = _ld[W](work, r * k + b)
+                        _st[W](work, c * k + b, m.select(y, x))
+                        _st[W](work, r * k + b, m.select(x, y))
+                var pv = _ld[W](work, c * k + c)
+                zero |= pv.eq(0)
+                det *= pv
+                comptime for r in range(c + 1, k):
+                    var f = _ld[W](work, r * k + c) / pv
+                    comptime for b in range(c + 1, k):
+                        _st[W](
+                            work,
+                            r * k + b,
+                            (-f).fma(
+                                _ld[W](work, c * k + b), _ld[W](work, r * k + b)
+                            ),
+                        )
+            return zero.select(V(0), det)
 
 
 def _binom(n: Int, r: Int) -> Int:
@@ -922,17 +972,26 @@ def _assemble_codim1[
     simplex's faces are in increasing order (its vertices are sorted, and
     its faces listed in lexicographic order)."""
     var fps = F if F > 0 else fps_
+    # SAFETY: `cofaces` has `N` rows, so its row pointers, like `indptr`, have
+    # `N + 1` entries. The loop writes `indptr` in order, each entry before it
+    # is read, or returns without using it.
     var cp = cofaces.indptr.unsafe_ptr()
     var cx = cofaces.indices.unsafe_ptr()
     var indptr = List[Int](unsafe_uninit_length=N + 1)
     var pp = indptr.unsafe_ptr()
-    pp[unsafe_offset=0] = 0
+    pp.unsafe_offset(0)[] = 0
     for r in range(N):
-        var m = cp[unsafe_offset=r + 1] - cp[unsafe_offset=r]
+        var m = cp.unsafe_offset(r + 1)[] - cp.unsafe_offset(r)[]
         if m < 1 or m > 2:
             return None
-        pp[unsafe_offset=r + 1] = pp[unsafe_offset=r] + 1 + (fps - 1) * m
-    var nnz = pp[unsafe_offset=N]
+        pp.unsafe_offset(r + 1)[] = pp.unsafe_offset(r)[] + 1 + (fps - 1) * m
+    var nnz = pp.unsafe_offset(N)[]
+    # SAFETY: Row `r` takes the entries from `pp[r]` to `pp[r + 1] - 1`, so
+    # chunks write disjoint parts. Its `m` top simplices (one or two) have
+    # `fps` faces each, all different but `r` itself, so the places `at` run
+    # over the whole row and every entry is written. `faces` and `values` have
+    # `fps` and `fps * fps` entries for each top simplex, a column of
+    # `cofaces`.
     var indices = List[Int](unsafe_uninit_length=nnz)
     var data = List[Float64](unsafe_uninit_length=nnz)
     var ixp = indices.unsafe_ptr()
@@ -942,43 +1001,45 @@ def _assemble_codim1[
 
     def rows(chunk: Int, lo: Int, hi: Int) {fps, cp, cx, pp, ixp, dp, fp, vp}:
         for r in range(lo, hi):
-            var j = cp[unsafe_offset=r]
-            var base = pp[unsafe_offset=r]
-            var A = cx[unsafe_offset=j] * fps
+            var j = cp.unsafe_offset(r)[]
+            var base = pp.unsafe_offset(r)[]
+            var A = cx.unsafe_offset(j)[] * fps
             var a1 = 0
             for b in range(fps):
-                a1 += b * Int(fp[unsafe_offset=A + b] == r)
+                a1 += b * Int(fp.unsafe_offset(A + b)[] == r)
             var V1 = (A + a1) * fps
-            if cp[unsafe_offset=r + 1] - j == 1:
+            if cp.unsafe_offset(r + 1)[] - j == 1:
                 for b in range(fps):
-                    ixp[unsafe_offset=base + b] = fp[unsafe_offset=A + b]
-                    dp[unsafe_offset=base + b] = vp[unsafe_offset=V1 + b]
+                    ixp.unsafe_offset(base + b)[] = fp.unsafe_offset(A + b)[]
+                    dp.unsafe_offset(base + b)[] = vp.unsafe_offset(V1 + b)[]
                 continue
-            var B = cx[unsafe_offset=j + 1] * fps
+            var B = cx.unsafe_offset(j + 1)[] * fps
             var a2 = 0
             for b in range(fps):
-                a2 += b * Int(fp[unsafe_offset=B + b] == r)
+                a2 += b * Int(fp.unsafe_offset(B + b)[] == r)
             var V2 = (B + a2) * fps
             # a column's place: its place in its own simplex, plus the
             # smaller columns of the other, counting the shared face once;
             # the second simplex first, so that the first overwrites the
             # shared face's entry
             for b in range(fps):
-                var x = fp[unsafe_offset=B + b]
+                var x = fp.unsafe_offset(B + b)[]
                 var at = base + b - Int(r < x)
                 for q in range(fps):
-                    at += Int(fp[unsafe_offset=A + q] < x)
-                ixp[unsafe_offset=at] = x
-                dp[unsafe_offset=at] = vp[unsafe_offset=V2 + b]
-            var shared = vp[unsafe_offset=V1 + a1] + vp[unsafe_offset=V2 + a2]
+                    at += Int(fp.unsafe_offset(A + q)[] < x)
+                ixp.unsafe_offset(at)[] = x
+                dp.unsafe_offset(at)[] = vp.unsafe_offset(V2 + b)[]
+            var shared = (
+                vp.unsafe_offset(V1 + a1)[] + vp.unsafe_offset(V2 + a2)[]
+            )
             for b in range(fps):
-                var x = fp[unsafe_offset=A + b]
+                var x = fp.unsafe_offset(A + b)[]
                 var at = base + b - Int(r < x)
                 for q in range(fps):
-                    at += Int(fp[unsafe_offset=B + q] < x)
-                ixp[unsafe_offset=at] = x
-                dp[unsafe_offset=at] = (
-                    shared if b == a1 else vp[unsafe_offset=V1 + b]
+                    at += Int(fp.unsafe_offset(B + q)[] < x)
+                ixp.unsafe_offset(at)[] = x
+                dp.unsafe_offset(at)[] = (
+                    shared if b == a1 else vp.unsafe_offset(V1 + b)[]
                 )
 
     parallel_ranges(N, 4096, rows)
@@ -1010,6 +1071,9 @@ def _incidence(N: Int, fps: Int, faces: List[Int]) -> _Incidence:
     block of faces, places its entries into their blocks after those of
     the chunks before it, and each block is then sorted by face."""
     var total = len(faces)
+    # SAFETY: `faces` has `total` entries, each below `N`. The counting sorts
+    # below put each entry `e` at a place of its own in `0..total - 1`, so
+    # `entries` (and `by_block`) are written in full before they are read.
     var fp = faces.unsafe_ptr()
     var start = List[Int](length=N + 1, fill=0)
     var sp = start.unsafe_ptr()
@@ -1019,19 +1083,19 @@ def _incidence(N: Int, fps: Int, faces: List[Int]) -> _Incidence:
     var T = num_chunks(total, SERIAL_BELOW)
     if T <= 1:
         for e in range(total):
-            var r = fp[unsafe_offset=e]
-            sp[unsafe_offset=r + 1] = sp[unsafe_offset=r + 1] + 1
+            var r = fp.unsafe_offset(e)[]
+            sp.unsafe_offset(r + 1)[] = sp.unsafe_offset(r + 1)[] + 1
         for r in range(N):
-            sp[unsafe_offset=r + 1] = (
-                sp[unsafe_offset=r + 1] + sp[unsafe_offset=r]
+            sp.unsafe_offset(r + 1)[] = (
+                sp.unsafe_offset(r + 1)[] + sp.unsafe_offset(r)[]
             )
         var next = start.copy()
         var np = next.unsafe_ptr()
         for e in range(total):
-            var r = fp[unsafe_offset=e]
-            var at = np[unsafe_offset=r]
-            ep[unsafe_offset=at] = Int32(e)
-            np[unsafe_offset=r] = at + 1
+            var r = fp.unsafe_offset(e)[]
+            var at = np.unsafe_offset(r)[]
+            ep.unsafe_offset(at)[] = Int32(e)
+            np.unsafe_offset(r)[] = at + 1
         return _Incidence(start^, entries^)
     # blocks of 2^shift faces, about one per chunk
     var shift = 0
@@ -1039,16 +1103,19 @@ def _incidence(N: Int, fps: Int, faces: List[Int]) -> _Incidence:
         shift += 1
     var B = (N >> shift) + 1
     var offsets = List[Int](length=T * B, fill=0)
+    # SAFETY: `offsets` has `B` entries for each of the `T` chunks of the two
+    # loops over the entries, and a chunk uses only its own. A face `r < N` is
+    # in block `r >> shift < B`.
     var op = offsets.unsafe_ptr()
 
     def count(chunk: Int, lo: Int, hi: Int) {fp, op, B, shift}:
         var h = chunk_scratch[Int](B, 0)
         var hp = h.unsafe_ptr()
         for e in range(lo, hi):
-            var b = fp[unsafe_offset=e] >> shift
-            hp[unsafe_offset=b] = hp[unsafe_offset=b] + 1
+            var b = fp.unsafe_offset(e)[] >> shift
+            hp.unsafe_offset(b)[] = hp.unsafe_offset(b)[] + 1
         for b in range(B):
-            op[unsafe_offset=chunk * B + b] = hp[unsafe_offset=b]
+            op.unsafe_offset(chunk * B + b)[] = hp.unsafe_offset(b)[]
 
     parallel_ranges(total, SERIAL_BELOW, count)
     # block b's entries start at bstart[b], chunk by chunk
@@ -1057,10 +1124,13 @@ def _incidence(N: Int, fps: Int, faces: List[Int]) -> _Incidence:
     for b in range(B):
         bstart[b] = at
         for c in range(T):
-            var n = op[unsafe_offset=c * B + b]
-            op[unsafe_offset=c * B + b] = at
+            var n = op.unsafe_offset(c * B + b)[]
+            op.unsafe_offset(c * B + b)[] = at
             at += n
     bstart[B] = at
+    # SAFETY: `offsets` now gives each chunk, in each block, a range of places
+    # as long as its count there, so chunks write disjoint places, `total` in
+    # all.
     var by_block = List[Int32](unsafe_uninit_length=total)
     var bp = by_block.unsafe_ptr()
 
@@ -1068,14 +1138,17 @@ def _incidence(N: Int, fps: Int, faces: List[Int]) -> _Incidence:
         var nx = chunk_scratch[Int](B, 0)
         var np = nx.unsafe_ptr()
         for b in range(B):
-            np[unsafe_offset=b] = op[unsafe_offset=chunk * B + b]
+            np.unsafe_offset(b)[] = op.unsafe_offset(chunk * B + b)[]
         for e in range(lo, hi):
-            var b = fp[unsafe_offset=e] >> shift
-            var a = np[unsafe_offset=b]
-            bp[unsafe_offset=a] = Int32(e)
-            np[unsafe_offset=b] = a + 1
+            var b = fp.unsafe_offset(e)[] >> shift
+            var a = np.unsafe_offset(b)[]
+            bp.unsafe_offset(a)[] = Int32(e)
+            np.unsafe_offset(b)[] = a + 1
 
     parallel_ranges(total, SERIAL_BELOW, place)
+    # SAFETY: `bstart` has `B + 1` entries. Block `b` owns the faces `r0` to
+    # `r1 - 1`, at most `1 << shift`, and the places `e0` to `e1 - 1`, so
+    # chunks of blocks write disjoint parts of `start` and `entries`.
     var bsp = bstart.unsafe_ptr()
 
     def sort_blocks(
@@ -1086,29 +1159,29 @@ def _incidence(N: Int, fps: Int, faces: List[Int]) -> _Incidence:
         for b in range(lo, hi):
             var r0 = b << shift
             var r1 = min(N, (b + 1) << shift)
-            var e0 = bsp[unsafe_offset=b]
-            var e1 = bsp[unsafe_offset=b + 1]
+            var e0 = bsp.unsafe_offset(b)[]
+            var e1 = bsp.unsafe_offset(b + 1)[]
             for r in range(r1 - r0):
-                np[unsafe_offset=r] = 0
+                np.unsafe_offset(r)[] = 0
             for q in range(e0, e1):
-                var r = fp[unsafe_offset=Int(bp[unsafe_offset=q])] - r0
-                np[unsafe_offset=r] = np[unsafe_offset=r] + 1
+                var r = fp.unsafe_offset(Int(bp.unsafe_offset(q)[]))[] - r0
+                np.unsafe_offset(r)[] = np.unsafe_offset(r)[] + 1
             # each face's start; then the next free place of each
             var at = e0
             for r in range(r1 - r0):
-                var n = np[unsafe_offset=r]
-                sp[unsafe_offset=r0 + r] = at
-                np[unsafe_offset=r] = at
+                var n = np.unsafe_offset(r)[]
+                sp.unsafe_offset(r0 + r)[] = at
+                np.unsafe_offset(r)[] = at
                 at += n
             for q in range(e0, e1):
-                var e = bp[unsafe_offset=q]
-                var r = fp[unsafe_offset=Int(e)] - r0
-                var a = np[unsafe_offset=r]
-                ep[unsafe_offset=a] = e
-                np[unsafe_offset=r] = a + 1
+                var e = bp.unsafe_offset(q)[]
+                var r = fp.unsafe_offset(Int(e))[] - r0
+                var a = np.unsafe_offset(r)[]
+                ep.unsafe_offset(a)[] = e
+                np.unsafe_offset(r)[] = a + 1
 
     parallel_ranges(B, 2, sort_blocks)
-    sp[unsafe_offset=N] = total
+    sp.unsafe_offset(N)[] = total
     return _Incidence(start^, entries^)
 
 
@@ -1127,6 +1200,9 @@ def _assemble(
     """
     if len(faces) > Int(Int32.max) or N > Int(Int32.max):
         raise Error("whitney_innerproduct: too many faces for 32-bit indices")
+    # SAFETY: `faces` has `fps` entries for each top simplex, each below `N`,
+    # and `values` has `fps * fps`. `inc.start` has `N + 1` entries that index
+    # `inc.entries`, whose entries index `faces`.
     var fp = faces.unsafe_ptr()
     var vp = values.unsafe_ptr()
     # the top simplices containing each face, in increasing order: entry
@@ -1146,8 +1222,11 @@ def _assemble(
     var max_terms = 0
     for r in range(N):
         max_terms = max(
-            max_terms, (sp[unsafe_offset=r + 1] - sp[unsafe_offset=r]) * fps
+            max_terms, (sp.unsafe_offset(r + 1)[] - sp.unsafe_offset(r)[]) * fps
         )
+    # SAFETY: `count_rows` writes the count of every row before any is read,
+    # and each chunk those of its own rows. Its `slot` has an entry for each of
+    # the `N` columns.
     var counts = List[Int](unsafe_uninit_length=N)
     var cnp = counts.unsafe_ptr()
     comptime SERIAL_BELOW = 4096
@@ -1158,21 +1237,30 @@ def _assemble(
         for r in range(lo, hi):
             var n = 0
             var mark = Int32(r)
-            for j in range(sp[unsafe_offset=r], sp[unsafe_offset=r + 1]):
-                var s = Int(ip[unsafe_offset=j]) // fps
+            for j in range(sp.unsafe_offset(r)[], sp.unsafe_offset(r + 1)[]):
+                var s = Int(ip.unsafe_offset(j)[]) // fps
                 for b in range(fps):
-                    var c = fp[unsafe_offset=s * fps + b]
-                    n += Int(slp[unsafe_offset=c] != mark)
-                    slp[unsafe_offset=c] = mark
-            cnp[unsafe_offset=r] = n
+                    var c = fp.unsafe_offset(s * fps + b)[]
+                    n += Int(slp.unsafe_offset(c)[] != mark)
+                    slp.unsafe_offset(c)[] = mark
+            cnp.unsafe_offset(r)[] = n
 
     parallel_ranges(N, SERIAL_BELOW, count_rows)
+    # SAFETY: Entry 0 is written first and the loop writes the others in order,
+    # each before it is read.
     var indptr = List[Int](unsafe_uninit_length=N + 1)
     indptr[0] = 0
     var pp = indptr.unsafe_ptr()
     for r in range(N):
-        pp[unsafe_offset=r + 1] = pp[unsafe_offset=r] + cnp[unsafe_offset=r]
+        pp.unsafe_offset(r + 1)[] = (
+            pp.unsafe_offset(r)[] + cnp.unsafe_offset(r)[]
+        )
     var nnz = indptr[N]
+    # SAFETY: Row `r` takes the entries from `pp[r]` on, as many as
+    # `count_rows` found distinct columns, and `fill_rows` finds the same `n`,
+    # so chunks write disjoint parts and every entry is written before it is
+    # read. `slot` has an entry per column, and `cols` and `vals` room for
+    # `max_terms >= n` terms.
     var indices = List[Int](unsafe_uninit_length=nnz)
     var data = List[Float64](unsafe_uninit_length=nnz)
     var ixp = indices.unsafe_ptr()
@@ -1189,36 +1277,38 @@ def _assemble(
         var vlp = vals.unsafe_ptr()
         for r in range(lo, hi):
             var n = 0
-            for j in range(sp[unsafe_offset=r], sp[unsafe_offset=r + 1]):
-                var e = Int(ip[unsafe_offset=j])
+            for j in range(sp.unsafe_offset(r)[], sp.unsafe_offset(r + 1)[]):
+                var e = Int(ip.unsafe_offset(j)[])
                 var s = e // fps
                 for b in range(fps):
-                    var c = fp[unsafe_offset=s * fps + b]
-                    var v = vp[unsafe_offset=e * fps + b]
-                    var at = Int(slp[unsafe_offset=c])
+                    var c = fp.unsafe_offset(s * fps + b)[]
+                    var v = vp.unsafe_offset(e * fps + b)[]
+                    var at = Int(slp.unsafe_offset(c)[])
                     if at < 0:
-                        slp[unsafe_offset=c] = Int32(n)
-                        cp[unsafe_offset=n] = c
-                        vlp[unsafe_offset=n] = v
+                        slp.unsafe_offset(c)[] = Int32(n)
+                        cp.unsafe_offset(n)[] = c
+                        vlp.unsafe_offset(n)[] = v
                         n += 1
                     else:
-                        vlp[unsafe_offset=at] = vlp[unsafe_offset=at] + v
+                        vlp.unsafe_offset(at)[] = vlp.unsafe_offset(at)[] + v
             for t in range(n):
-                slp[unsafe_offset=cp[unsafe_offset=t]] = -1
+                slp.unsafe_offset(cp.unsafe_offset(t)[])[] = -1
             # sort the row by column (insertion: rows are short) into place
-            var dst = pp[unsafe_offset=r]
+            var dst = pp.unsafe_offset(r)[]
             for t in range(n):
-                var c = cp[unsafe_offset=t]
-                var v = vlp[unsafe_offset=t]
+                var c = cp.unsafe_offset(t)[]
+                var v = vlp.unsafe_offset(t)[]
                 var at = t
-                while at > 0 and ixp[unsafe_offset=dst + at - 1] > c:
-                    ixp[unsafe_offset=dst + at] = ixp[
-                        unsafe_offset=dst + at - 1
-                    ]
-                    dp[unsafe_offset=dst + at] = dp[unsafe_offset=dst + at - 1]
+                while at > 0 and ixp.unsafe_offset(dst + at - 1)[] > c:
+                    ixp.unsafe_offset(dst + at)[] = ixp.unsafe_offset(
+                        dst + at - 1
+                    )[]
+                    dp.unsafe_offset(dst + at)[] = dp.unsafe_offset(
+                        dst + at - 1
+                    )[]
                     at -= 1
-                ixp[unsafe_offset=dst + at] = c
-                dp[unsafe_offset=dst + at] = v
+                ixp.unsafe_offset(dst + at)[] = c
+                dp.unsafe_offset(dst + at)[] = v
 
     parallel_ranges(N, SERIAL_BELOW, fill_rows)
     _ = inc^
@@ -1247,8 +1337,8 @@ def regular_cube_innerproduct(
         The symmetric `N_k x N_k` inner product matrix.
 
     Raises:
-        If `k > complex_dimension()`, or a k-face of a top cube is missing
-            from `rcc[k]`.
+        Error: If `k > complex_dimension()`, or a k-face of a top cube is
+            missing from `rcc[k]`.
     """
     var N = rcc.complex_dimension()
     # the standard cube [0,...,0, 0,1,...,N-1] and its k-faces
@@ -1283,6 +1373,7 @@ def regular_cube_innerproduct(
                     standard, j, c
                 ):
                     diffs += 1
+            # SAFETY: `K` is `kfpc x kfpc`.
             K.unsafe_set(i * kfpc + j, scale * 0.5**diffs)
 
     ref CA = rcc[N].cube_array
@@ -1295,11 +1386,15 @@ def regular_cube_innerproduct(
                 var v = iget(standard, f, j)
                 if j < N:
                     v += iget(CA, c, j)
-                k_faces.unsafe_set(r * width + j, Scalar[DType.int](v))
+                # SAFETY: `k_faces` has `num_cubes * kfpc` rows of `width`
+                # entries.
+                k_faces.unsafe_set(r * width + j, Scalar[.int](v))
     var idx = cube_array_search(rcc[k].cube_array, k_faces)
     var rows = List[Int]()
     var cols = List[Int]()
     var vals = List[Float64]()
+    # SAFETY: `K` is `kfpc x kfpc`, and `idx` has one entry for each of the
+    # `num_cubes * kfpc` rows of `k_faces`.
     for c in range(num_cubes):
         for f in range(kfpc):
             for g in range(kfpc):
@@ -1343,17 +1438,18 @@ def _minor_det(
     `col_list[cols:cols + k]` (1 when k = 0); `scratch` holds `k * k`
     values.
     """
+    # SAFETY: The caller passes lists that hold `k` entries from `rows` and
+    # `cols` on, rows and columns of `mat`, and `scratch` with `k * k` entries.
     var G = mat.unsafe_ptr()
     var rl = row_list.unsafe_ptr()
     var cl = col_list.unsafe_ptr()
     var work = scratch.unsafe_ptr()
 
-    @always_inline
+    @inline(.always)
     def g(a: Int, b: Int) {G, ncols, rl, cl, rows, cols} -> Float64:
-        return G[
-            unsafe_offset=rl[unsafe_offset=rows + a] * ncols
-            + cl[unsafe_offset=cols + b]
-        ]
+        return G.unsafe_offset(
+            rl.unsafe_offset(rows + a)[] * ncols + cl.unsafe_offset(cols + b)[]
+        )[]
 
     if k == 0:
         return 1
@@ -1365,29 +1461,31 @@ def _minor_det(
     # loses about a digit on sliver tetrahedra at k = 3
     for a in range(k):
         for b in range(k):
-            work[unsafe_offset=a * k + b] = g(a, b)
+            work.unsafe_offset(a * k + b)[] = g(a, b)
     var det: Float64 = 1
     for c in range(k):
         var piv = c
         for r in range(c + 1, k):
-            if abs(work[unsafe_offset=r * k + c]) > abs(
-                work[unsafe_offset=piv * k + c]
+            if abs(work.unsafe_offset(r * k + c)[]) > abs(
+                work.unsafe_offset(piv * k + c)[]
             ):
                 piv = r
-        var pv = work[unsafe_offset=piv * k + c]
+        var pv = work.unsafe_offset(piv * k + c)[]
         if pv == 0:
             return 0
         if piv != c:
             det = -det
             for b in range(k):
-                var t = work[unsafe_offset=c * k + b]
-                work[unsafe_offset=c * k + b] = work[unsafe_offset=piv * k + b]
-                work[unsafe_offset=piv * k + b] = t
+                var t = work.unsafe_offset(c * k + b)[]
+                work.unsafe_offset(c * k + b)[] = work.unsafe_offset(
+                    piv * k + b
+                )[]
+                work.unsafe_offset(piv * k + b)[] = t
         det *= pv
         for r in range(c + 1, k):
-            var f = work[unsafe_offset=r * k + c] / pv
+            var f = work.unsafe_offset(r * k + c)[] / pv
             for b in range(c + 1, k):
-                work[unsafe_offset=r * k + b] -= (
-                    f * work[unsafe_offset=c * k + b]
+                work.unsafe_offset(r * k + b)[] -= (
+                    f * work.unsafe_offset(c * k + b)[]
                 )
     return det

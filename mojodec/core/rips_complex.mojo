@@ -16,13 +16,13 @@ from molina.sparse import CSRMatrix
 from mojodec.core.utils import (
     IntArray,
     RealArray,
-    int_array,
+    cols_of,
     iget,
+    int_array,
     iset,
     lexsort_rows,
     real_row_list,
     rows_of,
-    cols_of,
     take_int_rows,
 )
 from mojodec.routines.simplex_array import simplex_array_searchsorted
@@ -70,8 +70,8 @@ struct RipsComplex(CellComplex, Copyable, Movable):
                 by an edge.
 
         Raises:
-            Never in practice; the helpers raise only on malformed simplex
-            arrays, which the constructor does not produce.
+            Error: Never in practice; the helpers raise only on malformed
+                simplex arrays, which the constructor does not produce.
         """
         var tree = KDTree(vertices)
         var ei = List[List[Int]]()
@@ -114,7 +114,7 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             loops, enclosed voids, and so on.
 
         Raises:
-            Never in practice.
+            Error: Never in practice.
         """
         return _betti_numbers(self.chain_complex())
 
@@ -128,7 +128,7 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             `b_0, ..., b_n` of the subcomplex.
 
         Raises:
-            If `cells` does not belong to the complex or is not closed.
+            Error: If `cells` does not belong to the complex or is not closed.
         """
         return _betti_numbers(self.chain_complex(), cells)
 
@@ -142,7 +142,7 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             `b_0, ..., b_n` of the pair (complex, `boundary_cells()`).
 
         Raises:
-            Never in practice.
+            Error: Never in practice.
         """
         return _relative_betti_numbers(
             self.chain_complex(), self.boundary_cells()
@@ -158,7 +158,7 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             `b_0, ..., b_n` of the pair.
 
         Raises:
-            If `sub` does not belong to the complex or is not closed.
+            Error: If `sub` does not belong to the complex or is not closed.
         """
         return _relative_betti_numbers(self.chain_complex(), sub)
 
@@ -171,7 +171,7 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             homology manifold.
 
         Raises:
-            Never in practice.
+            Error: Never in practice.
         """
         return _non_manifold_cells(self.chain_complex())
 
@@ -183,7 +183,7 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             True if `non_manifold_cells()` is empty.
 
         Raises:
-            Never in practice.
+            Error: Never in practice.
         """
         return self.non_manifold_cells().is_empty()
 
@@ -207,7 +207,7 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             The star.
 
         Raises:
-            If `cells` does not belong to this complex.
+            Error: If `cells` does not belong to this complex.
         """
         return star_of(self, cells)
 
@@ -221,7 +221,7 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             The closure.
 
         Raises:
-            If `cells` does not belong to this complex.
+            Error: If `cells` does not belong to this complex.
         """
         return closure_of(self, cells)
 
@@ -235,7 +235,7 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             The link.
 
         Raises:
-            If `cells` does not belong to this complex.
+            Error: If `cells` does not belong to this complex.
         """
         return link_of(self, cells)
 
@@ -249,8 +249,8 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             The boundary, a closed set.
 
         Raises:
-            If `cells` does not belong to this complex or is not pure (a
-            lower cell is not a face of a top cell).
+            Error: If `cells` does not belong to this complex or is not pure (a
+                lower cell is not a face of a top cell).
         """
         return boundary_of(self, cells)
 
@@ -264,7 +264,7 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             The interior.
 
         Raises:
-            If `cells` does not belong to this complex or is not pure.
+            Error: If `cells` does not belong to this complex or is not pure.
         """
         return interior_of(self, cells)
 
@@ -278,7 +278,7 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             The boundary cells.
 
         Raises:
-            If the complex's operators are inconsistent.
+            Error: If the complex's operators are inconsistent.
         """
         return boundary_of(self)
 
@@ -289,7 +289,7 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             The interior cells.
 
         Raises:
-            If the complex's operators are inconsistent.
+            Error: If the complex's operators are inconsistent.
         """
         return interior_of(self)
 
@@ -303,7 +303,7 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             The cell count.
 
         Raises:
-            If `k` is outside `0..n`.
+            Error: If `k` is outside `0..n`.
         """
         return self._chains.num_cells(k)
 
@@ -317,7 +317,7 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             Primal (k-1)-cells.
 
         Raises:
-            If k = 0 or `cells` does not fit the complex.
+            Error: If k = 0 or `cells` does not fit the complex.
         """
         return self._chains.faces_of(cells)
 
@@ -331,7 +331,7 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             Primal (k+1)-cells.
 
         Raises:
-            If k = n or `cells` does not fit the complex.
+            Error: If k = n or `cells` does not fit the complex.
         """
         return self._chains.cofaces_of(cells)
 
@@ -345,7 +345,7 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             Primal (k-1)-cells.
 
         Raises:
-            If k = 0 or `cells` does not fit the complex.
+            Error: If k = 0 or `cells` does not fit the complex.
         """
         return self._chains.boundary_faces_of(cells)
 
@@ -371,7 +371,7 @@ def rips_chain_complex(simplices: List[IntArray]) raises -> ChainComplex:
         `B_k`. With vertices only, it has dimension 0 and no operators.
 
     Raises:
-        If a face of a (k+1)-simplex is missing from `simplices[k]`.
+        Error: If a face of a (k+1)-simplex is missing from `simplices[k]`.
     """
     var Bs = List[CSRMatrix]()
     var nv = rows_of(simplices[0])
@@ -409,6 +409,8 @@ def rips_chain_complex(simplices: List[IntArray]) raises -> ChainComplex:
         var frows = List[Int](capacity=ns * (k + 1))
         var fcols = List[Int](capacity=ns * (k + 1))
         var fvals = List[Float64](capacity=ns * (k + 1))
+        # SAFETY: `indices` has one entry per row of `faces`, which has
+        # `ns * (k + 1)` rows.
         for r in range(ns):
             for i in range(k + 1):
                 frows.append(Int(indices.unsafe_get(r * (k + 1) + i)))
@@ -443,7 +445,7 @@ def rips_simplices(
         dimension.
 
     Raises:
-        If `edges` is not an `N x 2` array.
+        Error: If `edges` is not an `N x 2` array.
     """
     if edges.ndim != 2 or cols_of(edges) != 2:
         raise Error("rips_simplices: expected N by 2 array for argument edges")

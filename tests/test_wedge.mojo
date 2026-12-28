@@ -11,7 +11,7 @@ from mojodec.core.utils import random_real_vector
 from mojodec.core.cochain import Cochain, d
 from mojodec.core.simplicial_complex import SimplicialComplex
 from mojodec.core.typed import PRIMAL, TypedCochain, TypedComplex
-from mojodec.core.utils import fget, iget, rows_of
+from mojodec.core.utils import fget, iget
 from mojodec.routines.io.meshio import read_mesh
 from mojodec.routines.mesh_generation import simplicial_grid_2d
 from mojodec.routines.wedge import wedge
@@ -21,6 +21,7 @@ def grid() raises -> SimplicialComplex:
     """A 3x3 grid with one vertex moved, so the triangles are not all alike."""
     var vt = simplicial_grid_2d(3)
     var V = vt.vertices.copy()
+    # SAFETY: `V` is `16 x 2`.
     V.unsafe_set(5 * 2, 0.45)
     V.unsafe_set(5 * 2 + 1, 0.2)
     return SimplicialComplex(V, vt.elements)
@@ -53,6 +54,7 @@ def coordinate_form(sc: SimplicialComplex, axis: Int) raises -> Cochain:
 def assert_cochains_equal(a: Cochain, b: Cochain, atol: Float64 = 1e-12) raises:
     assert_equal(a.k, b.k)
     assert_equal(a.v.size, b.v.size)
+    # SAFETY: The sizes are equal, checked above.
     for i in range(a.v.size):
         assert_almost_equal(
             a.v.unsafe_get(i), b.v.unsafe_get(i), atol=atol, rtol=0
@@ -63,6 +65,7 @@ def test_dx_wedge_dy_is_signed_area() raises:
     var sc = grid()
     var w = wedge(coordinate_form(sc, 0), coordinate_form(sc, 1))
     assert_equal(w.k, 2)
+    # SAFETY: The complex has its geometry: an area per triangle.
     for t in range(sc[2].num_simplices):
         assert_almost_equal(
             w[t], sc[2].primal_volume.unsafe_get(t), atol=1e-15, rtol=0
@@ -75,6 +78,7 @@ def test_typed_wedge() raises:
     var dx = TypedCochain[2, 1, PRIMAL](coordinate_form(sc, 0))
     var dy = TypedCochain[2, 1, PRIMAL](coordinate_form(sc, 1))
     var area: TypedCochain[2, 2, PRIMAL] = wedge(dx, dy)
+    # SAFETY: The complex has its geometry: an area per triangle.
     for t in range(len(area)):
         assert_almost_equal(
             area[t], sc[2].primal_volume.unsafe_get(t), atol=1e-15, rtol=0
@@ -144,6 +148,11 @@ def test_errors() raises:
         _ = wedge(sc.get_cochain(1, .DUAL), b)
     with assert_raises(contains="different complexes"):
         _ = wedge(b, random_cochain(grid(), 0, 3))
+    var short = Cochain(sc, 1, .PRIMAL, random_real_vector(2))
+    with assert_raises(contains="2 values"):
+        _ = wedge(short, b)
+    with assert_raises(contains="2 values"):
+        _ = wedge(b, short)
 
 
 def main() raises:

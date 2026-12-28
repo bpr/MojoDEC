@@ -19,7 +19,7 @@ from mojodec.core.rips_complex import RipsComplex
 from mojodec.core.simplex import Simplex
 from mojodec.core.simplicial_complex import SimplicialComplex
 from molina.sparse import CSRMatrix
-from mojodec.core.utils import int_array, iset, real_array, fset
+from mojodec.core.utils import fset, int_array, iset, real_array
 from mojodec.routines.homology import (
     betti_numbers,
     non_manifold_cells,

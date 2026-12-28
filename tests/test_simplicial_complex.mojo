@@ -2,8 +2,8 @@ from std.math import sqrt
 from std.memory import bitcast
 from std.testing import (
     TestSuite,
-    assert_equal,
     assert_almost_equal,
+    assert_equal,
     assert_raises,
     assert_true,
 )
@@ -13,7 +13,7 @@ from mojodec.core.iarray import IntArray
 from mojodec.core.utils import int_array_from_string
 from mojodec.core.simplex import Simplex
 from mojodec.core.simplicial_complex import SimplicialComplex, _div6
-from mojodec.core.utils import real_array, fget, fset, rows_of, cols_of
+from mojodec.core.utils import fset, real_array
 from mojodec.core.utils import real_array_from_string
 from molina.real_array import RealArray
 
@@ -188,7 +188,7 @@ def test_div6_is_division() raises:
     # as x / 6 does, for magnitudes in [2^-1000, 2^1000]: random
     # significands at every exponent there, and multiples of 3, whose
     # quotients are exact or lie close to midpoints
-    comptime V = SIMD[DType.float64, 4]
+    comptime V = SIMD[.float64, 4]
     var state: UInt64 = 88172645463325252
     for i in range(250_000):
         var x = V(0)
@@ -199,7 +199,7 @@ def test_div6_is_division() raises:
             if i % 2 == 0:
                 var e = UInt64(23 + Int((state >> 52) % 2000))
                 var sign = (state & 1) << 63
-                x[l] = bitcast[DType.float64](
+                x[l] = bitcast[.float64](
                     sign | (e << 52) | (state & 0xFFFFFFFFFFFFF)
                 )
             else:
@@ -208,9 +208,7 @@ def test_div6_is_division() raises:
         var got = _div6(x)
         var want = x / V(6.0)
         for l in range(4):
-            assert_equal(
-                bitcast[DType.uint64](got[l]), bitcast[DType.uint64](want[l])
-            )
+            assert_equal(bitcast[.uint64](got[l]), bitcast[.uint64](want[l]))
 
 
 def three_triangles(
@@ -272,6 +270,31 @@ def test_boundary_faces() raises:
     var b = sc.boundary()
     assert_equal(len(b), 4)
     assert_true(Simplex([1, 2]) not in b)
+
+
+def test_geometry_steps_need_the_ones_before() raises:
+    var V = real_array_from_string("[[0,0],[1,0],[1,1],[0,1]]")
+    var S = int_array_from_string("[[0,1,3],[1,2,3]]")
+    var sc = SimplicialComplex(V, S, compute_geometry=False)
+    with assert_raises(contains="circumcenters of the 0-simplices"):
+        sc.compute_dual_volume()
+    with assert_raises(contains="circumcenters of the 0-simplices"):
+        _ = sc.dual_edge_piece_values()
+    with assert_raises(contains="volumes of the 0-simplices"):
+        sc.construct_hodge()
+    # one step at a time, in order, gives what the constructor computes
+    for k in range(len(sc)):
+        sc.compute_circumcenters(k)
+    sc.compute_dual_volume()
+    with assert_raises(contains="volumes of the 0-simplices"):
+        sc.construct_hodge()
+    for k in range(len(sc)):
+        sc.compute_primal_volume(k)
+    sc.construct_hodge()
+    var whole = SimplicialComplex(V, S)
+    for k in range(len(sc)):
+        for i in range(sc[k].num_simplices):
+            assert_equal(sc[k].star.values[i], whole[k].star.values[i])
 
 
 def main() raises:

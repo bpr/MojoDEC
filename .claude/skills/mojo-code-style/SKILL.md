@@ -31,10 +31,12 @@ its own.
   stays within 80 columns. Use vertical whitespace only to separate
   logical sections.
 - **Names.** `PascalCase`: structs, traits, enums, unions, type
-  parameters and parameter packs, `comptime` type aliases and type
-  generators, local `comptime` types. `snake_case`: functions, methods,
-  fields, arguments, value and origin parameters, enum and union cases,
-  and `comptime` values and value generators. C FFI bindings may keep
+  parameters and parameter packs, function-type parameters
+  (`Cond: def() -> Bool`), `comptime` type aliases and type generators
+  (in structs too), local `comptime` types. `snake_case`: functions,
+  methods, fields, arguments, value and origin parameters, thin function
+  parameters, enum and union cases, and `comptime` values and value
+  generators. C FFI bindings may keep
   the C spelling.
 - **Type parameters.** Short conventional names (`T`, `U`, `V`; `K`
   and `V` for maps; `E` for errors; `Ts` for a pack) unless several of
@@ -90,9 +92,10 @@ Bazel.
   or String flag; features beyond PyDEC are implemented from the
   published mathematics, never from GPL code.
 - **`comptime` values are `SCREAMING_SNAKE_CASE`** here (for example in `mojodec/core/`),
-  where the guide now says `snake_case`. Keep the existing convention
-  in new code so a file doesn't mix the two; renaming is a separate
-  change for the user to decide.
+  where the guide now says `snake_case`. The user decided that public
+  names like these stay: the rule is mostly for internal code, and names
+  that match an external API may be excepted. Existing internal ones are
+  not renamed either unless the user asks.
 - **The library raises plain `Error`.** No API declares a typed error
   yet. Keep existing APIs as they are, and ask the user before
   introducing a typed error. The typed `assert_raises` overloads can't
@@ -106,8 +109,8 @@ Bazel.
 ## Refreshing the guide
 
 `references/code-style.md` is the upstream
-[`code-style.md`](https://github.com/modular/modular/blob/main/Mojo/docs/contributing/stdlib/code-style.md) at modular/modular `88c25bf02d9`
-(2026-12-16), unchanged. To update it, from the repository root:
+[`code-style.md`](https://github.com/modular/modular/blob/main/Mojo/docs/contributing/stdlib/code-style.md) at modular/modular `30aec897270`
+(2026-12-27), unchanged. To update it, from the repository root:
 
 ```sh
 git -C ~/src/mojo/repos/modular fetch origin main

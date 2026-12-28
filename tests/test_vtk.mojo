@@ -25,12 +25,19 @@ def read(path: String) raises -> String:
         return f.read()
 
 
+def find(text: String, what: String, start: Int = 0) raises -> Int:
+    """The byte at or after `start` where `what` first occurs in `text`."""
+    guard case .some(at) = text.find(what, start) else:
+        raise Error(t"no {what} in the text")
+    return at
+
+
 def block(xml: String, name: String) raises -> String:
     """The text of the DataArray named `name`."""
-    var start = xml.find('Name="' + name + '"')
-    assert_true(Bool(start), "no DataArray " + name)
-    var body = xml.find(">", start.value()).value() + 1
-    var end = xml.find("</DataArray>", body).value()
+    guard case .some(start) = xml.find('Name="' + name + '"') else:
+        raise Error(t"no DataArray {name}")
+    var body = find(xml, ">", start) + 1
+    var end = find(xml, "</DataArray>", body)
     return String(xml[byte=body:end].strip())
 
 
@@ -38,6 +45,7 @@ def test_triangles() raises:
     var V = real_array_from_string("[[0,0],[1,0],[1,1],[0,1]]")
     var S = int_array_from_string("[[0,1,3],[1,2,3]]")
     var p = real_vector(2)
+    # SAFETY: `p` has 2 entries, one per triangle.
     p.unsafe_set(0, 0.5)
     p.unsafe_set(1, -2.0)
     var u = real_array_from_string("[[1,0],[0,1]]")
@@ -62,6 +70,7 @@ def test_triangles() raises:
 
 def triangle_mesh(format: VTKFormat) raises:
     var p = real_vector(2)
+    # SAFETY: `p` has 2 entries, one per triangle.
     p.unsafe_set(0, 0.5)
     p.unsafe_set(1, -2.0)
     write_vtu(
@@ -94,9 +103,7 @@ def test_binary() raises:
     var xml = read(TMP)
     assert_true('Name="p" NumberOfComponents="1" format="binary"' in xml)
     var p = b64decode(block(xml, "p"))
-    check_block(
-        p, 0, 8, [bitcast[DType.uint64](0.5), bitcast[DType.uint64](-2.0)]
-    )
+    check_block(p, 0, 8, [bitcast[.uint64](0.5), bitcast[.uint64](-2.0)])
     var conn = b64decode(block(xml, "connectivity"))
     check_block(conn, 0, 8, [0, 1, 3, 1, 2, 3])
     var types = b64decode(block(xml, "types"))
@@ -112,20 +119,18 @@ def test_appended() raises:
     # into `text` up to the marker are offsets into `bytes`
     var text = String(from_utf8_lossy=bytes)
     var marker = '<AppendedData encoding="raw">\n_'
-    var at = text.find(marker)
-    assert_true(Bool(at))
-    var base = at.value() + marker.byte_length()
+    var base = find(text, marker) + marker.byte_length()
 
     def offset(name: String) raises {imm text} -> Int:
-        var tag = text.find('Name="' + name + '"').value()
-        var o = text.find('offset="', tag).value() + 8
-        return atol(text[byte = o : text.find('"', o).value()])
+        var tag = find(text, 'Name="' + name + '"')
+        var o = find(text, 'offset="', tag) + 8
+        return atol(text[byte = o : find(text, '"', o)])
 
     check_block(
         bytes,
         base + offset("p"),
         8,
-        [bitcast[DType.uint64](0.5), bitcast[DType.uint64](-2.0)],
+        [bitcast[.uint64](0.5), bitcast[.uint64](-2.0)],
     )
     check_block(bytes, base + offset("connectivity"), 8, [0, 1, 3, 1, 2, 3])
     check_block(bytes, base + offset("offsets"), 8, [3, 6])
@@ -157,6 +162,8 @@ def test_cubes() raises:
         var corner = List[List[Float64]]()
         for ref s in ids:
             var v = atol(s)
+            # SAFETY: `v` is a vertex number that `write_vtu_cubes` wrote, a
+            # row of `rcc.vertices`, which has 2 columns.
             corner.append(
                 [
                     rcc.vertices.unsafe_get(2 * v),
@@ -194,11 +201,12 @@ def test_non_finite_values() raises:
     var V = real_array_from_string("[[0,0],[1,0],[1,1],[0,1]]")
     var S = int_array_from_string("[[0,1,3],[1,2,3]]")
     var p = real_vector(2)
-    p.unsafe_set(1, nan[DType.float64]())
+    # SAFETY: `p` has 2 entries, and `W` is `4 x 2`.
+    p.unsafe_set(1, nan[.float64]())
     with assert_raises(contains="field p holds nan"):
         write_vtu(TMP, V, S, cell_data=[VTKField("p", p)])
     var W = V.copy()
-    W.unsafe_set(3, inf[DType.float64]())
+    W.unsafe_set(3, inf[.float64]())
     with assert_raises(contains="a point holds inf"):
         write_vtu(TMP, W, S)
     # the binary formats carry them exactly

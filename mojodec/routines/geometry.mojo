@@ -15,13 +15,13 @@ from std.math import sqrt
 
 from mojodec.core.utils import (
     RealArray,
+    cols_of,
+    dual_basis,
+    factorial,
+    parallelotope_volume,
     real_array,
     real_vector,
-    factorial,
-    dual_basis,
-    parallelotope_volume,
     rows_of,
-    cols_of,
 )
 from molina import dense
 
@@ -49,7 +49,7 @@ def unsigned_volume(pts: RealArray) raises -> Float64:
         `sqrt(eps)` in the volume).
 
     Raises:
-        If `M < 0` or `M > N`.
+        Error: If `M < 0` or `M > N`.
     """
     var M = rows_of(pts) - 1
     var N = cols_of(pts)
@@ -61,6 +61,7 @@ def unsigned_volume(pts: RealArray) raises -> Float64:
     if M == N:
         return abs(_det(A)) / factorial(M)
     var a = List[Float64](capacity=M * N)
+    # SAFETY: `A` is the `M x N` array of edge vectors.
     for i in range(M * N):
         a.append(A.unsafe_get(i))
     return parallelotope_volume(a, M, N) / factorial(M)
@@ -80,7 +81,7 @@ def signed_volume(pts: RealArray) raises -> Float64:
         The volume, positive when the vertices are positively oriented.
 
     Raises:
-        If `pts` is not `(M+1) x M`.
+        Error: If `pts` is not `(M+1) x M`.
     """
     var M = rows_of(pts) - 1
     var N = cols_of(pts)
@@ -106,7 +107,7 @@ def circumcenter_barycentric(pts: RealArray) raises -> RealArray:
         The `N` barycentric coordinates, summing to 1.
 
     Raises:
-        If `N > K + 1`, or the simplex is degenerate (singular system).
+        Error: If `N > K + 1`, or the simplex is degenerate (singular system).
     """
     var rows = rows_of(pts)
     var cols = cols_of(pts)
@@ -118,6 +119,8 @@ def circumcenter_barycentric(pts: RealArray) raises -> RealArray:
     var n = rows + 1
     var A = real_array(n, n)
     var b = real_array(n, 1)
+    # SAFETY: `pts` has `rows x cols` entries, `A` has `n x n` and `b` has `n`,
+    # with `n = rows + 1`.
     for i in range(rows):
         for j in range(rows):
             var s: Float64 = 0
@@ -134,6 +137,8 @@ def circumcenter_barycentric(pts: RealArray) raises -> RealArray:
     b.unsafe_set(rows, 1.0)
     var x = _solve(A, b)
     var out = real_vector(rows)
+    # SAFETY: The solution `x` has `n = rows + 1` entries, and `out` has
+    # `rows`.
     for i in range(rows):
         out.unsafe_set(i, x.unsafe_get(i))
     return out^
@@ -173,12 +178,15 @@ def circumcenter(pts: RealArray) raises -> Circumsphere:
         The circumcenter (length `K`) and the circumradius.
 
     Raises:
-        If `N > K + 1`, or the simplex is degenerate.
+        Error: If `N > K + 1`, or the simplex is degenerate.
     """
     var bary = circumcenter_barycentric(pts)
     var rows = rows_of(pts)
     var cols = cols_of(pts)
     var center = real_vector(cols)
+    # SAFETY: `pts` has `rows x cols` entries, `bary` has `rows`, and `center`
+    # has `cols`. There is a first row: with no points the system above is
+    # singular and raises.
     for k in range(cols):
         # p_0 + sum_i b_i (p_i - p_0)
         var x0 = pts.unsafe_get(k)
@@ -205,9 +213,10 @@ def is_wellcentered(pts: RealArray, tol: Float64 = 1e-8) raises -> Bool:
         True if the simplex is well-centered.
 
     Raises:
-        If `N > K + 1`, or the simplex is degenerate.
+        Error: If `N > K + 1`, or the simplex is degenerate.
     """
     var bary = circumcenter_barycentric(pts)
+    # SAFETY: `i` runs over `bary.size`.
     for i in range(bary.size):
         if bary.unsafe_get(i) <= tol:
             return False
@@ -227,7 +236,7 @@ def barycentric_gradients(pts: RealArray) raises -> RealArray:
         The `(M+1) x N` gradients, tangent to the simplex.
 
     Raises:
-        If the simplex is degenerate.
+        Error: If the simplex is degenerate.
     """
     var M = rows_of(pts) - 1
     var N = cols_of(pts)
@@ -237,12 +246,14 @@ def barycentric_gradients(pts: RealArray) raises -> RealArray:
     # grads[1:] = (V V^T)^-1 V, by QR rather than the Gram matrix, which
     # squares the conditioning of a thin simplex
     var G = List[Float64](capacity=M * N)
+    # SAFETY: `V` is the `M x N` array of edge vectors.
     for i in range(M * N):
         G.append(V.unsafe_get(i))
     var work = List[Float64]()
     if not dual_basis(G, M, N, work):
         raise Error("barycentric_gradients: the simplex is degenerate")
     var out = real_array(M + 1, N)
+    # SAFETY: `out` has `M + 1` rows of `N` entries.
     for k in range(N):
         var s: Float64 = 0
         for i in range(M):
@@ -258,6 +269,7 @@ def _edge_vectors(pts: RealArray) raises -> RealArray:
     var M = rows_of(pts) - 1
     var N = cols_of(pts)
     var A = real_array(M, N)
+    # SAFETY: `A` is `M x N`, and `pts` has `M + 1` rows of `N` entries.
     for i in range(M):
         for k in range(N):
             A.unsafe_set(

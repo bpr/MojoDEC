@@ -65,7 +65,7 @@ struct ByteReader(Movable):
             The reader, at offset 0.
 
         Raises:
-            If the file cannot be read.
+            Error: If the file cannot be read.
         """
         var data: List[Byte]
         with open(path, "r") as f:
@@ -87,7 +87,7 @@ struct ByteReader(Movable):
         Returns:
             `"<context>: <message><suffix>"`.
         """
-        return Error(String(self.context, ": ", message, self.suffix))
+        return Error(t"{self.context}: {message}{self.suffix}")
 
     # ===------------------------------------------------------------------=== #
     # Text
@@ -97,7 +97,9 @@ struct ByteReader(Movable):
         """Move past spaces, tabs and line breaks."""
         var p = self.data.unsafe_ptr()
         var n = len(self.data)
-        while self.pos < n and _is_space(p[unsafe_offset=self.pos]):
+        # SAFETY: `pos` is never negative and is below `n`, the length of
+        # `data`, whenever a byte is read; the loop does not change `data`.
+        while self.pos < n and _is_space(p.unsafe_offset(self.pos)[]):
             self.pos += 1
 
     def more(mut self) -> Bool:
@@ -113,7 +115,9 @@ struct ByteReader(Movable):
         """Move past the next line break."""
         var p = self.data.unsafe_ptr()
         var n = len(self.data)
-        while self.pos < n and p[unsafe_offset=self.pos] != Byte(ord("\n")):
+        # SAFETY: `pos` is never negative and is below `n`, the length of
+        # `data`, whenever a byte is read.
+        while self.pos < n and p.unsafe_offset(self.pos)[] != Byte(ord("\n")):
             self.pos += 1
         if self.pos < n:
             self.pos += 1
@@ -130,7 +134,9 @@ struct ByteReader(Movable):
             # after skip_space (mut self), which invalidates a pointer into
             # self.data
             var p = self.data.unsafe_ptr()
-            while self.pos < n and not _is_space(p[unsafe_offset=self.pos]):
+            # SAFETY: `pos` is never negative and is below `n`, the length of
+            # `data`, whenever a byte is read.
+            while self.pos < n and not _is_space(p.unsafe_offset(self.pos)[]):
                 self.pos += 1
 
     def line(mut self) -> String:
@@ -142,12 +148,15 @@ struct ByteReader(Movable):
         var start = self.pos
         var p = self.data.unsafe_ptr()
         var n = len(self.data)
-        while self.pos < n and p[unsafe_offset=self.pos] != Byte(ord("\n")):
+        # SAFETY: `pos` is below `n`, the length of `data`, whenever a byte is
+        # read; `end - 1` is read only when it is at least `start`, and
+        # `end <= n`.
+        while self.pos < n and p.unsafe_offset(self.pos)[] != Byte(ord("\n")):
             self.pos += 1
         var end = self.pos
         if self.pos < n:
             self.pos += 1
-        if end > start and p[unsafe_offset=end - 1] == Byte(ord("\r")):
+        if end > start and p.unsafe_offset(end - 1)[] == Byte(ord("\r")):
             end -= 1
         # file bytes need not be UTF-8: invalid sequences become U+FFFD
         return String(from_utf8_lossy=Span(self.data)[start:end])
@@ -159,7 +168,7 @@ struct ByteReader(Movable):
             The token.
 
         Raises:
-            If only white space is left.
+            Error: If only white space is left.
         """
         var r = self._token()
         return String(from_utf8_lossy=Span(self.data)[r[0] : r[1]])
@@ -177,11 +186,13 @@ struct ByteReader(Movable):
             The value.
 
         Raises:
-            If only white space is left, or the token is not a number.
+            Error: If only white space is left, or the token is not a number.
         """
         self.skip_space()
         var n = len(self.data)
         if self.pos < n:
+            # SAFETY: `pos < n`, the length of `data`, and `_scan_number` reads
+            # no further than `n`.
             var t = _scan_number(self.data.unsafe_ptr(), self.pos, n)
             if t[2] != _OTHER:
                 self.pos = t[0]
@@ -191,7 +202,7 @@ struct ByteReader(Movable):
             # raises on bytes that are not UTF-8, as on any non-number
             return atof(StringSpan(from_utf8=Span(self.data)[r[0] : r[1]]))
         except:
-            raise self.err(String("not a number: ", self._text(r[0], r[1])))
+            raise self.err(String(t"not a number: {self._text(r[0], r[1])}"))
 
     def int_(mut self) raises -> Int:
         """The next token, as an integer.
@@ -200,23 +211,24 @@ struct ByteReader(Movable):
             The value.
 
         Raises:
-            If only white space is left, or the token is not an integer.
+            Error: If only white space is left, or the token is not an integer.
         """
         self.skip_space()
         var n = len(self.data)
         if self.pos < n:
+            # SAFETY: `pos < n`, the length of `data`, and `_scan_number` reads
+            # no further than `n`.
             var t = _scan_number(self.data.unsafe_ptr(), self.pos, n)
             if t[2] == _INT or t[2] == _MINUS_ZERO:
                 self.pos = t[0]
                 return Int(Int64(t[1]))
         var r = self._token()
-        var v = self._digits(r[0], r[1])
-        if v:
-            return v.value()
+        if case .some(v) = self._digits(r[0], r[1]):
+            return v
         try:
             return atol(StringSpan(from_utf8=Span(self.data)[r[0] : r[1]]))
         except:
-            raise self.err(String("not an integer: ", self._text(r[0], r[1])))
+            raise self.err(String(t"not an integer: {self._text(r[0], r[1])}"))
 
     def number[dtype: DType](mut self) raises -> Scalar[dtype]:
         """The next token, as a `dtype` value.
@@ -231,13 +243,12 @@ struct ByteReader(Movable):
             The value.
 
         Raises:
-            If only white space is left, or the token is not a number.
+            Error: If only white space is left, or the token is not a number.
         """
         comptime if dtype.is_integral():
             var r = self._token()
-            var v = self._digits(r[0], r[1])
-            if v:
-                return Scalar[dtype](v.value())
+            if case .some(v) = self._digits(r[0], r[1]):
+                return Scalar[dtype](v)
             try:
                 var text = StringSpan(from_utf8=Span(self.data)[r[0] : r[1]])
                 if self._integral(r[0], r[1]):
@@ -245,7 +256,9 @@ struct ByteReader(Movable):
                     return Scalar[dtype](atol(text))
                 return Scalar[dtype](Int(atof(text)))
             except:
-                raise self.err(String("not a number: ", self._text(r[0], r[1])))
+                raise self.err(
+                    String(t"not a number: {self._text(r[0], r[1])}")
+                )
         else:
             return Scalar[dtype](self.float_())
 
@@ -253,15 +266,17 @@ struct ByteReader(Movable):
         """Whether `data[start:end]` is an optional sign and digits."""
         var p = self.data.unsafe_ptr()
         var i = start
+        # SAFETY: `start` and `end` come from `_token`, so they lie within
+        # `data`, and `i < end` is tested before each read.
         if i < end and (
-            p[unsafe_offset=i] == Byte(ord("-"))
-            or p[unsafe_offset=i] == Byte(ord("+"))
+            p.unsafe_offset(i)[] == Byte(ord("-"))
+            or p.unsafe_offset(i)[] == Byte(ord("+"))
         ):
             i += 1
         if i == end:
             return False
         while i < end:
-            var c = p[unsafe_offset=i]
+            var c = p.unsafe_offset(i)[]
             if c < Byte(ord("0")) or c > Byte(ord("9")):
                 return False
             i += 1
@@ -273,17 +288,19 @@ struct ByteReader(Movable):
         var p = self.data.unsafe_ptr()
         var i = start
         var negative = False
+        # SAFETY: `start` and `end` come from `_token`, so they lie within
+        # `data`, and `i < end` is tested before each read.
         if i < end and (
-            p[unsafe_offset=i] == Byte(ord("-"))
-            or p[unsafe_offset=i] == Byte(ord("+"))
+            p.unsafe_offset(i)[] == Byte(ord("-"))
+            or p.unsafe_offset(i)[] == Byte(ord("+"))
         ):
-            negative = p[unsafe_offset=i] == Byte(ord("-"))
+            negative = p.unsafe_offset(i)[] == Byte(ord("-"))
             i += 1
         if i == end or end - i > 18:
             return None
         var v = 0
         while i < end:
-            var c = Int(p[unsafe_offset=i]) - ord("0")
+            var c = Int(p.unsafe_offset(i)[]) - ord("0")
             if c < 0 or c > 9:
                 return None
             v = 10 * v + c
@@ -295,7 +312,9 @@ struct ByteReader(Movable):
         var start = self.pos
         var p = self.data.unsafe_ptr()
         var n = len(self.data)
-        while self.pos < n and not _is_space(p[unsafe_offset=self.pos]):
+        # SAFETY: `pos` is never negative and is below `n`, the length of
+        # `data`, whenever a byte is read.
+        while self.pos < n and not _is_space(p.unsafe_offset(self.pos)[]):
             self.pos += 1
         if start == self.pos:
             raise self.err("file ends early")
@@ -318,12 +337,14 @@ struct ByteReader(Movable):
             The value.
 
         Raises:
-            If fewer than `size_of[dtype]()` bytes are left.
+            Error: If fewer than `size_of[dtype]()` bytes are left.
         """
         comptime size = size_of[dtype]()
         if self.pos + size > len(self.data):
             raise self.err("file ends early")
         var x = Scalar[dtype](0)
+        # SAFETY: `size` bytes are left from `pos`, as checked above, and `x`
+        # is a `size`-byte scalar of its own.
         unsafe_memcpy(
             dest=Pointer(to=x).unsafe_bitcast[Byte](),
             src=self.data.unsafe_ptr().unsafe_offset(self.pos),
@@ -349,13 +370,16 @@ struct ByteReader(Movable):
             count: The number of values.
 
         Raises:
-            If fewer than `count` values are left, or `out` is too small.
+            Error: If fewer than `count` values are left, `out` is too small, or
+                `start` or `count` is negative.
         """
         comptime size = size_of[dtype]()
-        if start + count > out.size:
+        if start < 0 or count < 0 or count > out.size - start:
             raise self.err("destination too small")
-        if self.pos + size * count > len(self.data):
-            raise self.err("file ends early")
+        self.require_items(count, size)
+        # SAFETY: `out` holds `start + count` values and `data` has
+        # `size * count` bytes from `pos`, as checked above; the two are
+        # separate allocations. Neither `start` nor `count` is negative.
         unsafe_memcpy(
             dest=out.unsafe_ptr().unsafe_offset(start).unsafe_bitcast[Byte](),
             src=self.data.unsafe_ptr().unsafe_offset(self.pos),
@@ -363,6 +387,7 @@ struct ByteReader(Movable):
         )
         self.pos += size * count
         if self._swapped():
+            # SAFETY: `start + count <= out.size`, as checked above.
             for i in range(start, start + count):
                 out.unsafe_set(i, _swap(out.unsafe_get(i)))
 
@@ -378,13 +403,16 @@ struct ByteReader(Movable):
             count: The number of values.
 
         Raises:
-            If fewer than `count` values are left, or `out` is too small.
+            Error: If fewer than `count` values are left, `out` is too small, or
+                `start` or `count` is negative.
         """
         comptime size = size_of[DType.float64]()
-        if start + count > out.size:
+        if start < 0 or count < 0 or count > out.size - start:
             raise self.err("destination too small")
-        if self.pos + size * count > len(self.data):
-            raise self.err("file ends early")
+        self.require_items(count, size)
+        # SAFETY: `out` holds `start + count` values and `data` has
+        # `size * count` bytes from `pos`, as checked above; the two are
+        # separate allocations. Neither `start` nor `count` is negative.
         unsafe_memcpy(
             dest=out.unsafe_ptr().unsafe_offset(start).unsafe_bitcast[Byte](),
             src=self.data.unsafe_ptr().unsafe_offset(self.pos),
@@ -392,6 +420,7 @@ struct ByteReader(Movable):
         )
         self.pos += size * count
         if self._swapped():
+            # SAFETY: `start + count <= out.size`, as checked above.
             for i in range(start, start + count):
                 out.unsafe_set(i, _swap(out.unsafe_get(i)))
 
@@ -403,7 +432,7 @@ struct ByteReader(Movable):
             count: The number of bytes.
 
         Raises:
-            If fewer are left, or `count` is negative.
+            Error: If fewer are left, or `count` is negative.
         """
         # pos + count could overflow for a count read from a file
         if count < 0 or count > len(self.data) - self.pos:
@@ -419,7 +448,7 @@ struct ByteReader(Movable):
             size: The size of each, in bytes (positive).
 
         Raises:
-            If fewer are left, or `count` is negative.
+            Error: If fewer are left, or `count` is negative.
         """
         if count < 0 or count > (len(self.data) - self.pos) // size:
             raise self.err("file ends early")
@@ -431,7 +460,7 @@ struct ByteReader(Movable):
             count: The number of bytes.
 
         Raises:
-            If fewer than `count` bytes are left, or `count` is negative.
+            Error: If fewer than `count` bytes are left, or `count` is negative.
         """
         self.require(count)
         self.pos += count
@@ -496,7 +525,7 @@ struct NumberTokens(Movable):
         """
         return self.next >= len(self.values)
 
-    @always_inline
+    @inline(.always)
     def int_(mut self) raises -> Int:
         """The next token, as an integer.
 
@@ -504,12 +533,14 @@ struct NumberTokens(Movable):
             The value.
 
         Raises:
-            At the end, or if the token is not an integer.
+            Error: At the end, or if the token is not an integer.
         """
         var t = self.next
         if t >= len(self.values):
             raise Error("file ends early")
         self.next = t + 1
+        # SAFETY: `t` is below the length of `values`, checked above, and
+        # `kinds` has the same length (`parse_numbers` builds both).
         if self.kinds.unsafe_get(t) == _FLOAT:
             raise Error("not an integer")
         # `-0` is stored as 0
@@ -528,6 +559,8 @@ struct NumberTokens(Movable):
         if self.num_floats == 0:
             return True
         var floats = 0
+        # SAFETY: The callers pass a range of tokens, checked against the
+        # length of `values`, which is that of `kinds`.
         for t in range(start, end):
             floats += Int(self.kinds.unsafe_get(t) == _FLOAT)
         return floats == 0
@@ -545,7 +578,7 @@ struct NumberTokens(Movable):
             keep: The integers to keep after them.
 
         Raises:
-            If fewer tokens are left, or one is not an integer.
+            Error: If fewer tokens are left, or one is not an integer.
         """
         var w = skip + keep
         if rows < 0 or rows > (len(self.values) - self.next) // max(w, 1):
@@ -553,6 +586,8 @@ struct NumberTokens(Movable):
         var t0 = self.next
         if not self._ints_in(t0, t0 + rows * w):
             raise Error("not an integer")
+        # SAFETY: The check above bounds `t0 + rows * w` by the number of
+        # tokens, and every `t + j` is below that.
         for r in range(rows):
             var t = t0 + r * w + skip
             for j in range(keep):
@@ -567,10 +602,12 @@ struct NumberTokens(Movable):
             count: The number of values.
 
         Raises:
-            If fewer tokens are left.
+            Error: If fewer tokens are left.
         """
         if count < 0 or count > len(self.values) - self.next:
             raise Error("file ends early")
+        # SAFETY: `next + count` is at most the length of `values` and `kinds`,
+        # as checked above.
         for t in range(self.next, self.next + count):
             out.append(
                 _token_float(
@@ -579,7 +616,7 @@ struct NumberTokens(Movable):
             )
         self.next += count
 
-    @always_inline
+    @inline(.always)
     def float_(mut self) raises -> Float64:
         """The next token, as a float.
 
@@ -587,19 +624,21 @@ struct NumberTokens(Movable):
             The value.
 
         Raises:
-            At the end.
+            Error: At the end.
         """
         var t = self.next
         if t >= len(self.values):
             raise Error("file ends early")
         self.next = t + 1
+        # SAFETY: `t` is below the length of `values`, checked above, and
+        # `kinds` has the same length.
         return _token_float(self.values.unsafe_get(t), self.kinds.unsafe_get(t))
 
 
-@always_inline
+@inline(.always)
 def _token_float(v: UInt64, kind: UInt8) -> Float64:
     if kind == _FLOAT:
-        return bitcast[DType.float64](v)
+        return bitcast[.float64](v)
     if kind == _INT:
         # exact: the magnitude is at most 2^53
         return Float64(Int64(v))
@@ -636,9 +675,11 @@ def parse_numbers(
     # chunk c takes the tokens starting in bounds[c] ..< bounds[c + 1];
     # each bound but the last follows white space
     var bounds = List[Int](length=C + 1, fill=end)
+    # SAFETY: The caller passes `0 <= start <= end <= len(r.data)`, and `b - 1`
+    # is in `start ..< end` where it is read.
     for c in range(C):
         var b = start + (end - start) * c // C
-        while b > start and b < end and not _is_space(p[unsafe_offset=b - 1]):
+        while b > start and b < end and not _is_space(p.unsafe_offset(b - 1)[]):
             b += 1
         bounds[c] = b
     var counts = List[Int](length=C + 1, fill=0)
@@ -648,8 +689,13 @@ def parse_numbers(
     def count(chunk: Int, lo: Int, hi: Int) {p, bp, cp}:
         # tokens start at a byte that is not white space after one that
         # is (each chunk starts after white space): 32 bytes at a time
-        var i = bp[unsafe_offset=lo]
-        var stop = bp[unsafe_offset=lo + 1]
+        # SAFETY: `C` items make `C` chunks of one item, so `lo < C` is this
+        # chunk's index into `bounds` and `counts` (`C + 1` entries each, both
+        # kept alive past the loops), and only it writes `counts[lo + 1]`. `i`
+        # stays below `stop <= end`, within the file's bytes, and 32 of them
+        # are loaded only while they fit.
+        var i = bp.unsafe_offset(lo)[]
+        var stop = bp.unsafe_offset(lo + 1)[]
         var n = 0
         var after_space = UInt32(1)
         while i + 32 <= stop:
@@ -665,11 +711,11 @@ def parse_numbers(
             i += 32
         var prev = after_space == 1
         while i < stop:
-            var space = _is_space(p[unsafe_offset=i])
+            var space = _is_space(p.unsafe_offset(i)[])
             n += Int(prev and not space)
             prev = space
             i += 1
-        cp[unsafe_offset=lo + 1] = n
+        cp.unsafe_offset(lo + 1)[] = n
 
     parallel_ranges(C, 1, count)
     for c in range(C):
@@ -684,26 +730,31 @@ def parse_numbers(
     var fp = floats.unsafe_ptr()
 
     def scan(chunk: Int, lo: Int, hi: Int) {p, bp, cp, vp, kp, fp, end}:
-        var i = bp[unsafe_offset=lo]
-        var stop = bp[unsafe_offset=lo + 1]
-        var at = cp[unsafe_offset=lo]
-        var last = cp[unsafe_offset=lo + 1]
+        # SAFETY: As above, `lo < C` is this chunk's alone in `floats` too, and
+        # `i < stop <= end` is within the file's bytes. The chunk writes
+        # `values` and `kinds` only at `at < last`, its own range by the prefix
+        # sum of the counts. Unless it writes that whole range it records -1,
+        # and the lists are dropped unread.
+        var i = bp.unsafe_offset(lo)[]
+        var stop = bp.unsafe_offset(lo + 1)[]
+        var at = cp.unsafe_offset(lo)[]
+        var last = cp.unsafe_offset(lo + 1)[]
         var nf = 0
         while True:
-            while i < stop and _is_space(p[unsafe_offset=i]):
+            while i < stop and _is_space(p.unsafe_offset(i)[]):
                 i += 1
             if i >= stop:
                 break
             var t = _scan_number(p, i, end)
             if t[2] == _OTHER or at == last:
-                fp[unsafe_offset=lo] = -1
+                fp.unsafe_offset(lo)[] = -1
                 return
-            vp[unsafe_offset=at] = t[1]
-            kp[unsafe_offset=at] = t[2]
+            vp.unsafe_offset(at)[] = t[1]
+            kp.unsafe_offset(at)[] = t[2]
             nf += Int(t[2] == _FLOAT)
             at += 1
             i = t[0]
-        fp[unsafe_offset=lo] = nf if at == last else -1
+        fp.unsafe_offset(lo)[] = nf if at == last else -1
 
     parallel_ranges(C, 1, scan)
     _ = bounds^
@@ -716,7 +767,7 @@ def parse_numbers(
     return NumberTokens(values^, kinds^, num_floats)
 
 
-@always_inline
+@inline(.always)
 def _scan_number(
     p: Pointer[Byte, _], start: Int, end: Int
 ) -> Tuple[Int, UInt64, UInt8]:
@@ -726,23 +777,25 @@ def _scan_number(
     # first the common forms, short integers and decimals without an
     # exponent; a loop per digit beat eight digits a time (SWAR), whose
     # longer chain of dependent operations each token waits for
-    var c0 = p[unsafe_offset=start]
+    # SAFETY: The caller passes `start < end`, with `end` at most the length of
+    # the text; every later read is at an offset tested against `end` first.
+    var c0 = p.unsafe_offset(start)[]
     var negative = c0 == Byte(ord("-"))
     var i = start + Int(negative or c0 == Byte(ord("+")))
     var j = i
     var m = UInt64(0)  # wraps past 19 digits; then not used
     while j < end:
-        var c = UInt64(p[unsafe_offset=j]) - UInt64(ord("0"))
+        var c = UInt64(p.unsafe_offset(j)[]) - UInt64(ord("0"))
         if c > 9:
             break
         m = 10 * m + c
         j += 1
     var digits = j - i
-    if j < end and p[unsafe_offset=j] == Byte(ord(".")):
+    if j < end and p.unsafe_offset(j)[] == Byte(ord(".")):
         j += 1
         var f0 = j
         while j < end:
-            var c = UInt64(p[unsafe_offset=j]) - UInt64(ord("0"))
+            var c = UInt64(p.unsafe_offset(j)[]) - UInt64(ord("0"))
             if c > 9:
                 break
             m = 10 * m + c
@@ -753,17 +806,17 @@ def _scan_number(
             digits > 0
             and digits <= 19
             and j < end
-            and _is_space(p[unsafe_offset=j])
+            and _is_space(p.unsafe_offset(j)[])
             and m <= UInt64(1) << 53
             and f <= 22
         ):
             var x = Float64(m) / _pow10(f)
-            return (j, bitcast[DType.uint64](-x if negative else x), _FLOAT)
+            return (j, bitcast[.uint64](-x if negative else x), _FLOAT)
     elif (
         digits > 0
         and digits <= 15  # under 2^53
         and j < end
-        and _is_space(p[unsafe_offset=j])
+        and _is_space(p.unsafe_offset(j)[])
     ):
         if not negative:
             return (j, m, _INT)
@@ -779,7 +832,9 @@ def _scan_decimal(
     """`_scan_number` for the other forms."""
     var i = start
     var negative = False
-    var c0 = p[unsafe_offset=i]
+    # SAFETY: The caller passes `start < end`, with `end` at most the length of
+    # the text; every later read is at an offset tested against `end` first.
+    var c0 = p.unsafe_offset(i)[]
     if c0 == Byte(ord("-")) or c0 == Byte(ord("+")):
         negative = c0 == Byte(ord("-"))
         i += 1
@@ -790,7 +845,7 @@ def _scan_decimal(
     var ok = i > s
     var integral = True
     var frac = 0
-    if i < end and p[unsafe_offset=i] == Byte(ord(".")):
+    if i < end and p.unsafe_offset(i)[] == Byte(ord(".")):
         integral = False
         i += 1
         var f0 = i
@@ -799,21 +854,21 @@ def _scan_decimal(
         ok = ok or frac > 0
     var e = 0
     if i < end and (
-        p[unsafe_offset=i] == Byte(ord("e"))
-        or p[unsafe_offset=i] == Byte(ord("E"))
+        p.unsafe_offset(i)[] == Byte(ord("e"))
+        or p.unsafe_offset(i)[] == Byte(ord("E"))
     ):
         integral = False
         i += 1
         var e_negative = False
         if i < end and (
-            p[unsafe_offset=i] == Byte(ord("-"))
-            or p[unsafe_offset=i] == Byte(ord("+"))
+            p.unsafe_offset(i)[] == Byte(ord("-"))
+            or p.unsafe_offset(i)[] == Byte(ord("+"))
         ):
-            e_negative = p[unsafe_offset=i] == Byte(ord("-"))
+            e_negative = p.unsafe_offset(i)[] == Byte(ord("-"))
             i += 1
         var e_start = i
         while i < end and i - e_start < 4:
-            var c = Int(p[unsafe_offset=i]) - ord("0")
+            var c = Int(p.unsafe_offset(i)[]) - ord("0")
             if c < 0 or c > 9:
                 break
             e = 10 * e + c
@@ -821,7 +876,7 @@ def _scan_decimal(
         ok = ok and i > e_start
         e = -e if e_negative else e
     # the token must end at white space before `end`
-    if not (ok and i < end and _is_space(p[unsafe_offset=i])):
+    if not (ok and i < end and _is_space(p.unsafe_offset(i)[])):
         return (i, UInt64(0), _OTHER)
     if integral:
         if nd > 19 or m > UInt64(1) << 53:
@@ -832,20 +887,22 @@ def _scan_decimal(
         return (i, UInt64(-value if negative else value), _INT)
     var p10 = e - frac
     if nd == 0:  # every digit 0, whatever the exponent
-        return (i, bitcast[DType.uint64](-0.0 if negative else 0.0), _FLOAT)
+        return (i, bitcast[.uint64](-0.0 if negative else 0.0), _FLOAT)
     if nd <= 19 and m <= UInt64(1) << 53 and -22 <= p10 and p10 <= 22:
         var x = Float64(m)
         x = x * _pow10(p10) if p10 >= 0 else x / _pow10(-p10)
-        return (i, bitcast[DType.uint64](-x if negative else x), _FLOAT)
+        return (i, bitcast[.uint64](-x if negative else x), _FLOAT)
     return _atof_token(p, start, i)
 
 
-@no_inline
+@inline(.never)
 def _atof_token(
     p: Pointer[Byte, _], start: Int, end: Int
 ) -> Tuple[Int, UInt64, UInt8]:
     """`_scan_number`'s result for a decimal outside the fast path."""
     try:
+        # SAFETY: `start ..< end` is the token `_scan_decimal` has just read,
+        # and the text outlives the span, which only this call uses.
         var x = atof(
             StringSpan(
                 from_utf8=Span(
@@ -853,7 +910,7 @@ def _atof_token(
                 )
             )
         )
-        return (end, bitcast[DType.uint64](x), _FLOAT)
+        return (end, bitcast[.uint64](x), _FLOAT)
     except:
         return (end, UInt64(0), _OTHER)
 
@@ -905,6 +962,8 @@ def append_le[dtype: DType](mut out: List[Byte], x: Scalar[dtype]):
     var v = x if native_little_endian() else _swap(x)
     var at = len(out)
     out.resize(at + size, 0)
+    # SAFETY: `resize` made room for `size` bytes at `at`, and `v` is a
+    # `size`-byte scalar of its own.
     unsafe_memcpy(
         dest=out.unsafe_ptr().unsafe_offset(at),
         src=Pointer(to=v).unsafe_bitcast[Byte](),
@@ -925,11 +984,14 @@ def append_le_array[dtype: DType](mut out: List[Byte], A: IArray[dtype]):
     """
     comptime size = size_of[dtype]()
     if not native_little_endian():
+        # SAFETY: `i` is below `A.size`.
         for i in range(A.size):
             append_le(out, A.unsafe_get(i))
         return
     var at = len(out)
     out.resize(at + size * A.size, 0)
+    # SAFETY: `resize` made room for `size * A.size` bytes at `at`, and `A`
+    # holds `A.size` values of `size` bytes in a buffer of its own.
     unsafe_memcpy(
         dest=out.unsafe_ptr().unsafe_offset(at),
         src=A.unsafe_ptr().unsafe_bitcast[Byte](),
@@ -939,26 +1001,29 @@ def append_le_array[dtype: DType](mut out: List[Byte], A: IArray[dtype]):
 
 def _swap[dtype: DType](x: Scalar[dtype]) -> Scalar[dtype]:
     comptime size = size_of[dtype]()
-    comptime if size == 1:
-        return x
-    elif size == 2:
-        return bitcast[dtype](byte_swap(bitcast[DType.uint16](x)))
-    elif size == 4:
-        return bitcast[dtype](byte_swap(bitcast[DType.uint32](x)))
-    else:
-        comptime assert size == 8, "unsupported value size"
-        return bitcast[dtype](byte_swap(bitcast[DType.uint64](x)))
+    comptime match size:
+        case 1:
+            return x
+        case 2:
+            return bitcast[dtype](byte_swap(bitcast[.uint16](x)))
+        case 4:
+            return bitcast[dtype](byte_swap(bitcast[.uint32](x)))
+        case _:
+            comptime assert size == 8, "unsupported value size"
+            return bitcast[dtype](byte_swap(bitcast[.uint64](x)))
 
 
-@always_inline
+@inline(.always)
 def _digit_run(
     p: Pointer[Byte, _], mut i: Int, n: Int, mut m: UInt64, mut nd: Int
 ):
     """Move `i` past the decimal digits at `p[i]` (reading no further than
     `n`), appending them to `m`; `nd` counts the digits from the first
     that is not zero. Past 19 of those, `m` may have wrapped."""
+    # SAFETY: The caller passes `n` at most the length of the text, and `i` is
+    # tested against it before each read.
     while i < n:
-        var c = UInt64(p[unsafe_offset=i]) - UInt64(ord("0"))
+        var c = UInt64(p.unsafe_offset(i)[]) - UInt64(ord("0"))
         if c > 9:
             return
         m = 10 * m + c
@@ -966,7 +1031,7 @@ def _digit_run(
         i += 1
 
 
-@always_inline
+@inline(.always)
 def _pow10(k: Int) -> Float64:
     """10^k, exactly, for k from 0 to 22."""
     # every partial product is a power of ten up to 10^22, so exact

@@ -26,7 +26,6 @@ from std.python import Python
 from std.sys import argv
 
 from mojodec import (
-    CSRMatrix,
     SimplicialComplex,
     VTKField,
     angle_defect,
@@ -63,6 +62,7 @@ def main() raises:
     var chi = sc.euler_characteristic()
     var defect: Float64 = 0
     var D = angle_defect(sc)
+    # SAFETY: The loops run over the arrays' own sizes.
     for v in range(D.size):
         defect += D.unsafe_get(v)
     var reg = shape_regularity(sc)
@@ -100,6 +100,8 @@ def main() raises:
             # and 2-form zeros included (K - 0 star is singular for them)
             var eig = eigsh(K, star, NUM, sigma=-0.5)
             var eta = eig.residuals(K, star)
+            # SAFETY: `eigsh` returns the `NUM` eigenvalues asked for; the
+            # other arrays are read over their own size.
             for i in range(eta.size):
                 worst_eta = max(worst_eta, eta.unsafe_get(i))
             var values = List[Float64]()
@@ -132,6 +134,7 @@ def main() raises:
     # 2-form spectra merged: the lowest NUM 1-form eigenvalues are the lowest
     # NUM of the other two's NUM - 1 nonzero ones, merged
     var merged = List[Float64]()
+    # SAFETY: The loops run over the arrays' own sizes.
     for k in [0, 2]:
         for i in range(1, lowest[k].size):
             merged.append(lowest[k].unsafe_get(i))
@@ -207,6 +210,7 @@ def _harmonic_spectrum(count: Int, skip_zero: Bool) -> List[Float64]:
 
 
 def _range(x: RealArray) -> Tuple[Float64, Float64]:
+    # SAFETY: The callers pass a curvature per vertex, so `x` is not empty.
     var lo = x.unsafe_get(0)
     var hi = lo
     for i in range(x.size):

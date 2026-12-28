@@ -49,8 +49,9 @@ from molina.sparse_ldlt import (
 def _same_complex(
     op: Optional[SimplicialComplex], b: SimplicialComplex, who: String
 ) raises:
-    if op and not op.value().is_same(b):
-        raise Error(String(who, ".solve: b is on a different complex"))
+    if case .some(complex) = op:
+        if not complex.is_same(b):
+            raise Error(t"{who}.solve: b is on a different complex")
 
 
 def _columns_of(vs: List[RealArray], n: Int, who: String) raises -> RealArray:
@@ -59,16 +60,10 @@ def _columns_of(vs: List[RealArray], n: Int, who: String) raises -> RealArray:
     for c in range(len(vs)):
         if vs[c].size != n:
             raise Error(
-                String(
-                    who,
-                    ".solve: right-hand side ",
-                    c,
-                    " has length ",
-                    vs[c].size,
-                    ", not ",
-                    n,
-                )
+                t"{who}.solve: right-hand side {c} has length {vs[c].size}, not"
+                t" {n}"
             )
+        # SAFETY: `vs[c]` has length `n`, checked above.
         for i in range(n):
             fset(B, i, c, vs[c].unsafe_get(i))
     return B^
@@ -77,6 +72,7 @@ def _columns_of(vs: List[RealArray], n: Int, who: String) raises -> RealArray:
 def _column(X: RealArray, c: Int, lo: Int, hi: Int) raises -> RealArray:
     """Rows `lo..hi` of column `c` of `X`."""
     var x = real_vector(hi - lo)
+    # SAFETY: `x` has `hi - lo` entries.
     for i in range(lo, hi):
         x.unsafe_set(i - lo, fget(X, i, c))
     return x^
@@ -163,7 +159,7 @@ struct TypedSparseLDLT[
             layout: Simplicial or supernodal `L`, or `auto` to choose.
 
         Raises:
-            As `SparseLDLT`.
+            Error: As `SparseLDLT`.
         """
         comptime assert (
             Self.out_k == Self.n - Self.in_k
@@ -192,7 +188,7 @@ struct TypedSparseLDLT[
             `x`, of `A`'s input kind.
 
         Raises:
-            If `b` is on another complex than `A`.
+            Error: If `b` is on another complex than `A`.
         """
         _same_complex(self.complex, b.complex, "TypedSparseLDLT")
         return TypedCochain[Self.n, Self.in_k, Self.in_primal](
@@ -213,7 +209,7 @@ struct TypedSparseLDLT[
             The solutions, of `A`'s input kind, in the same order.
 
         Raises:
-            If a cochain is on another complex than `A`.
+            Error: If a cochain is on another complex than `A`.
         """
         return _typed_solve_many[
             Self.n, Self.in_k, Self.in_primal, Self.out_k, Self.out_primal
@@ -282,7 +278,7 @@ struct TypedSparseCholesky[
             layout: Simplicial or supernodal `L`, or `auto` to choose.
 
         Raises:
-            As `SparseCholesky`.
+            Error: As `SparseCholesky`.
         """
         comptime assert (
             Self.out_k == Self.n - Self.in_k
@@ -303,7 +299,7 @@ struct TypedSparseCholesky[
             `x`, of `A`'s input kind.
 
         Raises:
-            If `b` is on another complex than `A`.
+            Error: If `b` is on another complex than `A`.
         """
         _same_complex(self.complex, b.complex, "TypedSparseCholesky")
         return TypedCochain[Self.n, Self.in_k, Self.in_primal](
@@ -324,7 +320,7 @@ struct TypedSparseCholesky[
             The solutions, of `A`'s input kind, in the same order.
 
         Raises:
-            If a cochain is on another complex than `A`.
+            Error: If a cochain is on another complex than `A`.
         """
         return _typed_solve_many[
             Self.n, Self.in_k, Self.in_primal, Self.out_k, Self.out_primal
@@ -405,7 +401,7 @@ struct BlockSparseLDLT[
             layout: Simplicial or supernodal `L`, or `auto` to choose.
 
         Raises:
-            As `SparseLDLT`.
+            Error: As `SparseLDLT`.
         """
         comptime assert (
             Self.out1_k == Self.n - Self.in1_k
@@ -444,7 +440,7 @@ struct BlockSparseLDLT[
             The unknowns, of `A`'s input kinds.
 
         Raises:
-            If `b` is on another complex than `A`.
+            Error: If `b` is on another complex than `A`.
         """
         var complex = b.first.complex
         _same_complex(self.complex, complex, "BlockSparseLDLT")
@@ -452,6 +448,8 @@ struct BlockSparseLDLT[
         var n1 = self._n1
         var first = real_vector(n1)
         var second = real_vector(x.size - n1)
+        # SAFETY: `x` stacks the two unknowns, `n1` values of the first (the
+        # columns of `A`'s first block) and then those of the second.
         for i in range(n1):
             first.unsafe_set(i, x.unsafe_get(i))
         for i in range(x.size - n1):
@@ -482,7 +480,7 @@ struct BlockSparseLDLT[
             The unknowns, of `A`'s input kinds, in the same order.
 
         Raises:
-            If a pair is on another complex than `A`.
+            Error: If a pair is on another complex than `A`.
         """
         var vs = List[RealArray](capacity=len(bs))
         for c in range(len(bs)):

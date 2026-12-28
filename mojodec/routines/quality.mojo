@@ -44,7 +44,7 @@ def well_centeredness(sc: SimplicialComplex) raises -> RealArray:
         The value for each top simplex.
 
     Raises:
-        If a top simplex is degenerate.
+        Error: If a top simplex is degenerate.
     """
     ref top = sc.simplices()
     var n = cols_of(top)
@@ -53,6 +53,8 @@ def well_centeredness(sc: SimplicialComplex) raises -> RealArray:
         # the top level keeps the mesh's element order, its rows sorted;
         # the smallest coordinate does not depend on the vertex order
         ref bary = sc[n - 1].bary_circumcenter
+        # SAFETY: `bary` has `n >= 1` coordinates for each top simplex, as `sc`
+        # has geometry, and `out` has an entry for each.
         for t in range(out.size):
             var m = bary.unsafe_get(t * n)
             for i in range(1, n):
@@ -63,6 +65,8 @@ def well_centeredness(sc: SimplicialComplex) raises -> RealArray:
         var b = circumcenter_barycentric(
             take_rows(sc.vertices(), row_list(top, t))
         )
+        # SAFETY: `b` has one coordinate for each of the simplex's `n >= 1`
+        # vertices, and `t < out.size`.
         var m = b.unsafe_get(0)
         for i in range(1, n):
             m = min(m, b.unsafe_get(i))
@@ -83,10 +87,11 @@ def well_centered_fraction(
         A fraction in `[0, 1]`.
 
     Raises:
-        If a top simplex is degenerate.
+        Error: If a top simplex is degenerate.
     """
     var w = well_centeredness(sc)
     var count = 0
+    # SAFETY: `i` runs over `w.size`.
     for i in range(w.size):
         if w.unsafe_get(i) > tol:
             count += 1
@@ -107,7 +112,7 @@ def shape_regularity(sc: SimplicialComplex) raises -> RealArray:
         The value for each top simplex.
 
     Raises:
-        Does not raise in practice.
+        Error: Does not raise in practice.
     """
     ref top = sc.simplices()
     ref V = sc.vertices()
@@ -116,6 +121,7 @@ def shape_regularity(sc: SimplicialComplex) raises -> RealArray:
     var out = real_vector(rows_of(top))
     for t in range(out.size):
         if n < 3:
+            # SAFETY: `t < out.size`.
             out.unsafe_set(t, 1)
             continue
         var verts = row_list(top, t)
@@ -131,10 +137,12 @@ def shape_regularity(sc: SimplicialComplex) raises -> RealArray:
             mean += x
         mean /= Float64(len(lengths))
         if mean == 0:
+            # SAFETY: `t < out.size`.
             out.unsafe_set(t, 0)
             continue
         var var_: Float64 = 0
         for x in lengths:
             var_ += (x - mean) ** 2
+        # SAFETY: `t < out.size`.
         out.unsafe_set(t, 1 - sqrt(var_ / Float64(len(lengths))) / mean)
     return out^

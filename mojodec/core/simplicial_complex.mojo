@@ -43,17 +43,17 @@ from mojodec.core.utils import (
     IntArray,
     RealArray,
     _copy_with_bounds,
+    _distinct_simplices_order,
+    cols_of,
     compare_rows,
     factorial,
-    parallelotope_volume,
     int_vector,
     lexsort_rows,
-    _distinct_simplices_order,
+    parallelotope_volume,
     real_array,
     real_vector,
     row_list,
     rows_of,
-    cols_of,
     sort_each_row,
 )
 from mojodec.routines.homology import (
@@ -130,7 +130,7 @@ struct SimplexLevel(Copyable, Movable):
             boundary: The boundary operator on k-chains, `N_{k-1} x N`.
 
         Raises:
-            If the arrays cannot be read.
+            Error: If the arrays cannot be read.
         """
         var order = List[Int]()
         for i in range(1, rows_of(simplices)):
@@ -162,7 +162,7 @@ struct SimplexLevel(Copyable, Movable):
                 already in lexicographic order.
 
         Raises:
-            If the empty geometry arrays cannot be built (never in
+            Error: If the empty geometry arrays cannot be built (never in
                 practice).
         """
         self.dim = dim
@@ -191,21 +191,14 @@ struct SimplexLevel(Copyable, Movable):
         such simplices; meshes that avoid them are well-centered.
 
         Raises:
-            If a k-simplex has a zero (or non-finite) Hodge star.
+            Error: If a k-simplex has a zero (or non-finite) Hodge star.
         """
         var i = self._infinite_star_inv
         if i >= 0:
             raise Error(
-                String(
-                    "star_inv: the dual cell of ",
-                    self.dim,
-                    "-simplex ",
-                    i,
-                    " ",
-                    Simplex(row_list(self.simplices, i)),
-                    " has zero volume, so the inverse Hodge star is",
-                    " infinite there",
-                )
+                t"star_inv: the dual cell of {self.dim}-simplex {i}"
+                t" {Simplex(row_list(self.simplices, i))} has zero volume, so"
+                t" the inverse Hodge star is infinite there"
             )
 
     def find_simplex(self, s: Simplex) -> Int:
@@ -234,6 +227,11 @@ struct SimplexLevel(Copyable, Movable):
         Returns:
             The simplex's row in `simplices`, or -1.
         """
+        # SAFETY: `simplices` has `num_simplices` rows of `w = dim + 1`
+        # vertices, and `_order`, when not empty, is a permutation of those
+        # rows (the constructor's caller passes them so);
+        # `mid < hi <= num_simplices`. `vertices` was checked to have `w`
+        # entries.
         var w = self.dim + 1
         if len(vertices) != w:
             return -1
@@ -279,11 +277,11 @@ struct SimplexLevel(Copyable, Movable):
             Its row in `simplices`.
 
         Raises:
-            If `s` is not a k-simplex of the complex.
+            Error: If `s` is not a k-simplex of the complex.
         """
         var i = self.find_simplex(s)
         if i < 0:
-            raise Error(String("simplex ", s, " is not in the complex"))
+            raise Error(t"simplex {s} is not in the complex")
         return i
 
     def index_to_simplex(self, i: Int) raises -> Simplex:
@@ -296,10 +294,10 @@ struct SimplexLevel(Copyable, Movable):
             The simplex with that row's vertices.
 
         Raises:
-            If `i` is out of range.
+            Error: If `i` is out of range.
         """
         if i < 0 or i >= self.num_simplices:
-            raise Error(String("no ", self.dim, "-simplex ", i))
+            raise Error(t"no {self.dim}-simplex {i}")
         return Simplex(row_list(self.simplices, i))
 
 
@@ -352,13 +350,13 @@ struct SimplicialComplex(
                 stars; pass False for meshes with degenerate simplices.
 
         Raises:
-            If the elements are malformed (an element repeats a vertex, or
-            two elements have the same vertices), do not form a
-            pseudomanifold (an (n-1)-simplex is a face of three or more
-            elements), or are not coherently oriented (two elements induce
-            the same orientation on a shared face; `orient_coherently`
-            fixes an orientable mesh), or (with geometry) a simplex is
-            degenerate.
+            Error: If the elements are malformed (an element repeats a vertex or
+                names one that does not exist, or two elements have the same
+                vertices), do not form a
+                pseudomanifold (an (n-1)-simplex is a face of three or more
+                elements), or are not coherently oriented (two elements induce
+                the same orientation on a shared face; `orient_coherently` fixes
+                an orientable mesh), or (with geometry) a simplex is degenerate.
         """
         self._data = ArcPointer(ComplexData(mesh.copy()))
         self._build_complex()
@@ -381,10 +379,10 @@ struct SimplicialComplex(
                 stars; pass False for meshes with degenerate simplices.
 
         Raises:
-            If the arrays do not form a mesh, an element repeats a vertex,
-            two elements have the same vertices, the elements do not form
-            a coherently oriented pseudomanifold, or (with geometry) a
-            simplex is degenerate.
+            Error: If the arrays do not form a mesh, an element repeats a
+                vertex, two elements have the same vertices, the elements do not
+                form a coherently oriented pseudomanifold, or (with geometry) a
+                simplex is degenerate.
         """
         # the mesh copies the arrays; move it in rather than copy it again
         self._data = ArcPointer(
@@ -412,11 +410,13 @@ struct SimplicialComplex(
             The `SimplexLevel` holding the k-simplices and their operators.
 
         Raises:
-            If `k` is out of range.
+            Error: If `k` is out of range.
         """
         if k < 0 or k >= len(self._data[].levels):
             raise Error("SimplicialComplex: level index out of range")
-        return self._data[].levels.unsafe_ptr()[unsafe_offset=k]
+        # SAFETY: `k` was checked against the length of `levels`, and the
+        # reference has the origin of the list's elements.
+        return self._data[].levels.unsafe_ptr().unsafe_offset(k)[]
 
     def __len__(self) -> Int:
         """Number of levels.
@@ -478,7 +478,7 @@ struct SimplicialComplex(
             The star.
 
         Raises:
-            If `cells` does not belong to this complex.
+            Error: If `cells` does not belong to this complex.
         """
         return star_of(self, cells)
 
@@ -492,7 +492,7 @@ struct SimplicialComplex(
             The closure.
 
         Raises:
-            If `cells` does not belong to this complex.
+            Error: If `cells` does not belong to this complex.
         """
         return closure_of(self, cells)
 
@@ -506,7 +506,7 @@ struct SimplicialComplex(
             The link.
 
         Raises:
-            If `cells` does not belong to this complex.
+            Error: If `cells` does not belong to this complex.
         """
         return link_of(self, cells)
 
@@ -520,8 +520,8 @@ struct SimplicialComplex(
             The boundary, a closed set.
 
         Raises:
-            If `cells` does not belong to this complex or is not pure (a
-            lower cell is not a face of a top cell).
+            Error: If `cells` does not belong to this complex or is not pure (a
+                lower cell is not a face of a top cell).
         """
         return boundary_of(self, cells)
 
@@ -535,7 +535,7 @@ struct SimplicialComplex(
             The interior.
 
         Raises:
-            If `cells` does not belong to this complex or is not pure.
+            Error: If `cells` does not belong to this complex or is not pure.
         """
         return interior_of(self, cells)
 
@@ -549,7 +549,7 @@ struct SimplicialComplex(
             The boundary cells.
 
         Raises:
-            If the complex's operators are inconsistent.
+            Error: If the complex's operators are inconsistent.
         """
         return boundary_of(self)
 
@@ -560,7 +560,7 @@ struct SimplicialComplex(
             The interior cells.
 
         Raises:
-            If the complex's operators are inconsistent.
+            Error: If the complex's operators are inconsistent.
         """
         return interior_of(self)
 
@@ -574,7 +574,7 @@ struct SimplicialComplex(
             The cells, by dimension.
 
         Raises:
-            If `s` is not in the complex.
+            Error: If `s` is not in the complex.
         """
         return star_of(self, CellSet.from_simplex(self, s))
 
@@ -588,7 +588,7 @@ struct SimplicialComplex(
             The cells, by dimension.
 
         Raises:
-            If `s` is not in the complex.
+            Error: If `s` is not in the complex.
         """
         return closure_of(self, CellSet.from_simplex(self, s))
 
@@ -607,7 +607,7 @@ struct SimplicialComplex(
             The cells, by dimension.
 
         Raises:
-            If `s` is not in the complex.
+            Error: If `s` is not in the complex.
         """
         return link_of(self, CellSet.from_simplex(self, s))
 
@@ -621,7 +621,7 @@ struct SimplicialComplex(
             The cells, by dimension.
 
         Raises:
-            If `s` is not in the complex.
+            Error: If `s` is not in the complex.
         """
         return boundary_of(self, CellSet.from_simplex(self, s))
 
@@ -635,7 +635,7 @@ struct SimplicialComplex(
             The cells, by dimension.
 
         Raises:
-            If `s` is not in the complex.
+            Error: If `s` is not in the complex.
         """
         return interior_of(self, CellSet.from_simplex(self, s))
 
@@ -649,7 +649,7 @@ struct SimplicialComplex(
             The cell count.
 
         Raises:
-            If `k` is outside `0..n`.
+            Error: If `k` is outside `0..n`.
         """
         return self[k].num_simplices
 
@@ -663,7 +663,7 @@ struct SimplicialComplex(
             Primal (k-1)-cells.
 
         Raises:
-            If k = 0 or `cells` does not fit the complex.
+            Error: If k = 0 or `cells` does not fit the complex.
         """
         var k = cells.dim
         if k < 1:
@@ -680,7 +680,7 @@ struct SimplicialComplex(
             Primal (k+1)-cells.
 
         Raises:
-            If k = n or `cells` does not fit the complex.
+            Error: If k = n or `cells` does not fit the complex.
         """
         var k = cells.dim
         if k >= self.complex_dimension():
@@ -697,7 +697,7 @@ struct SimplicialComplex(
             Primal (k-1)-cells.
 
         Raises:
-            If k = 0 or `cells` does not fit the complex.
+            Error: If k = 0 or `cells` does not fit the complex.
         """
         var k = cells.dim
         if k < 1:
@@ -746,7 +746,7 @@ struct SimplicialComplex(
             loops, enclosed voids, and so on.
 
         Raises:
-            Never in practice.
+            Error: Never in practice.
         """
         return _betti_numbers(self.chain_complex())
 
@@ -760,7 +760,7 @@ struct SimplicialComplex(
             `b_0, ..., b_n` of the subcomplex.
 
         Raises:
-            If `cells` does not belong to the complex or is not closed.
+            Error: If `cells` does not belong to the complex or is not closed.
         """
         return _betti_numbers(self.chain_complex(), cells)
 
@@ -774,7 +774,7 @@ struct SimplicialComplex(
             `b_0, ..., b_n` of the pair (complex, `boundary_cells()`).
 
         Raises:
-            Never in practice.
+            Error: Never in practice.
         """
         return _relative_betti_numbers(
             self.chain_complex(), self.boundary_cells()
@@ -790,7 +790,7 @@ struct SimplicialComplex(
             `b_0, ..., b_n` of the pair.
 
         Raises:
-            If `sub` does not belong to the complex or is not closed.
+            Error: If `sub` does not belong to the complex or is not closed.
         """
         return _relative_betti_numbers(self.chain_complex(), sub)
 
@@ -803,7 +803,7 @@ struct SimplicialComplex(
             homology manifold.
 
         Raises:
-            Never in practice.
+            Error: Never in practice.
         """
         return _non_manifold_cells(self.chain_complex())
 
@@ -815,7 +815,7 @@ struct SimplicialComplex(
             True if `non_manifold_cells()` is empty.
 
         Raises:
-            Never in practice.
+            Error: Never in practice.
         """
         return self.non_manifold_cells().is_empty()
 
@@ -829,7 +829,7 @@ struct SimplicialComplex(
             `coboundary(k)` = `self[k].d`.
 
         Raises:
-            Never in practice; the levels' operators chain.
+            Error: Never in practice; the levels' operators chain.
         """
         var n = self.complex_dimension()
         var bs = List[CSRMatrix](capacity=n)
@@ -864,11 +864,11 @@ struct SimplicialComplex(
             The cochain, with one zero per cell.
 
         Raises:
-            If `dimension` is not in `0..n`.
+            Error: If `dimension` is not in `0..n`.
         """
         var N = self.complex_dimension()
         if dimension < 0 or dimension > N:
-            raise Error(String("invalid dimension (", dimension, ")"))
+            raise Error(t"invalid dimension ({dimension})")
         var level = primality.level(N, dimension)
         return Cochain(
             self, dimension, primality, real_vector(self[level].num_simplices)
@@ -889,11 +889,11 @@ struct SimplicialComplex(
             The basis, whose values are a sparse identity matrix.
 
         Raises:
-            If `dimension` is not in `0..n`.
+            Error: If `dimension` is not in `0..n`.
         """
         var N = self.complex_dimension()
         if dimension < 0 or dimension > N:
-            raise Error(String("invalid dimension (", dimension, ")"))
+            raise Error(t"invalid dimension ({dimension})")
         var level = primality.level(N, dimension)
         return CochainBasis(
             self,
@@ -914,7 +914,7 @@ struct SimplicialComplex(
             The boundary faces.
 
         Raises:
-            If the complex has dimension 0.
+            Error: If the complex has dimension 0.
         """
         var n = self.complex_dimension()
         if n <= 0:
@@ -957,7 +957,7 @@ struct SimplicialComplex(
         The constructors call this unless given `compute_geometry=False`.
 
         Raises:
-            If a simplex is degenerate.
+            Error: If a simplex is degenerate.
         """
         for dim in range(len(self)):
             self.compute_circumcenters(dim)
@@ -997,7 +997,7 @@ struct SimplicialComplex(
             dim: The dimension of the simplices.
 
         Raises:
-            If `dim` is out of range or a simplex is degenerate.
+            Error: If `dim` is out of range or a simplex is degenerate.
         """
         ref data = self[dim]
         var E = self.embedding_dimension()
@@ -1006,6 +1006,13 @@ struct SimplicialComplex(
         var N = data.num_simplices
         var out = real_array(N, E)
         var bary = real_array(N, w)
+        # SAFETY: The rows of `simplices` hold `w` vertex ids, checked against
+        # the rows of the vertex array when the mesh was made (its public
+        # fields must not have been given others since), so `Vp` is read at
+        # `id * E + k`, `k < E`. `op` and `bp` have `E` and `w` entries for
+        # each of the `N` simplices, and a chunk writes only those of its own
+        # `i`. `badp` has one entry per chunk of the loop, and each chunk
+        # writes only its own.
         var Vp = self.vertices().unsafe_ptr()
         var Sp = data.simplices.unsafe_ptr()
         var op = out.unsafe_ptr()
@@ -1026,38 +1033,42 @@ struct SimplicialComplex(
             var b = chunk_scratch[Float64](m, 0)
             var edges = chunk_scratch[Float64](2 * E, 0)
             var diag = chunk_scratch[Float64](2, 0)
+            # SAFETY: The scratch lists hold what `i` needs: `edges` two
+            # vectors of `E` entries, `A` and `b` a system of `m = w + 1`
+            # unknowns, indexed by `r, c <= w`. The kernels get pointers
+            # without an origin into arrays that outlive the loop.
             for i in range(lo, hi):
                 if dim == 0:
-                    bp[unsafe_offset=i] = 1.0
+                    bp.unsafe_offset(i)[] = 1.0
                 elif dim == 1:
-                    bp[unsafe_offset=2 * i] = 0.5
-                    bp[unsafe_offset=2 * i + 1] = 0.5
+                    bp.unsafe_offset(2 * i)[] = 0.5
+                    bp.unsafe_offset(2 * i + 1)[] = 0.5
                 elif dim == 2 and (E == 2 or E == 3):
                     var ok: Bool
                     if E == 3:
                         ok = _triangle_circumcenter[3](
-                            Vp.unsafe_origin_cast[MutUntrackedOrigin](),
-                            Sp.unsafe_origin_cast[MutUntrackedOrigin](),
-                            op.unsafe_origin_cast[MutUntrackedOrigin](),
-                            bp.unsafe_origin_cast[MutUntrackedOrigin](),
+                            Vp.unsafe_origin_cast[MutUnsafeUntrackedOrigin](),
+                            Sp.unsafe_origin_cast[MutUnsafeUntrackedOrigin](),
+                            op.unsafe_origin_cast[MutUnsafeUntrackedOrigin](),
+                            bp.unsafe_origin_cast[MutUnsafeUntrackedOrigin](),
                             i,
                         )
                     else:
                         ok = _triangle_circumcenter[2](
-                            Vp.unsafe_origin_cast[MutUntrackedOrigin](),
-                            Sp.unsafe_origin_cast[MutUntrackedOrigin](),
-                            op.unsafe_origin_cast[MutUntrackedOrigin](),
-                            bp.unsafe_origin_cast[MutUntrackedOrigin](),
+                            Vp.unsafe_origin_cast[MutUnsafeUntrackedOrigin](),
+                            Sp.unsafe_origin_cast[MutUnsafeUntrackedOrigin](),
+                            op.unsafe_origin_cast[MutUnsafeUntrackedOrigin](),
+                            bp.unsafe_origin_cast[MutUnsafeUntrackedOrigin](),
                             i,
                         )
                     if not ok:
-                        badp[unsafe_offset=chunk] = True
+                        badp.unsafe_offset(chunk)[] = True
                         return
                     continue
                 elif dim == 2:
-                    var v0 = Int(Sp[unsafe_offset=3 * i]) * E
-                    var v1 = Int(Sp[unsafe_offset=3 * i + 1]) * E
-                    var v2 = Int(Sp[unsafe_offset=3 * i + 2]) * E
+                    var v0 = Int(Sp.unsafe_offset(3 * i)[]) * E
+                    var v1 = Int(Sp.unsafe_offset(3 * i + 1)[]) * E
+                    var v2 = Int(Sp.unsafe_offset(3 * i + 2)[]) * E
                     # u = p1 - p0, w = p2 - p0, z = p2 - p1; the weight of
                     # each vertex is the squared length of the opposite
                     # edge times the dot product of the edges at the vertex
@@ -1068,11 +1079,12 @@ struct SimplicialComplex(
                     var uz: Float64 = 0
                     var wz: Float64 = 0
                     for k in range(E):
-                        var x0 = Vp[unsafe_offset=v0 + k]
-                        var u = Vp[unsafe_offset=v1 + k] - x0
-                        var w = Vp[unsafe_offset=v2 + k] - x0
+                        var x0 = Vp.unsafe_offset(v0 + k)[]
+                        var u = Vp.unsafe_offset(v1 + k)[] - x0
+                        var w = Vp.unsafe_offset(v2 + k)[] - x0
                         var z = (
-                            Vp[unsafe_offset=v2 + k] - Vp[unsafe_offset=v1 + k]
+                            Vp.unsafe_offset(v2 + k)[]
+                            - Vp.unsafe_offset(v1 + k)[]
                         )
                         uu += u * u
                         ww += w * w
@@ -1087,11 +1099,11 @@ struct SimplicialComplex(
                     var area2 = parallelotope_volume(edges, 2, E, diag)
                     var total = 2 * area2 * area2
                     if total == 0:
-                        badp[unsafe_offset=chunk] = True
+                        badp.unsafe_offset(chunk)[] = True
                         return
-                    bp[unsafe_offset=3 * i] = zz * uw / total
-                    bp[unsafe_offset=3 * i + 1] = -ww * uz / total
-                    bp[unsafe_offset=3 * i + 2] = uu * wz / total
+                    bp.unsafe_offset(3 * i)[] = zz * uw / total
+                    bp.unsafe_offset(3 * i + 1)[] = -ww * uz / total
+                    bp.unsafe_offset(3 * i + 2)[] = uu * wz / total
                 elif dim == 3 and E == 3:
                     # closed form: with edges a, b, c from p0 and
                     # D = a . (b x c), the center is p0 + x, where
@@ -1101,22 +1113,22 @@ struct SimplicialComplex(
                     # vertex 0's is taken from its own face's normal
                     # (p2 - p1) x (p3 - p1) and x - a, not as 1 minus the
                     # others, which would cancel
-                    var v0 = Int(Sp[unsafe_offset=4 * i]) * E
-                    var v1 = Int(Sp[unsafe_offset=4 * i + 1]) * E
-                    var v2 = Int(Sp[unsafe_offset=4 * i + 2]) * E
-                    var v3 = Int(Sp[unsafe_offset=4 * i + 3]) * E
-                    var p0x = Vp[unsafe_offset=v0]
-                    var p0y = Vp[unsafe_offset=v0 + 1]
-                    var p0z = Vp[unsafe_offset=v0 + 2]
-                    var ax = Vp[unsafe_offset=v1] - p0x
-                    var ay = Vp[unsafe_offset=v1 + 1] - p0y
-                    var az = Vp[unsafe_offset=v1 + 2] - p0z
-                    var bx = Vp[unsafe_offset=v2] - p0x
-                    var by = Vp[unsafe_offset=v2 + 1] - p0y
-                    var bz = Vp[unsafe_offset=v2 + 2] - p0z
-                    var cx = Vp[unsafe_offset=v3] - p0x
-                    var cy = Vp[unsafe_offset=v3 + 1] - p0y
-                    var cz = Vp[unsafe_offset=v3 + 2] - p0z
+                    var v0 = Int(Sp.unsafe_offset(4 * i)[]) * E
+                    var v1 = Int(Sp.unsafe_offset(4 * i + 1)[]) * E
+                    var v2 = Int(Sp.unsafe_offset(4 * i + 2)[]) * E
+                    var v3 = Int(Sp.unsafe_offset(4 * i + 3)[]) * E
+                    var p0x = Vp.unsafe_offset(v0)[]
+                    var p0y = Vp.unsafe_offset(v0 + 1)[]
+                    var p0z = Vp.unsafe_offset(v0 + 2)[]
+                    var ax = Vp.unsafe_offset(v1)[] - p0x
+                    var ay = Vp.unsafe_offset(v1 + 1)[] - p0y
+                    var az = Vp.unsafe_offset(v1 + 2)[] - p0z
+                    var bx = Vp.unsafe_offset(v2)[] - p0x
+                    var by = Vp.unsafe_offset(v2 + 1)[] - p0y
+                    var bz = Vp.unsafe_offset(v2 + 2)[] - p0z
+                    var cx = Vp.unsafe_offset(v3)[] - p0x
+                    var cy = Vp.unsafe_offset(v3 + 1)[] - p0y
+                    var cz = Vp.unsafe_offset(v3 + 2)[] - p0z
                     # n1 = b x c, n2 = c x a, n3 = a x b
                     var n1x = by * cz - bz * cy
                     var n1y = bz * cx - bx * cz
@@ -1129,7 +1141,7 @@ struct SimplicialComplex(
                     var n3z = ax * by - ay * bx
                     var D = ax * n1x + ay * n1y + az * n1z
                     if D == 0:
-                        badp[unsafe_offset=chunk] = True
+                        badp.unsafe_offset(chunk)[] = True
                         return
                     var sa = ax * ax + ay * ay + az * az
                     var sb = bx * bx + by * by + bz * bz
@@ -1148,37 +1160,37 @@ struct SimplicialComplex(
                     var n0x = uy * wz - uz * wy
                     var n0y = uz * wx - ux * wz
                     var n0z = ux * wy - uy * wx
-                    bp[unsafe_offset=4 * i] = (
+                    bp.unsafe_offset(4 * i)[] = (
                         -(n0x * (xx - ax) + n0y * (xy - ay) + n0z * (xz - az))
                         / D
                     )
-                    bp[unsafe_offset=4 * i + 1] = (
+                    bp.unsafe_offset(4 * i + 1)[] = (
                         xx * n1x + xy * n1y + xz * n1z
                     ) / D
-                    bp[unsafe_offset=4 * i + 2] = (
+                    bp.unsafe_offset(4 * i + 2)[] = (
                         xx * n2x + xy * n2y + xz * n2z
                     ) / D
-                    bp[unsafe_offset=4 * i + 3] = (
+                    bp.unsafe_offset(4 * i + 3)[] = (
                         xx * n3x + xy * n3y + xz * n3z
                     ) / D
-                    op[unsafe_offset=i * E] = p0x + xx
-                    op[unsafe_offset=i * E + 1] = p0y + xy
-                    op[unsafe_offset=i * E + 2] = p0z + xz
+                    op.unsafe_offset(i * E)[] = p0x + xx
+                    op.unsafe_offset(i * E + 1)[] = p0y + xy
+                    op.unsafe_offset(i * E + 2)[] = p0z + xz
                     continue
                 else:
                     # positions relative to vertex 0, which leaves the
                     # barycentric solution unchanged and keeps the system
                     # well conditioned far from the origin
-                    var v0 = Int(Sp[unsafe_offset=i * w]) * E
+                    var v0 = Int(Sp.unsafe_offset(i * w)[]) * E
                     for r in range(w):
-                        var vr = Int(Sp[unsafe_offset=i * w + r]) * E
+                        var vr = Int(Sp.unsafe_offset(i * w + r)[]) * E
                         for c in range(w):
-                            var vc = Int(Sp[unsafe_offset=i * w + c]) * E
+                            var vc = Int(Sp.unsafe_offset(i * w + c)[]) * E
                             var s: Float64 = 0
                             for k in range(E):
-                                var x0 = Vp[unsafe_offset=v0 + k]
-                                s += (Vp[unsafe_offset=vr + k] - x0) * (
-                                    Vp[unsafe_offset=vc + k] - x0
+                                var x0 = Vp.unsafe_offset(v0 + k)[]
+                                s += (Vp.unsafe_offset(vr + k)[] - x0) * (
+                                    Vp.unsafe_offset(vc + k)[] - x0
                                 )
                             A.unsafe_set(r * m + c, 2 * s)
                             if r == c:
@@ -1188,30 +1200,28 @@ struct SimplicialComplex(
                     A.unsafe_set(w * m + w, 0.0)
                     b.unsafe_set(w, 1.0)
                     if not _solve_in_place(A, b, m):
-                        badp[unsafe_offset=chunk] = True
+                        badp.unsafe_offset(chunk)[] = True
                         return
                     for r in range(w):
-                        bp[unsafe_offset=i * w + r] = b.unsafe_get(r)
+                        bp.unsafe_offset(i * w + r)[] = b.unsafe_get(r)
                 # sum_r b_r p_r; from triangles up, as p_0 + sum_r b_r (p_r -
                 # p_0), which loses no precision far from the origin
-                var u0 = Int(Sp[unsafe_offset=i * w]) * E
+                var u0 = Int(Sp.unsafe_offset(i * w)[]) * E
                 for k in range(E):
                     var x0: Float64 = 0
                     var first = 0
                     if dim >= 2:
-                        x0 = Vp[unsafe_offset=u0 + k]
+                        x0 = Vp.unsafe_offset(u0 + k)[]
                         first = 1
                     var x: Float64 = 0
                     for r in range(first, w):
-                        x += bp[unsafe_offset=i * w + r] * (
-                            Vp[
-                                unsafe_offset=Int(Sp[unsafe_offset=i * w + r])
-                                * E
-                                + k
-                            ]
+                        x += bp.unsafe_offset(i * w + r)[] * (
+                            Vp.unsafe_offset(
+                                Int(Sp.unsafe_offset(i * w + r)[]) * E + k
+                            )[]
                             - x0
                         )
-                    op[unsafe_offset=i * E + k] = x0 + x
+                    op.unsafe_offset(i * E + k)[] = x0 + x
 
         parallel_ranges(N, SERIAL_BELOW, simplices)
         for bad in degenerate:
@@ -1232,13 +1242,14 @@ struct SimplicialComplex(
             dim: The dimension of the simplices.
 
         Raises:
-            If `dim` is out of range.
+            Error: If `dim` is out of range.
         """
         ref data = self[dim]
         ref V = self.vertices()
         var E = self.embedding_dimension()
         var out = real_vector(data.num_simplices)
         if dim == 0:
+            # SAFETY: `out` was made with `num_simplices` entries.
             for i in range(data.num_simplices):
                 out.unsafe_set(i, 1.0)
             data.primal_volume = out^
@@ -1273,9 +1284,10 @@ struct SimplicialComplex(
         Needs the circumcenters of every level.
 
         Raises:
-            If the circumcenters have not been computed.
+            Error: If the circumcenters have not been computed.
         """
         var n = self.complex_dimension()
+        self._require_circumcenters("compute_dual_volume")
         for dim in range(len(self)):
             self[dim].dual_volume = real_vector(self[dim].num_simplices)
         var walk = _DualWalk(self)
@@ -1295,11 +1307,16 @@ struct SimplicialComplex(
             walk.run(0, nv)
             return
         var bounds = _vertex_blocks(self[n].simplices, nv, chunks)
+        # SAFETY: `bounds` has `chunks + 1` entries and `c < chunks`. The
+        # blocks are disjoint, and a walk adds only to the faces whose first
+        # vertex is in its block, so no two chunks write the same dual volume.
+        # The walk's pointers reach into this complex, which `self` keeps
+        # alive.
         var bp = bounds.unsafe_ptr()
 
         def blocks(chunk: Int, lo: Int, hi: Int) {walk, bp}:
             for c in range(lo, hi):
-                walk.run(bp[unsafe_offset=c], bp[unsafe_offset=c + 1])
+                walk.run(bp.unsafe_offset(c)[], bp.unsafe_offset(c + 1)[])
 
         parallel_ranges(chunks, 0, blocks)
         _ = bounds^
@@ -1319,18 +1336,21 @@ struct SimplicialComplex(
             `combinations` order.
 
         Raises:
-            If the complex has no edges or its circumcenters have not been
-            computed.
+            Error: If the complex has no edges or its circumcenters have not
+                been computed.
         """
         var n = self.complex_dimension()
         if n < 1:
             raise Error("dual_edge_piece_values: the complex has no edges")
+        self._require_circumcenters("dual_edge_piece_values")
         var E = self.embedding_dimension()
         ref top = self[n]
         var pairs = (n + 1) * n // 2
         var pieces = List[Float64](length=top.num_simplices * pairs, fill=0)
         if n == 1:
             # an edge is its own top simplex, whose dual is a point
+            # SAFETY: An edge has `pairs = 1`, so `pieces` has one entry per
+            # top simplex.
             for t in range(top.num_simplices):
                 pieces.unsafe_set(t, 1.0)
         else:
@@ -1339,6 +1359,8 @@ struct SimplicialComplex(
             for t in range(top.num_simplices):
                 self._add_dual_pieces(n, t, t, 1.0, 1.0, q, fact, pieces, pairs)
         var out = real_array(top.num_simplices, pairs)
+        # SAFETY: `out` has as many entries as `pieces`,
+        # `num_simplices * pairs`.
         for i in range(len(pieces)):
             out.unsafe_set(i, pieces.unsafe_get(i))
         return out^
@@ -1349,9 +1371,17 @@ struct SimplicialComplex(
         zero; `require_finite_star_inv` reports the first).
 
         Raises:
-            If the volumes have not been computed.
+            Error: If the volumes have not been computed.
         """
         var n = self.complex_dimension()
+        for dim in range(len(self)):
+            ref data = self[dim]
+            var N = data.num_simplices
+            if data.primal_volume.size != N or data.dual_volume.size != N:
+                raise Error(
+                    t"construct_hodge: the volumes of the {dim}-simplices have"
+                    t" not been computed"
+                )
         for dim in range(len(self)):
             ref data = self[dim]
             var N = data.num_simplices
@@ -1359,6 +1389,7 @@ struct SimplicialComplex(
             var star_inv = List[Float64](capacity=N)
             var sign: Float64 = -1.0 if (dim * (n - dim)) % 2 == 1 else 1.0
             data._infinite_star_inv = -1
+            # SAFETY: Both arrays of volumes were checked to have `N` entries.
             for i in range(N):
                 var r = data.dual_volume.unsafe_get(
                     i
@@ -1374,9 +1405,27 @@ struct SimplicialComplex(
     # Private helpers
     # ===------------------------------------------------------------------=== #
 
+    def _require_circumcenters(self, who: String) raises:
+        """Raise unless every level has its circumcenters."""
+        var E = self.embedding_dimension()
+        for k in range(len(self)):
+            ref level = self[k]
+            var N = level.num_simplices
+            if (
+                level.circumcenter.size != N * E
+                or level.bary_circumcenter.size != N * (k + 1)
+            ):
+                raise Error(
+                    t"{who}: the circumcenters of the {k}-simplices have not"
+                    t" been computed"
+                )
+
     def _build_complex(self) raises:
         """Faces and boundary operators of every dimension."""
         ref mesh = self._data[].mesh
+        # `SimplicialMesh` checked its arrays, but its fields are public
+        if mesh.vertices.ndim != 2 or mesh.elements.ndim != 2:
+            raise Error("SimplicialComplex: the mesh's arrays must have rank 2")
         var K = cols_of(mesh.elements)
         var lo = 0
         var hi = -1
@@ -1384,6 +1433,11 @@ struct SimplicialComplex(
             _copy_with_bounds(mesh.elements, lo, hi) if mesh.elements.size
             > 0 else mesh.elements.copy()
         )
+        if lo < 0 or hi >= rows_of(mesh.vertices):
+            raise Error(
+                "SimplicialComplex: an element names a vertex that does not"
+                " exist"
+            )
         var parity = simplex_array_parity(s)
         sort_each_row(s)
         var top_order = _distinct_simplices_order(s, "SimplicialComplex")
@@ -1404,6 +1458,8 @@ struct SimplicialComplex(
                 require_coherent_orientation(
                     fb.faces, fb.boundary, fb.coboundary, "SimplicialComplex"
                 )
+            # SAFETY: The shape has no entries, so nothing is left
+            # uninitialized.
             var faces = IntArray(unsafe_uninit_shape=[0])
             var boundary = CSRMatrix(0, 0)
             var d = CSRMatrix(0, 0)
@@ -1419,6 +1475,8 @@ struct SimplicialComplex(
 
         for k in range(K):
             var j = K - 1 - k
+            # SAFETY: The shapes have no entries, so nothing is left
+            # uninitialized.
             var level_s = IntArray(unsafe_uninit_shape=[0])
             var level_p = IntArray(unsafe_uninit_shape=[0])
             var level_d = CSRMatrix(0, 0)
@@ -1457,6 +1515,13 @@ struct SimplicialComplex(
         `edge_pieces[root * pairs + j]` (`j` the edge's vertex pair in the
         root's row) instead, and the walk stops at the edges.
         """
+        # SAFETY: Row `i` of `d_{dim-1}` names the `dim + 1` faces of
+        # `dim`-simplex `i`, so `f` is a row of the level below, and the rows
+        # of `simplices` and the circumcenter arrays have a fixed number of
+        # entries per simplex: `dual_edge_piece_values` checked that every
+        # level has its circumcenters. `q` has `n` vectors of `E` entries (`m < n`),
+        # `fact` has `n + 2` entries, and `edge_pieces` has `pairs` entries per
+        # top simplex.
         var n = self.complex_dimension()
         var E = self.embedding_dimension()
         var m = n - dim
@@ -1531,6 +1596,8 @@ struct SimplicialComplex(
     def _local_pair(self, t: Int, e: Int) raises -> Int:
         """The position of edge `e` among the vertex pairs of top simplex
         `t`'s row, in `combinations` order."""
+        # SAFETY: `e` is a row of the edge array and `t` one of the top array,
+        # which have 2 and `n + 1` columns.
         var n = self.complex_dimension()
         ref top = self[n].simplices
         ref edges = self[1].simplices
@@ -1548,8 +1615,8 @@ struct SimplicialComplex(
         return pa * (n + 1) - pa * (pa + 1) // 2 + (pb - pa - 1)
 
 
-comptime _IntPtr = Pointer[Scalar[DType.int], MutUntrackedOrigin]
-comptime _FloatPtr = Pointer[Float64, MutUntrackedOrigin]
+comptime _IntPtr = Pointer[Scalar[.int], MutUnsafeUntrackedOrigin]
+comptime _FloatPtr = Pointer[Float64, MutUnsafeUntrackedOrigin]
 
 
 struct _DualWalk(Copyable, Movable):
@@ -1563,9 +1630,9 @@ struct _DualWalk(Copyable, Movable):
     var num_top: Int
     var simplices: List[_IntPtr]
     """Per level: the sorted vertex rows."""
-    var indptr: List[Pointer[Int, MutUntrackedOrigin]]
+    var indptr: List[Pointer[Int, MutUnsafeUntrackedOrigin]]
     """Per level k: row pointers of `d_k` (rows: (k+1)-simplices)."""
-    var indices: List[Pointer[Int, MutUntrackedOrigin]]
+    var indices: List[Pointer[Int, MutUnsafeUntrackedOrigin]]
     """Per level k: column indices of `d_k`."""
     var bary: List[_FloatPtr]
     """Per level: barycentric circumcenters."""
@@ -1583,41 +1650,46 @@ struct _DualWalk(Copyable, Movable):
         self.E = sc.embedding_dimension()
         self.num_top = sc[self.n].num_simplices
         self.simplices = List[_IntPtr]()
-        self.indptr = List[Pointer[Int, MutUntrackedOrigin]]()
-        self.indices = List[Pointer[Int, MutUntrackedOrigin]]()
+        self.indptr = List[Pointer[Int, MutUnsafeUntrackedOrigin]]()
+        self.indices = List[Pointer[Int, MutUnsafeUntrackedOrigin]]()
         self.bary = List[_FloatPtr]()
         self.center = List[_FloatPtr]()
         self.dual = List[_FloatPtr]()
         for k in range(self.n + 1):
+            # SAFETY: The casts drop the origins of arrays that `sc` owns. The
+            # walk is used only while `compute_dual_volume` borrows the
+            # complex, and none of these arrays is replaced or resized
+            # meanwhile. `compute_dual_volume` checked that every level has
+            # its circumcenters.
             ref level = sc[k]
             self.simplices.append(
                 level.simplices.unsafe_ptr().unsafe_origin_cast[
-                    MutUntrackedOrigin
+                    MutUnsafeUntrackedOrigin
                 ]()
             )
             self.indptr.append(
                 level.d.indptr.unsafe_ptr().unsafe_origin_cast[
-                    MutUntrackedOrigin
+                    MutUnsafeUntrackedOrigin
                 ]()
             )
             self.indices.append(
                 level.d.indices.unsafe_ptr().unsafe_origin_cast[
-                    MutUntrackedOrigin
+                    MutUnsafeUntrackedOrigin
                 ]()
             )
             self.bary.append(
                 level.bary_circumcenter.unsafe_ptr().unsafe_origin_cast[
-                    MutUntrackedOrigin
+                    MutUnsafeUntrackedOrigin
                 ]()
             )
             self.center.append(
                 level.circumcenter.unsafe_ptr().unsafe_origin_cast[
-                    MutUntrackedOrigin
+                    MutUnsafeUntrackedOrigin
                 ]()
             )
             self.dual.append(
                 level.dual_volume.unsafe_ptr().unsafe_origin_cast[
-                    MutUntrackedOrigin
+                    MutUnsafeUntrackedOrigin
                 ]()
             )
         self.fact = _factorials(self.n + 1)
@@ -1626,6 +1698,7 @@ struct _DualWalk(Copyable, Movable):
         var nv = rows_of(sc.vertices())
         if rows_of(vertices) != nv:
             self.vertex_index = List[Int](length=nv, fill=-1)
+            # SAFETY: `vertices` has one column, so `i` runs over its entries.
             for i in range(rows_of(vertices)):
                 self.vertex_index[Int(vertices.unsafe_get(i))] = i
 
@@ -1644,6 +1717,12 @@ struct _DualWalk(Copyable, Movable):
 
         Triangles in 2D and 3D and tetrahedra in 3D take `_run_fixed`.
         """
+        # SAFETY: Each table gets `w` slots (`E` for `cen`) for each of the
+        # `size` masks of vertex positions, and `q` has `n` vectors of `E`
+        # entries. The untracked pointers in `tab` stay valid because the lists
+        # are kept until the end of the function. `t < num_top`, and
+        # `t * w + j` is an entry of the top level's rows. Only the block that
+        # owns a top simplex's first vertex writes its dual volume.
         var n = self.n
         var E = self.E
         if n == 3 and E == 3:
@@ -1673,28 +1752,28 @@ struct _DualWalk(Copyable, Movable):
                     r += 1
             pop[M] = r
         var tab = _LocalTables(
-            q.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin](),
-            gidx.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin](),
-            cen.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin](),
-            lbary.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin](),
-            bitpos.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin](),
+            q.unsafe_ptr().unsafe_origin_cast[MutUnsafeUntrackedOrigin](),
+            gidx.unsafe_ptr().unsafe_origin_cast[MutUnsafeUntrackedOrigin](),
+            cen.unsafe_ptr().unsafe_origin_cast[MutUnsafeUntrackedOrigin](),
+            lbary.unsafe_ptr().unsafe_origin_cast[MutUnsafeUntrackedOrigin](),
+            bitpos.unsafe_ptr().unsafe_origin_cast[MutUnsafeUntrackedOrigin](),
         )
         for t in range(self.num_top):
             # skip top simplices without a vertex in the block: none of
             # their faces is owned
             var touches = False
             for j in range(w):
-                var v = Int(top[unsafe_offset=t * w + j])
+                var v = Int(top.unsafe_offset(t * w + j)[])
                 if v >= lo and v < hi:
                     touches = True
                     break
             if not touches:
                 continue
             # the dual of a top simplex is its circumcenter: unit volume
-            var first = Int(top[unsafe_offset=t * w])
+            var first = Int(top.unsafe_offset(t * w)[])
             if first >= lo and first < hi:
                 var dp = self.dual[n]
-                dp[unsafe_offset=t] = dp[unsafe_offset=t] + 1
+                dp.unsafe_offset(t)[] = dp.unsafe_offset(t)[] + 1
             if n == 0:
                 continue
             self._gather(t, size, pop, tab)
@@ -1725,15 +1804,19 @@ struct _DualWalk(Copyable, Movable):
         var gidx2 = chunk_scratch[Int](size, 0)
         var cen2 = chunk_scratch[Float64](CEN, 0)
         var bary2 = chunk_scratch[Float64](BARY, 0)
+        # SAFETY: The untracked pointers in `cur` and `nxt` stay valid because
+        # the lists are kept until the end of the function. `t < num_top` in
+        # the loop, and `t * w` is an entry of the top level's rows. Only the
+        # block that owns a top simplex's first vertex writes its dual volume.
         var cur = _FixedTables(
-            gidx.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin](),
-            cen.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin](),
-            bary.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin](),
+            gidx.unsafe_ptr().unsafe_origin_cast[MutUnsafeUntrackedOrigin](),
+            cen.unsafe_ptr().unsafe_origin_cast[MutUnsafeUntrackedOrigin](),
+            bary.unsafe_ptr().unsafe_origin_cast[MutUnsafeUntrackedOrigin](),
         )
         var nxt = _FixedTables(
-            gidx2.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin](),
-            cen2.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin](),
-            bary2.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin](),
+            gidx2.unsafe_ptr().unsafe_origin_cast[MutUnsafeUntrackedOrigin](),
+            cen2.unsafe_ptr().unsafe_origin_cast[MutUnsafeUntrackedOrigin](),
+            bary2.unsafe_ptr().unsafe_origin_cast[MutUnsafeUntrackedOrigin](),
         )
         var top = self.simplices[n]
         var dp = self.dual[n]
@@ -1743,9 +1826,9 @@ struct _DualWalk(Copyable, Movable):
         while t < self.num_top:
             var t2 = self._next_touching[w](t + 1, lo, hi)
             # the dual of a top simplex is its circumcenter: unit volume
-            var first = Int(top[unsafe_offset=t * w])
+            var first = Int(top.unsafe_offset(t * w)[])
             if first >= lo and first < hi:
-                dp[unsafe_offset=t] = dp[unsafe_offset=t] + 1
+                dp.unsafe_offset(t)[] = dp.unsafe_offset(t)[] + 1
             self._walk_soa[n, E](cur, t, lo, hi, nxt, t2)
             var done = cur.copy()
             cur = nxt.copy()
@@ -1758,30 +1841,31 @@ struct _DualWalk(Copyable, Movable):
         _ = cen2^
         _ = bary2^
 
-    @always_inline
+    @inline(.always)
     def _next_touching[w: Int](self, start: Int, lo: Int, hi: Int) -> Int:
         """The first top simplex from `start` with a vertex in `[lo, hi)`
         (the others own no face), or `num_top`."""
+        # SAFETY: `t < num_top`, and the top level has `w` vertices a row.
         var top = self.simplices[w - 1]
         var t = start
         while t < self.num_top:
             var touches = False
             comptime for j in range(w):
-                var v = Int(top[unsafe_offset=t * w + j])
+                var v = Int(top.unsafe_offset(t * w + j)[])
                 touches = touches or (v >= lo and v < hi)
             if touches:
                 return t
             t += 1
         return self.num_top
 
-    @always_inline
+    @inline(.always)
     def _gather_fixed[n: Int, E: Int](self, t: Int, tab: _FixedTables):
         """`_gather` for a complex of dimension `n` in `E` dimensions known
         at compile time: the masks of each dimension are unrolled."""
         comptime for part in range(3):
             self._gather_part[n, E, part](t, tab)
 
-    @always_inline
+    @inline(.always)
     def _gather_part[
         n: Int, E: Int, part: Int
     ](self, t: Int, tab: _FixedTables):
@@ -1796,13 +1880,18 @@ struct _DualWalk(Copyable, Movable):
         comptime if part == 2:
             self._gather_bary[n, E](tab)
             return
+        # SAFETY: `t < num_top` (the caller's test), and `gidx` has an entry
+        # for each of the `size` masks. Faces are found from the top dimension
+        # down, so `gidx[M]` is already the index of an `L`-simplex, whose row
+        # of `d_{L-1}` has `L + 1` entries. `vertex_index`, when not empty, has
+        # an entry for each vertex id.
         var top = self.simplices[n]
-        tab.gidx[unsafe_offset=size - 1] = t
+        tab.gidx.unsafe_offset(size - 1)[] = t
         comptime for j in range(w):
-            var v = Int(top[unsafe_offset=t * w + j])
+            var v = Int(top.unsafe_offset(t * w + j)[])
             if self.vertex_index:
                 v = self.vertex_index.unsafe_get(v)
-            tab.gidx[unsafe_offset=1 << j] = v
+            tab.gidx.unsafe_offset(1 << j)[] = v
         comptime for i in range(n - 1):
             comptime L = n - i
             var ip = self.indptr[L - 1]
@@ -1811,30 +1900,35 @@ struct _DualWalk(Copyable, Movable):
             # containing it (rows that name no new face are skipped)
             comptime for M in range(size):
                 comptime if _popcount(M) == L + 1 and _names_new_face(n, M, L):
-                    var base = ip[unsafe_offset=tab.gidx[unsafe_offset=M]]
+                    var base = ip.unsafe_offset(tab.gidx.unsafe_offset(M)[])[]
                     comptime for p in range(L + 1):
                         comptime face = M ^ (1 << _set_bit(M, L - p))
                         comptime if _first_container(n, face, L) == M:
-                            tab.gidx[unsafe_offset=face] = ix[
-                                unsafe_offset=base + p
-                            ]
+                            tab.gidx.unsafe_offset(face)[] = ix.unsafe_offset(
+                                base + p
+                            )[]
 
-    @always_inline
+    @inline(.always)
     def _gather_centers[n: Int, E: Int](self, tab: _FixedTables):
         """`_gather_part` 1."""
         comptime w = n + 1
         comptime size = 1 << w
         # circumcenters by coordinate, each face at its slot
         comptime S = _face_slots(n)
+        # SAFETY: `gidx[M]` is the index of an `L`-simplex (part 0 found it),
+        # and level `L` has `E` coordinates for each. `cen` has `S` slots per
+        # coordinate, and `slot < S`.
         comptime for M in range(1, size):
             comptime L = _popcount(M) - 1
             comptime slot = _face_slot(n, M)
-            var g = tab.gidx[unsafe_offset=M]
+            var g = tab.gidx.unsafe_offset(M)[]
             var c = self.center[L]
             comptime for k in range(E):
-                tab.cen[unsafe_offset=k * S + slot] = c[unsafe_offset=g * E + k]
+                tab.cen.unsafe_offset(k * S + slot)[] = c.unsafe_offset(
+                    g * E + k
+                )[]
 
-    @always_inline
+    @inline(.always)
     def _gather_bary[n: Int, E: Int](self, tab: _FixedTables):
         """`_gather_part` 2."""
         comptime w = n + 1
@@ -1842,6 +1936,10 @@ struct _DualWalk(Copyable, Movable):
         # the barycentric coordinate signing each chain, in chain order
         # (levels whose parents are triangles or larger; padding lanes
         # repeat the last chain)
+        # SAFETY: `gidx[P]` is the index of a `pd`-simplex (part 0 found it),
+        # and its level has `pd + 1` barycentric coordinates for each,
+        # `r <= pd`. `bary` has a place for each of these levels' chains,
+        # rounded up to a multiple of 4.
         comptime for m in range(n - 1):
             comptime pd = n - m
             comptime cnt = _chains(n, m)
@@ -1853,25 +1951,33 @@ struct _DualWalk(Copyable, Movable):
                 )
                 comptime r = pd - cc % (n + 1 - m)
                 comptime at = _bary_base(n, m) + c
-                tab.bary[unsafe_offset=at] = b[
-                    unsafe_offset=tab.gidx[unsafe_offset=P] * (pd + 1) + r
-                ]
+                tab.bary.unsafe_offset(at)[] = b.unsafe_offset(
+                    tab.gidx.unsafe_offset(P)[] * (pd + 1) + r
+                )[]
 
     def _gather(self, t: Int, size: Int, pop: List[Int], tab: _LocalTables):
         """Fill the local tables of top simplex `t`: every face's global
         index, circumcenter, and (from triangles up) barycentric
         circumcenter, by mask."""
+        # SAFETY: `t < num_top`, and the tables have a place for each of the
+        # `size` masks (see `run`). Faces are found from the top dimension
+        # down, so `gidx[M]` is already the index of an `L`-simplex: its row of
+        # `d_{L-1}` has `L + 1` entries, and its level `E` coordinates and
+        # `L + 1` barycentric ones for it. `vertex_index`, when not empty, has
+        # an entry for each vertex id.
         var n = self.n
         var w = n + 1
         var E = self.E
         var top = self.simplices[n]
-        tab.gidx[unsafe_offset=size - 1] = t
+        tab.gidx.unsafe_offset(size - 1)[] = t
         for j in range(w):
-            tab.gidx[unsafe_offset=1 << j] = Int(top[unsafe_offset=t * w + j])
+            tab.gidx.unsafe_offset(1 << j)[] = Int(
+                top.unsafe_offset(t * w + j)[]
+            )
         if self.vertex_index:
             for j in range(w):
-                tab.gidx[unsafe_offset=1 << j] = self.vertex_index.unsafe_get(
-                    tab.gidx[unsafe_offset=1 << j]
+                tab.gidx.unsafe_offset(1 << j)[] = self.vertex_index.unsafe_get(
+                    tab.gidx.unsafe_offset(1 << j)[]
                 )
         # faces from the top down: the row of an L-simplex in d_{L-1}
         # names its (L-1)-faces; edges' faces are the vertices above
@@ -1881,26 +1987,28 @@ struct _DualWalk(Copyable, Movable):
             for M in range(size):
                 if pop[M] != L + 1:
                     continue
-                var base = ip[unsafe_offset=tab.gidx[unsafe_offset=M]]
+                var base = ip.unsafe_offset(tab.gidx.unsafe_offset(M)[])[]
                 for p in range(L + 1):
-                    var bit = tab.bitpos[unsafe_offset=M * w + (L - p)]
-                    tab.gidx[unsafe_offset=M ^ (1 << bit)] = ix[
-                        unsafe_offset=base + p
-                    ]
+                    var bit = tab.bitpos.unsafe_offset(M * w + (L - p))[]
+                    tab.gidx.unsafe_offset(M ^ (1 << bit))[] = ix.unsafe_offset(
+                        base + p
+                    )[]
         for M in range(1, size):
             var L = pop[M] - 1
-            var g = tab.gidx[unsafe_offset=M]
+            var g = tab.gidx.unsafe_offset(M)[]
             var c = self.center[L]
             for k in range(E):
-                tab.cen[unsafe_offset=M * E + k] = c[unsafe_offset=g * E + k]
+                tab.cen.unsafe_offset(M * E + k)[] = c.unsafe_offset(
+                    g * E + k
+                )[]
             if L >= 2:
                 var b = self.bary[L]
                 for r in range(L + 1):
-                    tab.bary[unsafe_offset=M * w + r] = b[
-                        unsafe_offset=g * (L + 1) + r
-                    ]
+                    tab.bary.unsafe_offset(M * w + r)[] = b.unsafe_offset(
+                        g * (L + 1) + r
+                    )[]
 
-    @always_inline
+    @inline(.always)
     def _walk_soa[
         n: Int, E: Int
     ](
@@ -1946,20 +2054,28 @@ struct _DualWalk(Copyable, Movable):
         comptime VOL0 = n * E * L
         comptime SGN0 = VOL0 + n * L
         comptime PC0 = SGN0 + n * L
+        # SAFETY: `st` is a run of slots of `L` lanes, `L` a multiple of 4, and
+        # vector accesses to it start at multiples of 4 below `cnt` rounded up,
+        # so each stays in one slot. Level `m` writes all its lanes of `Q[m]`,
+        # `VOL[m]`, `SGN[m]`, and `PIECE[m]` before they are read. `cen` and
+        # `bary` are read at slots that `_gather_part` filled, or at padding
+        # that started as zeros.
         var st = stack_allocation[PC0 + n * L, DType.float64]()
-        comptime V4 = SIMD[DType.float64, 4]
+        comptime V4 = SIMD[.float64, 4]
         comptime S = _face_slots(n)
         comptime ROOT = _face_slot(n, full)
-        var rootv = SIMD[DType.float64, 4](0)
+        var rootv = SIMD[.float64, 4](0)
         comptime for k in range(E):
-            rootv[k] = tab.cen[unsafe_offset=k * S + ROOT]
+            rootv[k] = tab.cen.unsafe_offset(k * S + ROOT)[]
         # whether every piece of level 2 is in _div6's range
-        var fast = SIMD[DType.bool, 4](fill=True)
+        var fast = SIMD[.bool, 4](fill=True)
         # where the next top simplex's gather goes, in three parts: part p
         # after level p - early (part 0 first when early = 1), the rest
         # after the last level; measured best for each n
         comptime early = 0 if n == 2 else 1
         comptime if early == 1:
+            # SAFETY: `nxt` is not read by this walk, and `t2` is a top
+            # simplex.
             if t2 < self.num_top:
                 self._gather_part[n, E, 0](t2, nxt)
         comptime for m in range(n):
@@ -2031,9 +2147,7 @@ struct _DualWalk(Copyable, Movable):
                     # the omitted vertex is < 0 or -0 (an edge's are 1/2)
                     comptime B = _bary_base(n, m) + 4 * g
                     var b = tab.bary.unsafe_load[width=4](B)
-                    var neg = (bitcast[DType.uint64, 4](b) >> 63).eq(1) & b.eq(
-                        b
-                    )
+                    var neg = (bitcast[.uint64, 4](b) >> 63).eq(1) & b.eq(b)
                     sgn = neg.select(-psgn, psgn)
                 st.unsafe_store(VOL0 + m * L + 4 * g, vol)
                 st.unsafe_store(SGN0 + m * L + 4 * g, sgn)
@@ -2068,12 +2182,16 @@ struct _DualWalk(Copyable, Movable):
         # summed in a register, in _walk's order (chain order), and stored
         # once, so every sum is _walk's, bit for bit, without a round trip
         # through memory per piece.
+        # SAFETY: `t < num_top`, and the top level has `w` vertices a row.
+        # `gidx[F]` is the index of a face in level `n - 1 - m`, and its dual
+        # volume is written only by the block that owns the face's first
+        # vertex.
         var top = self.simplices[n]
         # rows are sorted: every face's first vertex is in the block when
         # the first and last vertices are
         var all_owned = (
-            Int(top[unsafe_offset=t * w]) >= lo
-            and Int(top[unsafe_offset=t * w + n]) < hi
+            Int(top.unsafe_offset(t * w)[]) >= lo
+            and Int(top.unsafe_offset(t * w + n)[]) < hi
         )
         comptime for m in range(n):
             var fdual = self.dual[n - 1 - m]
@@ -2082,15 +2200,15 @@ struct _DualWalk(Copyable, Movable):
                     comptime F0 = _set_bit(F, 0)
                     var owned = all_owned
                     if not owned:
-                        var first = Int(top[unsafe_offset=t * w + F0])
+                        var first = Int(top.unsafe_offset(t * w + F0)[])
                         owned = first >= lo and first < hi
                     if owned:
-                        var f = tab.gidx[unsafe_offset=F]
-                        var acc = fdual[unsafe_offset=f]
+                        var f = tab.gidx.unsafe_offset(F)[]
+                        var acc = fdual.unsafe_offset(f)[]
                         comptime for c in range(_chains(n, m)):
                             comptime if _chain_mask(n, m, c) == F:
-                                acc = acc + st[unsafe_offset=PC0 + m * L + c]
-                        fdual[unsafe_offset=f] = acc
+                                acc = acc + st.unsafe_offset(PC0 + m * L + c)[]
+                        fdual.unsafe_offset(f)[] = acc
 
     def _walk(
         self,
@@ -2111,6 +2229,11 @@ struct _DualWalk(Copyable, Movable):
         them anyway), so that `_walk_soa`, which writes them the same way,
         gives the same sums bit for bit.
         """
+        # SAFETY: `M` and its faces are masks of vertex positions below `size`,
+        # for which the tables have places (see `run`), and `gidx` gives their
+        # indices in their levels. `q` has `n` vectors of `E` entries and
+        # `m < n`; `fact` has `n + 2` entries. A face's dual volume is written
+        # only by the block that owns its first vertex.
         var n = self.n
         var w = n + 1
         var E = self.E
@@ -2123,12 +2246,14 @@ struct _DualWalk(Copyable, Movable):
         for p in range(dim + 1):
             # entry p of the row omits the vertex of rank dim - p
             var r = dim - p
-            var child = M ^ (1 << tab.bitpos[unsafe_offset=M * w + r])
-            var f = tab.gidx[unsafe_offset=child]
+            var child = M ^ (1 << tab.bitpos.unsafe_offset(M * w + r)[])
+            var f = tab.gidx.unsafe_offset(child)[]
             # faces of f start at or after f's first vertex: past the
             # block, nothing below is owned
             var first = Int(
-                top[unsafe_offset=t * w + tab.bitpos[unsafe_offset=child * w]]
+                top.unsafe_offset(
+                    t * w + tab.bitpos.unsafe_offset(child * w)[]
+                )[]
             )
             if first >= hi:
                 continue
@@ -2136,41 +2261,42 @@ struct _DualWalk(Copyable, Movable):
             # opposite the face (an edge's are both 1/2)
             var b: Float64 = 0.5
             if dim >= 2:
-                b = tab.bary[unsafe_offset=M * w + r]
+                b = tab.bary.unsafe_offset(M * w + r)[]
             var s = sign * (
                 -1.0 if b < 0 or (b == 0 and _is_negative_zero(b)) else 1.0
             )
             # new edge from the root circumcenter, orthogonalized against q
             for k in range(E):
-                q[unsafe_offset=m * E + k] = (
-                    tab.cen[unsafe_offset=child * E + k]
-                    - tab.cen[unsafe_offset=full * E + k]
+                q.unsafe_offset(m * E + k)[] = (
+                    tab.cen.unsafe_offset(child * E + k)[]
+                    - tab.cen.unsafe_offset(full * E + k)[]
                 )
             for j in range(m):
                 var proj: Float64 = 0
                 for k in range(E):
-                    proj = q[unsafe_offset=j * E + k].fma(
-                        q[unsafe_offset=m * E + k], proj
+                    proj = q.unsafe_offset(j * E + k)[].fma(
+                        q.unsafe_offset(m * E + k)[], proj
                     )
                 for k in range(E):
-                    q[unsafe_offset=m * E + k] = (-proj).fma(
-                        q[unsafe_offset=j * E + k], q[unsafe_offset=m * E + k]
+                    q.unsafe_offset(m * E + k)[] = (-proj).fma(
+                        q.unsafe_offset(j * E + k)[],
+                        q.unsafe_offset(m * E + k)[],
                     )
             var h2: Float64 = 0
             for k in range(E):
-                h2 = q[unsafe_offset=m * E + k].fma(
-                    q[unsafe_offset=m * E + k], h2
+                h2 = q.unsafe_offset(m * E + k)[].fma(
+                    q.unsafe_offset(m * E + k)[], h2
                 )
             var h = sqrt(h2)
             if h > 0:
                 for k in range(E):
-                    q[unsafe_offset=m * E + k] = q[unsafe_offset=m * E + k] / (
-                        h
-                    )
+                    q.unsafe_offset(m * E + k)[] = q.unsafe_offset(
+                        m * E + k
+                    )[] / (h)
             var new_vol = vol * h
             if first >= lo:
-                fdual[unsafe_offset=f] = (
-                    fdual[unsafe_offset=f] + s * new_vol / scale
+                fdual.unsafe_offset(f)[] = (
+                    fdual.unsafe_offset(f)[] + s * new_vol / scale
                 )
             if dim > 1:
                 self._walk(child, dim - 1, s, new_vol, tab, t, lo, hi)
@@ -2182,7 +2308,7 @@ struct _FixedTables(Copyable, Movable):
     `_walk_soa`, laid out so that each lane vector of the walk is one or
     two vector loads and a shuffle."""
 
-    var gidx: Pointer[Int, MutUntrackedOrigin]
+    var gidx: Pointer[Int, MutUnsafeUntrackedOrigin]
     """Global index of each face, by mask."""
     var cen: _FloatPtr
     """Circumcenters by coordinate: coordinate `k` of face `M` at
@@ -2199,13 +2325,13 @@ struct _LocalTables(Copyable, Movable):
 
     var q: _FloatPtr
     """The chain's orthonormalized edges, `n x E`."""
-    var gidx: Pointer[Int, MutUntrackedOrigin]
+    var gidx: Pointer[Int, MutUnsafeUntrackedOrigin]
     """Global index of each face."""
     var cen: _FloatPtr
     """Circumcenter of each face, `E` per mask."""
     var bary: _FloatPtr
     """Barycentric circumcenter of each face, `n + 1` slots per mask."""
-    var bitpos: Pointer[Int, MutUntrackedOrigin]
+    var bitpos: Pointer[Int, MutUnsafeUntrackedOrigin]
     """Position of the r-th set bit of each mask, `n + 1` slots per mask."""
 
 
@@ -2215,9 +2341,12 @@ def _vertex_blocks(top: IntArray, nv: Int, chunks: Int) -> List[Int]:
     var w = cols_of(top)
     var N = rows_of(top)
     var degree = List[Int](length=nv, fill=0)
+    # SAFETY: `top` has `N * w` entries, each a vertex id below `nv`, the
+    # length of `degree`. `bounds` has `chunks + 1` entries, and `c < chunks`
+    # when one is set.
     var tp = top.unsafe_ptr()
     for i in range(N * w):
-        var v = Int(tp[unsafe_offset=i])
+        var v = Int(tp.unsafe_offset(i)[])
         degree.unsafe_set(v, degree.unsafe_get(v) + 1)
     var bounds = List[Int](length=chunks + 1, fill=nv)
     bounds.unsafe_set(0, 0)
@@ -2251,14 +2380,14 @@ def _popcount(M: Int) -> Int:
     return c
 
 
-comptime _DIV6_MIN = bitcast[DType.float64](UInt64(23 << 52))
+comptime _DIV6_MIN = bitcast[.float64](UInt64(23 << 52))
 """2^-1000: `_div6` is exact for magnitudes from here to `_DIV6_MAX`."""
-comptime _DIV6_MAX = bitcast[DType.float64](UInt64(2023 << 52))
+comptime _DIV6_MAX = bitcast[.float64](UInt64(2023 << 52))
 """2^1000."""
 
 
-@always_inline
-def _div6(x: SIMD[DType.float64, 4]) -> SIMD[DType.float64, 4]:
+@inline(.always)
+def _div6(x: SIMD[.float64, 4]) -> SIMD[.float64, 4]:
     """`x / 6`, correctly rounded when every `|x|` lies in `[_DIV6_MIN,
     _DIV6_MAX]`, by a multiplication and fused multiply-adds instead of
     the divider.
@@ -2271,8 +2400,8 @@ def _div6(x: SIMD[DType.float64, 4]) -> SIMD[DType.float64, 4]:
     rounds as `x / 6` does. Zeros (whose sign the sum would lose),
     subnormals, infinities, and NaNs are outside the range.
     """
-    comptime V = SIMD[DType.float64, 4]
-    comptime z = bitcast[DType.float64](UInt64(0x3FC5555555555555))
+    comptime V = SIMD[.float64, 4]
+    comptime z = bitcast[.float64](UInt64(0x3FC5555555555555))
     var q = x * z
     var r = (-q).fma(V(6.0), x)
     return r.fma(V(z), q)
@@ -2379,10 +2508,10 @@ def _face_slot(n: Int, M: Int) -> Int:
     return -1
 
 
-@always_inline
+@inline(.always)
 def _lanes[
     s0: Int, s1: Int, s2: Int, s3: Int
-](p: Pointer[Float64, _], base: Int) -> SIMD[DType.float64, 4]:
+](p: Pointer[Float64, _], base: Int) -> SIMD[.float64, 4]:
     """`(p[base + s0], ..., p[base + s3])`: when the slots lie in one or
     two aligned groups of 4, by vector loads and a shuffle."""
     comptime g0 = s0 // 4
@@ -2391,6 +2520,8 @@ def _lanes[
     comptime two = (s1 // 4 == g0 or s1 // 4 == g3) and (
         s2 // 4 == g0 or s2 // 4 == g3
     )
+    # SAFETY: The caller keeps the aligned groups of 4 slots that hold the
+    # slots `s0` to `s3` within the array at `p`, from `base` on.
     comptime if one:
         return p.unsafe_load[width=4](base + 4 * g0).shuffle[
             s0 - 4 * g0, s1 - 4 * g0, s2 - 4 * g0, s3 - 4 * g0
@@ -2402,11 +2533,11 @@ def _lanes[
             s0 - 4 * g0, i1, i2, s3 - 4 * g3 + 4
         ](p.unsafe_load[width=4](base + 4 * g3))
     else:
-        return SIMD[DType.float64, 4](
-            p[unsafe_offset=base + s0],
-            p[unsafe_offset=base + s1],
-            p[unsafe_offset=base + s2],
-            p[unsafe_offset=base + s3],
+        return SIMD[.float64, 4](
+            p.unsafe_offset(base + s0)[],
+            p.unsafe_offset(base + s1)[],
+            p.unsafe_offset(base + s2)[],
+            p.unsafe_offset(base + s3)[],
         )
 
 
@@ -2432,6 +2563,8 @@ def _solve_in_place(mut A: List[Float64], mut b: List[Float64], n: Int) -> Bool:
     Returns False, leaving `b` undefined, if `A` is singular to working
     precision (an exactly zero pivot column, as `dense.solve` raises on).
     """
+    # SAFETY: The caller passes `A` with `n * n` entries and `b` with `n`;
+    # every row and column index below is less than `n`.
     for k in range(n):
         var p = k
         var best = abs(A.unsafe_get(k * n + k))
@@ -2473,6 +2606,8 @@ def _det_in_place(mut A: List[Float64], n: Int) -> Float64:
 
     The same arithmetic as `dense.det` (0 if singular), without allocating.
     """
+    # SAFETY: The caller passes `A` with `n * n` entries, `n >= 1`; every row
+    # and column index below is less than `n`.
     if n == 1:
         return A.unsafe_get(0)
     if n == 2:
@@ -2511,14 +2646,14 @@ def _det_in_place(mut A: List[Float64], n: Int) -> Float64:
     return d
 
 
-@always_inline
+@inline(.always)
 def _triangle_circumcenter[
     E: Int
 ](
-    Vp: Pointer[Float64, MutUntrackedOrigin],
-    Sp: Pointer[Scalar[DType.int], MutUntrackedOrigin],
-    op: Pointer[Float64, MutUntrackedOrigin],
-    bp: Pointer[Float64, MutUntrackedOrigin],
+    Vp: Pointer[Float64, MutUnsafeUntrackedOrigin],
+    Sp: Pointer[Scalar[.int], MutUnsafeUntrackedOrigin],
+    op: Pointer[Float64, MutUnsafeUntrackedOrigin],
+    bp: Pointer[Float64, MutUnsafeUntrackedOrigin],
     i: Int,
 ) -> Bool:
     """The circumcenter of triangle `i` in `E = 2` or `3` dimensions, as in
@@ -2528,17 +2663,21 @@ def _triangle_circumcenter[
     line of `u` (the Gram form `|u|^2 |w|^2 - (u . w)^2` would cancel).
     Returns False for a degenerate triangle.
     """
-    var v0 = Int(Sp[unsafe_offset=3 * i]) * E
-    var v1 = Int(Sp[unsafe_offset=3 * i + 1]) * E
-    var v2 = Int(Sp[unsafe_offset=3 * i + 2]) * E
-    var u = SIMD[DType.float64, 4](0)
-    var w = SIMD[DType.float64, 4](0)
-    var z = SIMD[DType.float64, 4](0)
+    # SAFETY: The caller passes `i` below the number of triangles, `Sp` with 3
+    # vertex ids for each, `op` and `bp` with `E` and 3 entries for each, and
+    # `Vp` with `E` coordinates for every vertex id. No other thread handles
+    # triangle `i`.
+    var v0 = Int(Sp.unsafe_offset(3 * i)[]) * E
+    var v1 = Int(Sp.unsafe_offset(3 * i + 1)[]) * E
+    var v2 = Int(Sp.unsafe_offset(3 * i + 2)[]) * E
+    var u = SIMD[.float64, 4](0)
+    var w = SIMD[.float64, 4](0)
+    var z = SIMD[.float64, 4](0)
     comptime for k in range(E):
-        var x0 = Vp[unsafe_offset=v0 + k]
-        u[k] = Vp[unsafe_offset=v1 + k] - x0
-        w[k] = Vp[unsafe_offset=v2 + k] - x0
-        z[k] = Vp[unsafe_offset=v2 + k] - Vp[unsafe_offset=v1 + k]
+        var x0 = Vp.unsafe_offset(v0 + k)[]
+        u[k] = Vp.unsafe_offset(v1 + k)[] - x0
+        w[k] = Vp.unsafe_offset(v2 + k)[] - x0
+        z[k] = Vp.unsafe_offset(v2 + k)[] - Vp.unsafe_offset(v1 + k)[]
     var uu = (u * u).reduce_add()
     var ww = (w * w).reduce_add()
     var zz = (z * z).reduce_add()
@@ -2559,11 +2698,11 @@ def _triangle_circumcenter[
         return False
     var b1 = -ww * uz / total
     var b2 = uu * wz / total
-    bp[unsafe_offset=3 * i] = zz * uw / total
-    bp[unsafe_offset=3 * i + 1] = b1
-    bp[unsafe_offset=3 * i + 2] = b2
+    bp.unsafe_offset(3 * i)[] = zz * uw / total
+    bp.unsafe_offset(3 * i + 1)[] = b1
+    bp.unsafe_offset(3 * i + 2)[] = b2
     comptime for k in range(E):
-        op[unsafe_offset=i * E + k] = Vp[unsafe_offset=v0 + k] + (
+        op.unsafe_offset(i * E + k)[] = Vp.unsafe_offset(v0 + k)[] + (
             b1 * u[k] + b2 * w[k]
         )
     return True
@@ -2593,6 +2732,10 @@ def _simplex_volumes(
     var E = cols_of(V)
     var w = dim + 1
     var scale = factorial(dim)
+    # SAFETY: `S` has `w` vertex ids a row, each a row of `V` (checked when the
+    # mesh was made), and `out` has one entry per row of `S`; a chunk writes
+    # only those of its own `i`. The scratch `edges` has `dim` vectors of `E`
+    # entries, and `M` as many, since `signed` needs `dim == E`.
     var Vp = V.unsafe_ptr()
     var Sp = S.unsafe_ptr()
     var op = out.unsafe_ptr()
@@ -2607,19 +2750,19 @@ def _simplex_volumes(
             # closed forms for the common cases: the same quantities as
             # the general paths below, without their loops
             if dim == 3 and E == 3:
-                var v0 = Int(Sp[unsafe_offset=4 * i]) * 3
-                var v1 = Int(Sp[unsafe_offset=4 * i + 1]) * 3
-                var v2 = Int(Sp[unsafe_offset=4 * i + 2]) * 3
-                var v3 = Int(Sp[unsafe_offset=4 * i + 3]) * 3
-                var ax = Vp[unsafe_offset=v1] - Vp[unsafe_offset=v0]
-                var ay = Vp[unsafe_offset=v1 + 1] - Vp[unsafe_offset=v0 + 1]
-                var az = Vp[unsafe_offset=v1 + 2] - Vp[unsafe_offset=v0 + 2]
-                var bx = Vp[unsafe_offset=v2] - Vp[unsafe_offset=v0]
-                var by = Vp[unsafe_offset=v2 + 1] - Vp[unsafe_offset=v0 + 1]
-                var bz = Vp[unsafe_offset=v2 + 2] - Vp[unsafe_offset=v0 + 2]
-                var cx = Vp[unsafe_offset=v3] - Vp[unsafe_offset=v0]
-                var cy = Vp[unsafe_offset=v3 + 1] - Vp[unsafe_offset=v0 + 1]
-                var cz = Vp[unsafe_offset=v3 + 2] - Vp[unsafe_offset=v0 + 2]
+                var v0 = Int(Sp.unsafe_offset(4 * i)[]) * 3
+                var v1 = Int(Sp.unsafe_offset(4 * i + 1)[]) * 3
+                var v2 = Int(Sp.unsafe_offset(4 * i + 2)[]) * 3
+                var v3 = Int(Sp.unsafe_offset(4 * i + 3)[]) * 3
+                var ax = Vp.unsafe_offset(v1)[] - Vp.unsafe_offset(v0)[]
+                var ay = Vp.unsafe_offset(v1 + 1)[] - Vp.unsafe_offset(v0 + 1)[]
+                var az = Vp.unsafe_offset(v1 + 2)[] - Vp.unsafe_offset(v0 + 2)[]
+                var bx = Vp.unsafe_offset(v2)[] - Vp.unsafe_offset(v0)[]
+                var by = Vp.unsafe_offset(v2 + 1)[] - Vp.unsafe_offset(v0 + 1)[]
+                var bz = Vp.unsafe_offset(v2 + 2)[] - Vp.unsafe_offset(v0 + 2)[]
+                var cx = Vp.unsafe_offset(v3)[] - Vp.unsafe_offset(v0)[]
+                var cy = Vp.unsafe_offset(v3 + 1)[] - Vp.unsafe_offset(v0 + 1)[]
+                var cz = Vp.unsafe_offset(v3 + 2)[] - Vp.unsafe_offset(v0 + 2)[]
                 # a . (b x c), the determinant of the edges' rows
                 var det = (
                     ax * (by * cz - bz * cy)
@@ -2634,41 +2777,43 @@ def _simplex_volumes(
                 var bb = bx * bx + by * by + bz * bz
                 var cc = cx * cx + cy * cy + cz * cz
                 if det * det >= _TRIPLE_PRODUCT_MIN_SQ * (aa * bb * cc):
-                    op[unsafe_offset=i] = (
+                    op.unsafe_offset(i)[] = (
                         det / scale if signed else abs(det) / scale
                     )
                     continue
             if dim == 2 and E == 3 and not signed:
-                var v0 = Int(Sp[unsafe_offset=3 * i]) * 3
-                var v1 = Int(Sp[unsafe_offset=3 * i + 1]) * 3
-                var v2 = Int(Sp[unsafe_offset=3 * i + 2]) * 3
-                var ux = Vp[unsafe_offset=v1] - Vp[unsafe_offset=v0]
-                var uy = Vp[unsafe_offset=v1 + 1] - Vp[unsafe_offset=v0 + 1]
-                var uz = Vp[unsafe_offset=v1 + 2] - Vp[unsafe_offset=v0 + 2]
-                var wx = Vp[unsafe_offset=v2] - Vp[unsafe_offset=v0]
-                var wy = Vp[unsafe_offset=v2 + 1] - Vp[unsafe_offset=v0 + 1]
-                var wz = Vp[unsafe_offset=v2 + 2] - Vp[unsafe_offset=v0 + 2]
+                var v0 = Int(Sp.unsafe_offset(3 * i)[]) * 3
+                var v1 = Int(Sp.unsafe_offset(3 * i + 1)[]) * 3
+                var v2 = Int(Sp.unsafe_offset(3 * i + 2)[]) * 3
+                var ux = Vp.unsafe_offset(v1)[] - Vp.unsafe_offset(v0)[]
+                var uy = Vp.unsafe_offset(v1 + 1)[] - Vp.unsafe_offset(v0 + 1)[]
+                var uz = Vp.unsafe_offset(v1 + 2)[] - Vp.unsafe_offset(v0 + 2)[]
+                var wx = Vp.unsafe_offset(v2)[] - Vp.unsafe_offset(v0)[]
+                var wy = Vp.unsafe_offset(v2 + 1)[] - Vp.unsafe_offset(v0 + 1)[]
+                var wz = Vp.unsafe_offset(v2 + 2)[] - Vp.unsafe_offset(v0 + 2)[]
                 # |u x w|: its components are 2 x 2 minors, as accurate as
                 # QR (the Gram form would cancel for slivers)
                 var cx = uy * wz - uz * wy
                 var cy = uz * wx - ux * wz
                 var cz = ux * wy - uy * wx
-                op[unsafe_offset=i] = sqrt(cx * cx + cy * cy + cz * cz) / scale
+                op.unsafe_offset(i)[] = (
+                    sqrt(cx * cx + cy * cy + cz * cz) / scale
+                )
                 continue
-            var v0 = Int(Sp[unsafe_offset=i * w]) * E
+            var v0 = Int(Sp.unsafe_offset(i * w)[]) * E
             for r in range(dim):
-                var v = Int(Sp[unsafe_offset=i * w + r + 1]) * E
+                var v = Int(Sp.unsafe_offset(i * w + r + 1)[]) * E
                 for k in range(E):
                     edges.unsafe_set(
                         r * E + k,
-                        Vp[unsafe_offset=v + k] - Vp[unsafe_offset=v0 + k],
+                        Vp.unsafe_offset(v + k)[] - Vp.unsafe_offset(v0 + k)[],
                     )
             if signed:
                 for r in range(dim * dim):
                     M.unsafe_set(r, edges.unsafe_get(r))
-                op[unsafe_offset=i] = _det_in_place(M, dim) / scale
+                op.unsafe_offset(i)[] = _det_in_place(M, dim) / scale
             else:
-                op[unsafe_offset=i] = (
+                op.unsafe_offset(i)[] = (
                     parallelotope_volume(edges, dim, E, diag) / scale
                 )
 

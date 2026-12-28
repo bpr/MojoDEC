@@ -43,6 +43,9 @@ def _add_product(
     A: CSRMatrix, x: RealArray, x_off: Int, mut y: RealArray, y_off: Int
 ):
     """`y[y_off:] += A x[x_off:]`, the sizes checked by the caller."""
+    # SAFETY: The caller checked that `x` has the `A.ncols` entries from
+    # `x_off` on and `y` the `A.nrows` from `y_off` on, and a `CSRMatrix`'s
+    # column indices are below `ncols`.
     for i in range(A.nrows):
         var s: Float64 = 0
         for k in range(A.indptr[i], A.indptr[i + 1]):
@@ -54,10 +57,11 @@ def _same_complex(
     a: Optional[SimplicialComplex], b: Optional[SimplicialComplex]
 ) raises -> Optional[SimplicialComplex]:
     """The complex of a block built from operators on `a` and `b`."""
-    if not a:
+    guard case .some(ref x) = a else:
         return b
-    if b and not a.value().is_same(b.value()):
-        raise Error("BlockOp: blocks on different complexes")
+    if case .some(ref y) = b:
+        if not x.is_same(y):
+            raise Error("BlockOp: blocks on different complexes")
     return a
 
 
@@ -92,7 +96,7 @@ struct CochainPair[n: Int, k1: Int, p1: Bool, k2: Int, p2: Bool](
             second: The second cochain, on the same complex.
 
         Raises:
-            If they live on different complexes.
+            Error: If they live on different complexes.
         """
         if not first.complex.is_same(second.complex):
             raise Error("CochainPair: cochains on different complexes")
@@ -106,11 +110,13 @@ struct CochainPair[n: Int, k1: Int, p1: Bool, k2: Int, p2: Bool](
             A vector of `len(first) + len(second)` values.
 
         Raises:
-            Only if allocating the vector fails.
+            Error: Only if allocating the vector fails.
         """
         var n1 = len(self.first)
         var n2 = len(self.second)
         var v = real_vector(n1 + n2)
+        # SAFETY: `v` was made with `n1 + n2` entries, `n1` for `first` and
+        # `n2` for `second`.
         for i in range(n1):
             v.unsafe_set(i, self.first[i])
         for i in range(n2):
@@ -127,7 +133,7 @@ struct CochainPair[n: Int, k1: Int, p1: Bool, k2: Int, p2: Bool](
             `self + other`.
 
         Raises:
-            If `other` lives on another complex.
+            Error: If `other` lives on another complex.
         """
         return Self(self.first + other.first, self.second + other.second)
 
@@ -141,7 +147,7 @@ struct CochainPair[n: Int, k1: Int, p1: Bool, k2: Int, p2: Bool](
             `self - other`.
 
         Raises:
-            If `other` lives on another complex.
+            Error: If `other` lives on another complex.
         """
         return Self(self.first - other.first, self.second - other.second)
 
@@ -212,9 +218,9 @@ struct BlockOp[
             a22: Second unknown to second equation.
 
         Raises:
-            If the blocks are on different complexes, or their shapes do not
-            line up (blocks in a row with as many rows, in a column with as
-            many columns).
+            Error: If the blocks are on different complexes, or their shapes do
+                not line up (blocks in a row with as many rows, in a column with
+                as many columns).
         """
         if (
             a11.mat.nrows != a12.mat.nrows
@@ -273,12 +279,13 @@ struct BlockOp[
             y: The equations stacked, overwritten.
 
         Raises:
-            If a length does not match.
+            Error: If a length does not match.
         """
         if x.size != self.num_unknowns() or y.size != self.num_equations():
             raise Error("BlockOp.apply_into: dimension mismatch")
         var c1 = self.a11.mat.ncols
         var r1 = self.a11.mat.nrows
+        # SAFETY: `i` runs over `y.size`.
         for i in range(y.size):
             y.unsafe_set(i, 0.0)
         _add_product(self.a11.mat, x, 0, y, 0)
@@ -294,7 +301,7 @@ struct BlockOp[
             The assembled `CSRMatrix`.
 
         Raises:
-            Only if the assembly fails, which the shape check rules out.
+            Error: Only if the assembly fails, which the shape check rules out.
         """
         var blocks = List[List[Optional[CSRMatrix]]]()
         blocks.append(
@@ -320,8 +327,8 @@ struct BlockOp[
             `(a11 x1 + a12 x2, a21 x1 + a22 x2)`.
 
         Raises:
-            If `x` is on another complex than the operator, or has the wrong
-            sizes.
+            Error: If `x` is on another complex than the operator, or has the
+                wrong sizes.
         """
         return CochainPair(
             self.a11 @ x.first + self.a12 @ x.second,

@@ -7,38 +7,37 @@
 # --show also opens the figures in windows (see examples/README.md).
 
 
-from mojodec import SimplicialMesh, loadtxt, read_mesh, write_mesh
-from mojodec.core.utils import rows_of
+from mojodec import RealArray, SimplicialMesh, loadtxt, read_mesh, write_mesh
 from mojodec.vis import pyplot, show_requested
+
+
+def same_values(a: RealArray, b: RealArray) -> Bool:
+    if a.rows() != b.rows() or a.cols() != b.cols():
+        return False
+    # SAFETY: The arrays have the same shape, so the same size.
+    for i in range(a.size):
+        if a.unsafe_get(i) != b.unsafe_get(i):
+            return False
+    return True
 
 
 def main() raises:
     var vertices = loadtxt("v.txt")
-    var elements = loadtxt[DType.int]("s.txt")  # 1-based in the file
+    var elements = loadtxt[.int]("s.txt")  # 1-based in the file
+    # SAFETY: The loop runs over the array's own size.
     for i in range(elements.size):
         elements.unsafe_set(i, elements.unsafe_get(i) - 1)
     var mymesh = SimplicialMesh(vertices, elements)
     write_mesh("square_8.xml", mymesh, format=.BASIC)
     var rmesh = read_mesh("square_8.xml")
     print(rmesh)
-    var same = True
-    for i in range(mymesh.vertices.size):
-        same = same and mymesh.vertices.unsafe_get(
-            i
-        ) == rmesh.vertices.unsafe_get(i)
-    for i in range(mymesh.elements.size):
-        same = same and mymesh.elements.unsafe_get(
-            i
-        ) == rmesh.elements.unsafe_get(i)
     var expected = read_mesh("ExpectedOutput/square_8.xml")
-    for i in range(expected.elements.size):
-        same = same and expected.elements.unsafe_get(
-            i
-        ) == rmesh.elements.unsafe_get(i)
-    for i in range(expected.vertices.size):
-        same = same and expected.vertices.unsafe_get(
-            i
-        ) == rmesh.vertices.unsafe_get(i)
+    var same = (
+        same_values(rmesh.vertices, mymesh.vertices)
+        and rmesh.elements == mymesh.elements
+        and same_values(rmesh.vertices, expected.vertices)
+        and rmesh.elements == expected.elements
+    )
     print("round trip matches input and ExpectedOutput:", same)
 
     var show = show_requested()

@@ -31,8 +31,8 @@ from std.python import Python, PythonObject
 from mojodec import (
     CellSet,
     Simplex,
-    Subset,
     SimplicialComplex,
+    Subset,
     VTKField,
     read_mesh,
     write_vtu,
@@ -92,6 +92,8 @@ def main() raises:
 
     # grow rings around the vertex: R_0 = Cl(St(v)), R_k = Cl(St(R_{k-1}))
     var ring = real_vector(sc[3].num_simplices)
+    # SAFETY: `ring` has a value per tetrahedron, and `region[3]` holds
+    # tetrahedra.
     for t in range(ring.size):
         ring.unsafe_set(t, -1)
     var chi_region = List[Float64]()
@@ -228,6 +230,8 @@ def main() raises:
     var triangles = int_array(count, 3)
     var which = real_vector(count)
     var r = 0
+    # SAFETY: `which` has an entry per triangle in `parts`, `count` in all, and
+    # `r` counts them.
     for i in range(3):
         for t in parts[i]:
             for j in range(3):
@@ -320,7 +324,7 @@ def _cycle_length(edges: List[Tuple[Int, Int]]) -> Int:
 
 def _check(ok: Bool, what: String) raises:
     if not ok:
-        raise Error("check failed: " + what)
+        raise Error(t"check failed: {what}")
 
 
 def _pad(s: String, width: Int) -> String:

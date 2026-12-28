@@ -35,7 +35,7 @@ struct Simplex(Copyable, Equatable, Hashable, Movable, Sized, Writable):
             parity: 1 to reverse the orientation of `s`, else 0.
 
         Raises:
-            If `s` contains a repeated vertex.
+            Error: If `s` contains a repeated vertex.
         """
         var sorted_s = s.copy()
         sort(sorted_s)
@@ -78,8 +78,8 @@ struct Simplex(Copyable, Equatable, Hashable, Movable, Sized, Writable):
             The `dimension() + 1` faces, face `n` omitting `vertices[n]`.
 
         Raises:
-            Never in practice: the faces of a valid simplex have distinct
-            vertices.
+            Error: Never in practice: the faces of a valid simplex have distinct
+                vertices.
         """
         var out = List[Simplex](capacity=len(self.vertices))
         for n in range(len(self.vertices)):

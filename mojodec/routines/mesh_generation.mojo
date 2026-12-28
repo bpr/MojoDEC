@@ -38,15 +38,16 @@ from mojodec.routines.simplex_array import coherent_orientation
 from mojodec.core.utils import (
     IntArray,
     RealArray,
+    _bounds,
+    cols_of,
     fget,
     fset,
     iget,
     int_array,
     iset,
+    lexsort_rows,
     real_array,
     rows_of,
-    cols_of,
-    lexsort_rows,
     sort_each_row,
     take_rows,
 )
@@ -87,7 +88,7 @@ def simplicial_grid_2d(n: Int) raises -> SimplicialMesh:
         counter-clockwise triangles.
 
     Raises:
-        Does not raise in practice.
+        Error: Does not raise in practice.
     """
     var vertices = real_array((n + 1) * (n + 1), 2)
     for j in range(n + 1):
@@ -131,7 +132,7 @@ def cube_grid(dims: List[Int]) raises -> CubeGrid:
         corner indices.
 
     Raises:
-        Does not raise in practice.
+        Error: Does not raise in practice.
     """
     var N = len(dims)
     var vert_dims = List[Int](capacity=N)
@@ -161,13 +162,15 @@ def cube_grid(dims: List[Int]) raises -> CubeGrid:
         var origin = 0
         for i in range(N):
             origin += corner[i] * cycle[i]
+        # SAFETY: `c < num_cubes` and `b < corners`, and `indices` has
+        # `num_cubes * corners` entries.
         for b in range(corners):
             # b's bits, most significant first, are (b_0, ..., b_{N-1})
             var off = 0
             for i in range(N):
                 if (b >> (N - 1 - i)) & 1 == 1:
                     off += cycle[i]
-            indices.unsafe_set(c * corners + b, Scalar[DType.int](origin + off))
+            indices.unsafe_set(c * corners + b, Scalar[.int](origin + off))
         # next cube corner, last axis fastest
         var i = N - 1
         while i >= 0:
@@ -193,7 +196,7 @@ def triangulate_ncube(grid: CubeGrid) raises -> SimplicialMesh:
         The vertices (with cell centers appended) and the simplices.
 
     Raises:
-        If the cubes have dimension above 2.
+        Error: If the cubes have dimension above 2.
     """
     return triangulate_ncube(grid.vertices, grid.corners)
 
@@ -201,7 +204,8 @@ def triangulate_ncube(grid: CubeGrid) raises -> SimplicialMesh:
 def triangulate_ncube(
     vertices: RealArray, indices: IntArray
 ) raises -> SimplicialMesh:
-    """Triangulate a mesh of N-cubes (N <= 2) by coning each face to the cell center.
+    """Triangulate a mesh of N-cubes (N <= 2) by coning each face to the cell
+    center.
 
     `indices` is laid out as `CubeGrid.corners`. A 1-cube mesh (edges) is
     returned unchanged; 2-cubes become four triangles each, with one new
@@ -215,24 +219,48 @@ def triangulate_ncube(
         The vertices (with cell centers appended) and the simplices.
 
     Raises:
-        If the cubes have dimension above 2.
+        Error: If the cubes have dimension above 2, `vertices` is not 2-D,
+            `indices` does not have the shape above, or a corner is not a row of
+            `vertices`.
     """
+    if vertices.ndim != 2 or indices.ndim < 1:
+        raise Error(
+            "triangulate_ncube: expected 2-D vertices and one row of corners"
+            " per cube"
+        )
     var n_dims = indices.ndim - 1
     if n_dims <= 1:
         var flat = int_array(
             rows_of(indices), indices.size // max(rows_of(indices), 1)
         )
+        # SAFETY: `flat` has the entries of `indices`, whose size is a multiple
+        # of its number of rows; its rank was checked to be at least 1.
         for i in range(indices.size):
             flat.unsafe_set(i, indices.unsafe_get(i))
         return SimplicialMesh(vertices, flat)
     if n_dims > 2:
         raise Error("triangulate_ncube: nCube meshes with n > 2 not supported")
+    if indices.shape[1] != 2 or indices.shape[2] != 2:
+        raise Error(
+            t"triangulate_ncube: expected 2 x 2 corners per square but got"
+            t" {indices.shape[1]} x {indices.shape[2]}"
+        )
     var n_cubes = rows_of(indices)
     var n_verts = rows_of(vertices)
+    if n_cubes > 0:
+        var lo = 0
+        var hi = -1
+        _bounds(indices, lo, hi)
+        if lo < 0 or hi >= n_verts:
+            raise Error("triangulate_ncube: a corner is not a vertex")
     var E = cols_of(vertices)
     var new_vertices = real_array(n_verts + n_cubes, E)
+    # SAFETY: `new_vertices` starts with the rows of `vertices`, and has as
+    # many columns.
     for i in range(vertices.size):
         new_vertices.unsafe_set(i, vertices.unsafe_get(i))
+    # SAFETY: `indices` was checked to be `n_cubes x 2 x 2`, so every cube has
+    # 4 corners, `c * 4 + b`, and its entries to be rows of `vertices`.
     for c in range(n_cubes):
         for e in range(E):
             var s: Float64 = 0
@@ -242,6 +270,7 @@ def triangulate_ncube(
     # faces in blocks (axis 0 side 0, axis 0 side 1, axis 1 side 0, axis 1 side 1),
     # oriented so each cone triangle is positively oriented
     var tris = int_array(4 * n_cubes, 3)
+    # SAFETY: As above, `indices` has 4 entries per cube, and `side` is 0 or 1.
     for blk in range(4):
         var axis = blk // 2
         var side = blk % 2
@@ -277,7 +306,7 @@ def icosahedron(radius: Float64 = 1.0) raises -> SimplicialMesh:
         normal pointing outward.
 
     Raises:
-        Does not raise in practice.
+        Error: Does not raise in practice.
     """
     var phi = (1 + sqrt(5.0)) / 2
     var raw: List[List[Float64]] = [
@@ -331,7 +360,8 @@ def icosahedron(radius: Float64 = 1.0) raises -> SimplicialMesh:
 def icosphere(
     subdivisions: Int, radius: Float64 = 1.0
 ) raises -> SimplicialMesh:
-    """A triangulated sphere: a subdivided icosahedron projected onto the sphere.
+    """A triangulated sphere: a subdivided icosahedron projected onto the
+    sphere.
 
     Each subdivision splits every triangle into four (`loop_subdivision`)
     and moves the new vertices out to the sphere, so the mesh has
@@ -346,7 +376,7 @@ def icosphere(
         The mesh.
 
     Raises:
-        If `subdivisions` is negative.
+        Error: If `subdivisions` is negative.
     """
     if subdivisions < 0:
         raise Error("icosphere: subdivisions must be >= 0")
@@ -380,10 +410,12 @@ def loop_subdivision(mesh: SimplicialMesh) raises -> SimplicialMesh:
         `4 num_triangles x 3` triangles, oriented as their parents.
 
     Raises:
-        If the mesh is not made of triangles.
+        Error: If the mesh is not made of triangles, or an element names a
+            vertex that does not exist.
     """
     ref vertices = mesh.vertices
     ref simplices = mesh.elements
+    mesh._require_valid("loop_subdivision")
     if cols_of(simplices) != 3:
         raise Error("loop_subdivision: the mesh must be made of triangles")
     var nv = rows_of(vertices)
@@ -397,9 +429,8 @@ def loop_subdivision(mesh: SimplicialMesh) raises -> SimplicialMesh:
         var lo = min(a, b)
         var hi = max(a, b)
         var key = lo * nv + hi
-        var found = edge_index.get(key)
-        if found:
-            return found.value()
+        if case .some(known) = edge_index.get(key):
+            return known
         var idx = nv + len(edge_ends)
         edge_index[key] = idx
         edge_ends.append((lo, hi))
@@ -424,6 +455,8 @@ def loop_subdivision(mesh: SimplicialMesh) raises -> SimplicialMesh:
                 iset(new_tris, 4 * t + k, j, rows[k][j])
     var E = cols_of(vertices)
     var new_vertices = real_array(nv + len(edge_ends), E)
+    # SAFETY: `new_vertices` starts with the rows of `vertices`, and has as
+    # many columns.
     for i in range(vertices.size):
         new_vertices.unsafe_set(i, vertices.unsafe_get(i))
     for k in range(len(edge_ends)):
@@ -453,15 +486,14 @@ def orient_coherently(mesh: SimplicialMesh) raises -> SimplicialMesh:
         A copy of `mesh` that `SimplicialComplex` accepts.
 
     Raises:
-        If the elements are malformed, or the mesh is not a pseudomanifold
-        or not orientable.
+        Error: If the elements are malformed, or the mesh is not a
+            pseudomanifold or not orientable.
     """
     var signs = coherent_orientation(mesh.elements)
-    if not signs:
+    guard case .some(ref s) = signs else:
         raise Error("orient_coherently: the mesh is not orientable")
     var out = mesh.copy()
     var K = cols_of(out.elements)
-    ref s = signs.value()
     for t in range(len(s)):
         if s[t] < 0:
             var a = iget(out.elements, t, K - 2)
@@ -525,14 +557,12 @@ def morton_keys(vertices: RealArray) raises -> List[Int]:
         One code per point, in `[0, 2^(b E))`.
 
     Raises:
-        If `E` is 0 or above 63, or a coordinate is not finite.
+        Error: If `E` is 0 or above 63, or a coordinate is not finite.
     """
     var nv = rows_of(vertices)
     var E = cols_of(vertices)
     if E < 1 or E > 63:
-        raise Error(
-            String("morton_keys: need 1 to 63 coordinates per point, got ", E)
-        )
+        raise Error(t"morton_keys: need 1 to 63 coordinates per point, got {E}")
     var vp = vertices.unsafe_ptr()
     # the bounding box, in parallel: each chunk's box, and its first
     # coordinate that is not finite
@@ -546,33 +576,32 @@ def morton_keys(vertices: RealArray) raises -> List[Int]:
     var badp = bad.unsafe_ptr()
 
     def box(chunk: Int, i0: Int, i1: Int) {vp, lop, hip, badp, E}:
+        # SAFETY: `i * E + a` is below `nv * E`, the size of `vertices`.
+        # `chunk < C`, and chunk `chunk` writes only its own `E` entries of
+        # `los` and `his` and its own entry of `bad`; the three lists are read
+        # after the loop.
         var lo = chunk_scratch[Float64](E, 0)
         var hi = chunk_scratch[Float64](E, 0)
         for i in range(i0, i1):
             for a in range(E):
-                var x = Float64(vp[unsafe_offset=i * E + a])
+                var x = Float64(vp.unsafe_offset(i * E + a)[])
                 if not isfinite(x):
-                    badp[unsafe_offset=chunk] = i * E + a
+                    badp.unsafe_offset(chunk)[] = i * E + a
                     return
                 if i == i0 or x < lo[a]:
                     lo[a] = x
                 if i == i0 or x > hi[a]:
                     hi[a] = x
         for a in range(E):
-            lop[unsafe_offset=chunk * E + a] = lo[a]
-            hip[unsafe_offset=chunk * E + a] = hi[a]
+            lop.unsafe_offset(chunk * E + a)[] = lo[a]
+            hip.unsafe_offset(chunk * E + a)[] = hi[a]
 
     parallel_ranges(nv, SERIAL_BELOW, box)
     for c in range(C):
         if bad[c] >= 0:
             raise Error(
-                String(
-                    "morton_keys: coordinate ",
-                    bad[c] % E,
-                    " of point ",
-                    bad[c] // E,
-                    " is not finite",
-                )
+                t"morton_keys: coordinate {bad[c] % E} of point {bad[c] // E}"
+                t" is not finite"
             )
     # combined in order, as one pass would (the first of equal extremes)
     var lo = List[Float64](length=E, fill=0)
@@ -588,6 +617,8 @@ def morton_keys(vertices: RealArray) raises -> List[Int]:
     var bits = min(21, 63 // E)
     var top = (1 << bits) - 1
     var scale = Float64(1 << bits)
+    # SAFETY: `codes` writes every entry, point `i` in the one chunk that holds
+    # it.
     var keys = List[Int](unsafe_uninit_length=nv)
     var kp = keys.unsafe_ptr()
     var lp = lo.unsafe_ptr()
@@ -596,9 +627,12 @@ def morton_keys(vertices: RealArray) raises -> List[Int]:
     def codes(
         chunk: Int, i0: Int, i1: Int
     ) {vp, kp, lp, hp, E, bits, scale, top}:
+        # SAFETY: Each chunk writes `keys` only at its own points, below `nv`;
+        # `_quantize` reads the coordinates of point `i` and the box, `lo` and
+        # `hi`, of `E` entries each, kept alive past the loop.
         if E == 3:
             for i in range(i0, i1):
-                kp[unsafe_offset=i] = (
+                kp.unsafe_offset(i)[] = (
                     _spread3(_quantize(vp, lp, hp, E, scale, top, i, 0))
                     | (
                         _spread3(_quantize(vp, lp, hp, E, scale, top, i, 1))
@@ -612,7 +646,7 @@ def morton_keys(vertices: RealArray) raises -> List[Int]:
             return
         if E == 2:
             for i in range(i0, i1):
-                kp[unsafe_offset=i] = _spread2(
+                kp.unsafe_offset(i)[] = _spread2(
                     _quantize(vp, lp, hp, E, scale, top, i, 0)
                 ) | (_spread2(_quantize(vp, lp, hp, E, scale, top, i, 1)) << 1)
             return
@@ -624,7 +658,7 @@ def morton_keys(vertices: RealArray) raises -> List[Int]:
             for l in range(bits):
                 for a in range(E):
                     key |= ((q[a] >> l) & 1) << (l * E + a)
-            kp[unsafe_offset=i] = key
+            kp.unsafe_offset(i)[] = key
 
     parallel_ranges(nv, SERIAL_BELOW, codes)
     _ = lo^
@@ -632,7 +666,7 @@ def morton_keys(vertices: RealArray) raises -> List[Int]:
     return keys^
 
 
-@always_inline
+@inline(.always)
 def _quantize(
     vp: Pointer[Float64, _],
     lp: Pointer[Float64, _],
@@ -645,14 +679,16 @@ def _quantize(
 ) -> Int:
     """Coordinate `a` of point `i` scaled to the box `[lo, hi]` and
     quantized for `morton_keys`; 0 on an axis where the box is flat."""
-    var width = hp[unsafe_offset=a] - lp[unsafe_offset=a]
+    # SAFETY: The caller passes `a < E` and a point `i` of `vp`, which has `E`
+    # coordinates per point; `lp` and `hp` have `E` entries.
+    var width = hp.unsafe_offset(a)[] - lp.unsafe_offset(a)[]
     if width > 0:
-        var t = (vp[unsafe_offset=i * E + a] - lp[unsafe_offset=a]) / width
+        var t = (vp.unsafe_offset(i * E + a)[] - lp.unsafe_offset(a)[]) / width
         return min(Int(t * scale), top)
     return 0
 
 
-@always_inline
+@inline(.always)
 def _spread2(x: Int) -> Int:
     """Bit `l` of `x` (21 bits) moved to bit `2 l`."""
     var y = x & 0x1FFFFF
@@ -663,7 +699,7 @@ def _spread2(x: Int) -> Int:
     return (y | (y << 1)) & 0x5555555555555555
 
 
-@always_inline
+@inline(.always)
 def _spread3(x: Int) -> Int:
     """Bit `l` of `x` (21 bits) moved to bit `3 l`."""
     var y = x & 0x1FFFFF
@@ -678,6 +714,9 @@ def _radix_order(keys: List[Int]) -> List[Int]:
     """The stable order of the non-negative `keys`: an LSD radix sort by
     11-bit digits, skipping digits that all keys share."""
     var n = len(keys)
+    # SAFETY: The first loop writes every entry of `perm`. `k2` and `p2` are
+    # swapped in only after a pass has scattered all `n` entries into them, to
+    # the distinct positions that the digit counts give.
     var perm = List[Int](unsafe_uninit_length=n)
     var k = keys.copy()
     var k2 = List[Int](unsafe_uninit_length=n)
@@ -745,7 +784,7 @@ def numbering_spread(mesh: SimplicialMesh) raises -> Float64:
         `min(16, vertices per element)`; 0 for a mesh without elements.
 
     Raises:
-        If an element names a vertex that does not exist.
+        Error: If an element names a vertex that does not exist.
     """
     return _numbering_spread(mesh.elements, rows_of(mesh.vertices))
 
@@ -762,11 +801,13 @@ def _numbering_spread(elements: IntArray, nv: Int) raises -> Float64:
         return 0
     # v is in block k or a later one when 16 v >= k nv, that is when
     # v >= ceil(k nv / 16)
+    # SAFETY: The 16 ranges below run from 0 to `nv` without gaps, so they
+    # write every entry and nothing past the end.
     var block = List[UInt8](unsafe_uninit_length=nv)
     var bp = block.unsafe_ptr()
     for k in range(16):
         for v in range((k * nv + 15) // 16, ((k + 1) * nv + 15) // 16):
-            bp[unsafe_offset=v] = UInt8(k)
+            bp.unsafe_offset(v)[] = UInt8(k)
     # per chunk: the blocks counted, and its first element naming a vertex
     # that does not exist
     comptime SERIAL_BELOW = 50_000
@@ -778,35 +819,34 @@ def _numbering_spread(elements: IntArray, nv: Int) raises -> Float64:
     var xp = bad.unsafe_ptr()
 
     def rows(chunk: Int, lo: Int, hi: Int) {ep, bp, sp, xp, K, nv}:
+        # SAFETY: `t * K + j` is below `ne * K`, the size of `elements`, and
+        # `v` is tested against `nv`, the length of `block`, before the table
+        # is read. `chunk < C` is the only writer of its entries of `sums` and
+        # `bad`. All four are read again after the loop, or outlive it.
         var blocks = 0
         for t in range(lo, hi):
             var seen = 0
             for j in range(K):
-                var v = Int(ep[unsafe_offset=t * K + j])
+                var v = Int(ep.unsafe_offset(t * K + j)[])
                 if UInt(v) >= UInt(nv):
-                    xp[unsafe_offset=chunk] = t
+                    xp.unsafe_offset(chunk)[] = t
                     return
-                seen |= 1 << Int(bp[unsafe_offset=v])
+                seen |= 1 << Int(bp.unsafe_offset(v)[])
             blocks += pop_count(seen)
-        sp[unsafe_offset=chunk] = blocks
+        sp.unsafe_offset(chunk)[] = blocks
 
     parallel_ranges(ne, SERIAL_BELOW, rows)
     var blocks = 0
     for k in range(C):
         var t = bad[k]
         if t >= 0:
+            # SAFETY: `t` is an element that `rows` recorded.
             for j in range(K):
-                var v = Int(ep[unsafe_offset=t * K + j])
+                var v = Int(ep.unsafe_offset(t * K + j)[])
                 if v < 0 or v >= nv:
                     raise Error(
-                        String(
-                            "numbering_spread: element ",
-                            t,
-                            " names vertex ",
-                            v,
-                            " of ",
-                            nv,
-                        )
+                        t"numbering_spread: element {t} names vertex {v} of"
+                        t" {nv}"
                     )
         blocks += sums[k]
     return Float64(blocks) / Float64(ne)
@@ -846,8 +886,8 @@ def reorder_vertices(mesh: SimplicialMesh) raises -> ReorderedMesh:
         The renumbered mesh and the permutations between the numberings.
 
     Raises:
-        If a coordinate is not finite, the embedding dimension is above 63,
-        or an element names a vertex that does not exist.
+        Error: If a coordinate is not finite, the embedding dimension is above
+            63, or an element names a vertex that does not exist.
     """
     var nv = rows_of(mesh.vertices)
     var ne = rows_of(mesh.elements)
@@ -868,25 +908,25 @@ def reorder_vertices(mesh: SimplicialMesh) raises -> ReorderedMesh:
     var badp = bad.unsafe_ptr()
 
     def rename(chunk: Int, i0: Int, i1: Int) {ep, rp, nvp, badp, nv}:
+        # SAFETY: `i` is below `ne * K`, the size of `mesh.elements` and of
+        # `renamed`, whose entry `i` only this chunk writes, and `v` is tested
+        # against `nv`, the length of `new_vertex`. `bad` has an entry per
+        # chunk.
         for i in range(i0, i1):
-            var v = Int(ep[unsafe_offset=i])
+            var v = Int(ep.unsafe_offset(i)[])
             if v < 0 or v >= nv:
-                badp[unsafe_offset=chunk] = i
+                badp.unsafe_offset(chunk)[] = i
                 return
-            rp[unsafe_offset=i] = Scalar[DType.int](nvp[unsafe_offset=v])
+            rp.unsafe_offset(i)[] = Scalar[.int](nvp.unsafe_offset(v)[])
 
     parallel_ranges(ne * K, SERIAL_BELOW, rename)
     for c in range(C):
         if bad[c] >= 0:
+            # SAFETY: `bad[c]` is an entry of the elements that `rename`
+            # recorded.
             raise Error(
-                String(
-                    "reorder_vertices: element ",
-                    bad[c] // K,
-                    " names vertex ",
-                    Int(ep[unsafe_offset=bad[c]]),
-                    " of ",
-                    nv,
-                )
+                t"reorder_vertices: element {bad[c] // K} names vertex"
+                t" {Int(ep.unsafe_offset(bad[c])[])} of {nv}"
             )
     var sorted_rows = renamed.copy()
     sort_each_row(sorted_rows)
@@ -896,10 +936,14 @@ def reorder_vertices(mesh: SimplicialMesh) raises -> ReorderedMesh:
     var oep = old_element.unsafe_ptr()
 
     def gather(chunk: Int, t0: Int, t1: Int) {elp, rp, oep, K}:
+        # SAFETY: `old_element` is a permutation of the `ne` rows, so `r < ne`,
+        # and `renamed` and `elements` are `ne x K`. Row `t` of `elements` is
+        # written by one chunk. All three are used after the loop, or outlive
+        # it.
         for t in range(t0, t1):
-            var r = oep[unsafe_offset=t]
+            var r = oep.unsafe_offset(t)[]
             for j in range(K):
-                elp[unsafe_offset=t * K + j] = rp[unsafe_offset=r * K + j]
+                elp.unsafe_offset(t * K + j)[] = rp.unsafe_offset(r * K + j)[]
 
     parallel_ranges(ne, SERIAL_BELOW // 4, gather)
     _ = bad^
@@ -922,7 +966,7 @@ def kuhn_grid(dims: List[Int]) raises -> SimplicialMesh:
         The mesh.
 
     Raises:
-        As the overload with `lengths`.
+        Error: As the overload with `lengths`.
     """
     return kuhn_grid(dims, List[Float64](length=len(dims), fill=1.0))
 
@@ -960,8 +1004,8 @@ def kuhn_grid(dims: List[Int], lengths: List[Float64]) raises -> SimplicialMesh:
         (as `cube_grid`), and `d! prod(dims)` elements, cell by cell.
 
     Raises:
-        If `dims` is empty or has an entry below 1, or `lengths` has the
-        wrong length or an entry that is not positive and finite.
+        Error: If `dims` is empty or has an entry below 1, or `lengths` has the
+            wrong length or an entry that is not positive and finite.
     """
     var h = _spacing(dims, lengths, 1, "kuhn_grid")
     var d = len(dims)
@@ -990,7 +1034,7 @@ def flat_torus(dims: List[Int]) raises -> SimplicialMesh:
         The mesh.
 
     Raises:
-        As the overload with `lengths`.
+        Error: As the overload with `lengths`.
     """
     return flat_torus(dims, List[Float64](length=len(dims), fill=1.0))
 
@@ -1035,8 +1079,8 @@ def flat_torus(
         `d! prod(dims)` elements.
 
     Raises:
-        If `dims` is empty or has an entry below 3, or `lengths` has the
-        wrong length or an entry that is not positive and finite.
+        Error: If `dims` is empty or has an entry below 3, or `lengths` has the
+            wrong length or an entry that is not positive and finite.
     """
     var h = _spacing(dims, lengths, 3, "flat_torus")
     var d = len(dims)
@@ -1088,19 +1132,15 @@ def mobius_band(
         `segments (across + 1)` vertices and `2 segments across` triangles.
 
     Raises:
-        If `segments < 3`, `across < 1`, or `width` is not in `(0, 2)`.
+        Error: If `segments < 3`, `across < 1`, or `width` is not in `(0, 2)`.
     """
     if segments < 3 or across < 1:
         raise Error(
-            String(
-                "mobius_band: need segments >= 3 and across >= 1, got ",
-                segments,
-                " and ",
-                across,
-            )
+            t"mobius_band: need segments >= 3 and across >= 1, got {segments}"
+            t" and {across}"
         )
     if not (width > 0 and width < 2):
-        raise Error(String("mobius_band: width must be in (0, 2), got ", width))
+        raise Error(t"mobius_band: width must be in (0, 2), got {width}")
     var rows = across + 1
     var vertices = real_array(segments * rows, 3)
     for i in range(segments):
@@ -1141,7 +1181,7 @@ def klein_bottle(dims: List[Int]) raises -> SimplicialMesh:
         `n_u n_v` vertices and `2 n_u n_v` triangles.
 
     Raises:
-        If `dims` does not have two entries of at least 3.
+        Error: If `dims` does not have two entries of at least 3.
     """
     if len(dims) != 2 or dims[0] < 3 or dims[1] < 3:
         raise Error("klein_bottle: dims must be [n_u, n_v], each at least 3")
@@ -1198,33 +1238,19 @@ def _spacing(
     """Check the arguments of `kuhn_grid`/`flat_torus`; the cell sizes."""
     var d = len(dims)
     if d == 0:
-        raise Error(who, ": dims is empty")
+        raise Error(t"{who}: dims is empty")
     for a in range(d):
         if dims[a] < min_cells:
             raise Error(
-                String(
-                    who,
-                    ": dims[",
-                    a,
-                    "] = ",
-                    dims[a],
-                    ", need at least ",
-                    min_cells,
-                    " cells per axis",
-                )
+                t"{who}: dims[{a}] = {dims[a]}, need at least {min_cells} cells"
+                t" per axis"
             )
     if len(lengths) != d:
-        raise Error(
-            String(who, ": ", len(lengths), " lengths for ", d, " axes")
-        )
+        raise Error(t"{who}: {len(lengths)} lengths for {d} axes")
     var h = List[Float64](capacity=d)
     for a in range(d):
         if not (lengths[a] > 0) or not isfinite(lengths[a]):
-            raise Error(
-                String(
-                    who, ": lengths[", a, "] = ", lengths[a], " is not positive"
-                )
-            )
+            raise Error(t"{who}: lengths[{a}] = {lengths[a]} is not positive")
         h.append(lengths[a] / Float64(dims[a]))
     return h^
 

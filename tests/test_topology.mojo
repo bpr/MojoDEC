@@ -15,7 +15,6 @@ from mojodec.core.mesh import RegularCubeMesh
 from mojodec.core.regular_cube_complex import RegularCubeComplex
 from mojodec.core.simplex import Simplex
 from mojodec.core.simplicial_complex import SimplicialComplex
-from molina.sparse import CSRMatrix
 from mojodec.core.subset import Subset
 from mojodec.routines.io.meshio import read_mesh
 from mojodec.core.mesh import SimplicialMesh
@@ -61,7 +60,7 @@ def assert_cells(got: CellSet, expected: List[List[Int]]) raises:
     var g = got.indices()
     assert_equal(len(g), len(expected))
     for k in range(len(g)):
-        assert_equal(len(g[k]), len(expected[k]), String("dimension ", k))
+        assert_equal(len(g[k]), len(expected[k]), String(t"dimension {k}"))
         for i in range(len(g[k])):
             assert_equal(g[k][i], expected[k][i])
 
@@ -249,6 +248,7 @@ def test_other_complexes() raises:
     # 8 vertices and 8 edges around its 4 squares
     var rcc = RegularCubeComplex(RegularCubeMesh(IntArray.ones([3, 3])))
     var middle = -1
+    # SAFETY: A vertex of the square grid is a row of 2 coordinates.
     for v in range(rcc[0].cube_array.shape[0]):
         if (
             rcc[0].cube_array.unsafe_get(2 * v) == 1
@@ -383,7 +383,17 @@ def assert_same_orientation(a: IntArray, b: IntArray) raises:
     for t in range(rows_of(a)):
         for j in range(cols_of(a)):
             assert_equal(iget(sa, t, j), iget(sb, t, j))
-        assert_equal(pa.unsafe_get(t), pb.unsafe_get(t), String("element ", t))
+        # SAFETY: There is a parity per row, and the callers pass arrays of one
+        # shape.
+        assert_equal(pa.unsafe_get(t), pb.unsafe_get(t), String(t"element {t}"))
+
+
+def signs_of(elements: IntArray) raises -> List[Int]:
+    """The signs that orient `elements` coherently; raises if none do."""
+    var found = coherent_orientation(elements)
+    guard case .some(ref signs) = found else:
+        raise Error("the elements are not orientable")
+    return signs.copy()
 
 
 def all_ones(signs: List[Int]) -> Bool:
@@ -399,7 +409,7 @@ def test_oriented_meshes() raises:
     meshes.append(icosphere(2))
     meshes.append(read_mesh("tests/meshes/torus_tet.xml"))
     for ref mesh in meshes:
-        assert_true(all_ones(coherent_orientation(mesh.elements).value()))
+        assert_true(all_ones(signs_of(mesh.elements)))
         _ = SimplicialComplex(mesh)
 
 
@@ -413,7 +423,7 @@ def test_orient_coherently() raises:
         with assert_raises(contains="orient_coherently(mesh) reorients"):
             _ = SimplicialComplex(flipped)
         # connected, element 0 kept: exactly the flipped elements reverse
-        var signs = coherent_orientation(flipped.elements).value().copy()
+        var signs = signs_of(flipped.elements)
         for t in range(len(signs)):
             assert_equal(signs[t], -1 if t % 3 == 1 else 1)
         var fixed = orient_coherently(flipped)
@@ -432,13 +442,13 @@ def test_orientation_of_pieces() raises:
     # coherent pair
     var V = real_array(8, 2)
     var S = int_array_from_string("[[0,1,2],[2,3,4],[5,6,7],[6,5,4]]")
-    assert_true(all_ones(coherent_orientation(S).value()))
+    assert_true(all_ones(signs_of(S)))
     _ = SimplicialComplex(SimplicialMesh(V, S), compute_geometry=False)
     # the second pair with one triangle reversed
     var T = int_array_from_string("[[0,1,2],[2,3,4],[5,6,7],[5,6,4]]")
     with assert_raises(contains="elements 2 and 3 induce the same"):
         _ = SimplicialComplex(SimplicialMesh(V, T), compute_geometry=False)
-    var signs = coherent_orientation(T).value().copy()
+    var signs = signs_of(T)
     assert_equal(signs[0], 1)
     assert_equal(signs[1], 1)
     assert_equal(signs[2], 1)
@@ -482,7 +492,7 @@ def test_non_pseudomanifold_is_rejected() raises:
     _ = SimplicialComplex(fixed, compute_geometry=False)
     # dimension 0: points are trivially oriented
     var P = int_array_from_string("[[0],[1],[2]]")
-    assert_equal(len(coherent_orientation(P).value()), 3)
+    assert_equal(len(signs_of(P)), 3)
     _ = SimplicialComplex(SimplicialMesh(V, P), compute_geometry=False)
 
 

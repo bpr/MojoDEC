@@ -90,16 +90,12 @@ struct TypedComplex[n: Int](ImplicitlyCopyable, Movable):
             sc: The complex; it shares its data with `self`.
 
         Raises:
-            If `sc` is not of dimension `n`.
+            Error: If `sc` is not of dimension `n`.
         """
         if sc.complex_dimension() != Self.n:
             raise Error(
-                String(
-                    "TypedComplex[",
-                    Self.n,
-                    "]: the complex has dimension ",
-                    sc.complex_dimension(),
-                )
+                t"TypedComplex[{Self.n}]: the complex has dimension"
+                t" {sc.complex_dimension()}"
             )
         self.sc = sc
 
@@ -118,8 +114,8 @@ struct TypedComplex[n: Int](ImplicitlyCopyable, Movable):
                 Hodge stars; `star` and the operators built on it need them.
 
         Raises:
-            If the `SimplicialComplex` cannot be built, or its dimension is
-            not `n`.
+            Error: If the `SimplicialComplex` cannot be built, or its dimension
+                is not `n`.
         """
         self = Self(SimplicialComplex(vertices, simplices, compute_geometry))
 
@@ -135,8 +131,8 @@ struct TypedComplex[n: Int](ImplicitlyCopyable, Movable):
                 Hodge stars; `star` and the operators built on it need them.
 
         Raises:
-            If the `SimplicialComplex` cannot be built, or its dimension is
-            not `n`.
+            Error: If the `SimplicialComplex` cannot be built, or its dimension
+                is not `n`.
         """
         self = Self(SimplicialComplex(mesh, compute_geometry))
 
@@ -159,7 +155,8 @@ struct TypedComplex[n: Int](ImplicitlyCopyable, Movable):
             The number of cells, i.e. of values of a k-cochain.
 
         Raises:
-            Only if the level lookup fails, which the degree check rules out.
+            Error: Only if the level lookup fails, which the degree check rules
+                out.
         """
         comptime assert 0 <= k and k <= Self.n, "degree out of range"
         return self.sc[_level(Self.n, k, primal)].num_simplices
@@ -181,7 +178,8 @@ struct TypedComplex[n: Int](ImplicitlyCopyable, Movable):
             A k-cochain of zeros.
 
         Raises:
-            Only if the level lookup fails, which the degree check rules out.
+            Error: Only if the level lookup fails, which the degree check rules
+                out.
         """
         return TypedCochain[Self.n, k, primal](
             self.sc, real_vector(self.num_cells[k, primal]())
@@ -203,7 +201,7 @@ struct TypedComplex[n: Int](ImplicitlyCopyable, Movable):
             The k-cochain holding `values`.
 
         Raises:
-            If `values` has the wrong length.
+            Error: If `values` has the wrong length.
         """
         if values.size != self.num_cells[k, primal]():
             raise Error("TypedComplex.cochain: wrong number of values")
@@ -227,7 +225,8 @@ struct TypedComplex[n: Int](ImplicitlyCopyable, Movable):
             The operator from k-cochains to (k+1)-cochains of the same kind.
 
         Raises:
-            Only if the level lookup fails, which the degree check rules out.
+            Error: Only if the level lookup fails, which the degree check rules
+                out.
         """
         comptime assert 0 <= k and k < Self.n, "d: degree out of range"
         comptime if primal:
@@ -254,9 +253,9 @@ struct TypedComplex[n: Int](ImplicitlyCopyable, Movable):
             other kind.
 
         Raises:
-            If the complex was built without geometry, or (from dual to
-            primal) a dual cell has zero volume, so the inverse star is
-            infinite.
+            Error: If the complex was built without geometry, or (from dual to
+                primal) a dual cell has zero volume, so the inverse star is
+                infinite.
         """
         comptime assert 0 <= k and k <= Self.n, "star: degree out of range"
         if not self.sc.has_geometry():
@@ -284,7 +283,7 @@ struct TypedComplex[n: Int](ImplicitlyCopyable, Movable):
             The operator from k-cochains to (k-1)-cochains of the same kind.
 
         Raises:
-            If the complex was built without geometry.
+            Error: If the complex was built without geometry.
         """
         comptime assert 1 <= k and k <= Self.n, "delta: degree out of range"
         var sds = (
@@ -308,19 +307,20 @@ struct TypedComplex[n: Int](ImplicitlyCopyable, Movable):
             The operator from k-cochains to k-cochains of the same kind.
 
         Raises:
-            If the complex was built without geometry.
+            Error: If the complex was built without geometry.
         """
         comptime assert (
             0 <= k and k <= Self.n and Self.n > 0
         ), "laplacian: degree out of range"
-        comptime if k == 0:
-            return self.delta[k + 1, primal]() @ self.d[k, primal]()
-        elif k == Self.n:
-            return self.d[k - 1, primal]() @ self.delta[k, primal]()
-        else:
-            return (self.d[k - 1, primal]() @ self.delta[k, primal]()) + (
-                self.delta[k + 1, primal]() @ self.d[k, primal]()
-            )
+        comptime match k:
+            case 0:
+                return self.delta[k + 1, primal]() @ self.d[k, primal]()
+            case == Self.n:
+                return self.d[k - 1, primal]() @ self.delta[k, primal]()
+            case _:
+                return (self.d[k - 1, primal]() @ self.delta[k, primal]()) + (
+                    self.delta[k + 1, primal]() @ self.d[k, primal]()
+                )
 
     def laplace_beltrami[
         k: Int, primal: Bool
@@ -337,7 +337,7 @@ struct TypedComplex[n: Int](ImplicitlyCopyable, Movable):
             The operator from k-cochains to k-cochains of the same kind.
 
         Raises:
-            If the complex was built without geometry.
+            Error: If the complex was built without geometry.
         """
         comptime assert (
             0 <= k and k < Self.n
@@ -360,7 +360,8 @@ struct TypedComplex[n: Int](ImplicitlyCopyable, Movable):
             An operator with no stored entries.
 
         Raises:
-            Only if the level lookup fails, which the degree check rules out.
+            Error: Only if the level lookup fails, which the degree check rules
+                out.
         """
         return MatrixOp[Self.n, in_k, in_primal, out_k, out_primal](
             CSRMatrix(
@@ -383,7 +384,8 @@ struct TypedComplex[n: Int](ImplicitlyCopyable, Movable):
             The diagonal operator of ones.
 
         Raises:
-            Only if the level lookup fails, which the degree check rules out.
+            Error: Only if the level lookup fails, which the degree check rules
+                out.
         """
         return DiagonalOp[Self.n, k, primal, k, primal](
             DiagonalOperator.identity(self.num_cells[k, primal]()), self.sc
@@ -407,7 +409,7 @@ struct TypedComplex[n: Int](ImplicitlyCopyable, Movable):
             The diagonal operator with `values` on the diagonal.
 
         Raises:
-            If `values` has the wrong length.
+            Error: If `values` has the wrong length.
         """
         if len(values) != self.num_cells[k, primal]():
             raise Error("TypedComplex.diagonal: wrong number of values")
@@ -442,7 +444,7 @@ struct TypedComplex[n: Int](ImplicitlyCopyable, Movable):
             The diagonal operator with `values` on the diagonal.
 
         Raises:
-            If `values` has the wrong length.
+            Error: If `values` has the wrong length.
         """
         if len(values) != self.num_cells[k, primal]():
             raise Error("TypedComplex.dual_diagonal: wrong number of values")
@@ -464,8 +466,8 @@ struct TypedComplex[n: Int](ImplicitlyCopyable, Movable):
             The k-simplices of `sc.boundary_cells()` (none for `k = n`).
 
         Raises:
-            Only if `SimplicialComplex.boundary_cells` fails, which a valid
-            complex rules out.
+            Error: Only if `SimplicialComplex.boundary_cells` fails, which a
+                valid complex rules out.
         """
         comptime assert 0 <= k and k <= Self.n, "degree out of range"
         return TypedSubset[Self.n, k, PRIMAL](
@@ -488,7 +490,7 @@ struct TypedComplex[n: Int](ImplicitlyCopyable, Movable):
             The subset.
 
         Raises:
-            If an index is out of range.
+            Error: If an index is out of range.
         """
         comptime assert 0 <= k and k <= Self.n, "degree out of range"
         return TypedSubset[Self.n, k, primal](
@@ -521,7 +523,7 @@ trait TypedComplexVisitor:
             tc: The complex.
 
         Raises:
-            As the implementation does.
+            Error: As the implementation does.
         """
         ...
 
@@ -546,8 +548,8 @@ def visit_typed[
         visitor: The code to run; it may keep results in its fields.
 
     Raises:
-        If the dimension of `sc` is outside `min_n..max_n`, or as `visit`
-        does.
+        Error: If the dimension of `sc` is outside `min_n..max_n`, or as `visit`
+            does.
     """
     comptime assert 0 <= min_n and min_n <= max_n, "visit_typed: empty range"
     var dim = sc.complex_dimension()
@@ -556,14 +558,8 @@ def visit_typed[
             visitor.visit[n](TypedComplex[n](sc))
             return
     raise Error(
-        String(
-            "visit_typed: the complex has dimension ",
-            dim,
-            ", outside ",
-            min_n,
-            "..",
-            max_n,
-        )
+        t"visit_typed: the complex has dimension {dim}, outside"
+        t" {min_n}..{max_n}"
     )
 
 
@@ -602,8 +598,8 @@ struct TypedSubset[n: Int, k: Int, primal: Bool](
             cells: A subset of `sc`'s cells of this kind.
 
         Raises:
-            If `sc` does not have dimension `n`, or `cells` is not a set of
-            `k`-cells of this primality of `sc`.
+            Error: If `sc` does not have dimension `n`, or `cells` is not a set
+                of `k`-cells of this primality of `sc`.
         """
         comptime assert 0 <= Self.k and Self.k <= Self.n, "degree out of range"
         if sc.complex_dimension() != Self.n:
@@ -630,7 +626,7 @@ struct TypedSubset[n: Int, k: Int, primal: Bool](
             The empty set.
 
         Raises:
-            If `sc` does not have dimension `n`.
+            Error: If `sc` does not have dimension `n`.
         """
         return Self(sc, Subset.empty(sc, Self.k, Primality(Self.primal)))
 
@@ -645,7 +641,7 @@ struct TypedSubset[n: Int, k: Int, primal: Bool](
             The full set.
 
         Raises:
-            If `sc` does not have dimension `n`.
+            Error: If `sc` does not have dimension `n`.
         """
         return Self(sc, Subset.full(sc, Self.k, Primality(Self.primal)))
 
@@ -702,7 +698,7 @@ struct TypedSubset[n: Int, k: Int, primal: Bool](
             `self | other`.
 
         Raises:
-            If `other` belongs to another complex.
+            Error: If `other` belongs to another complex.
         """
         self._check_same(other)
         return Self(self.complex, self.cells | other.cells)
@@ -717,7 +713,7 @@ struct TypedSubset[n: Int, k: Int, primal: Bool](
             `self & other`.
 
         Raises:
-            If `other` belongs to another complex.
+            Error: If `other` belongs to another complex.
         """
         self._check_same(other)
         return Self(self.complex, self.cells & other.cells)
@@ -732,7 +728,7 @@ struct TypedSubset[n: Int, k: Int, primal: Bool](
             The cells of `self` not in `other`.
 
         Raises:
-            If `other` belongs to another complex.
+            Error: If `other` belongs to another complex.
         """
         self._check_same(other)
         return Self(self.complex, self.cells - other.cells)
@@ -744,7 +740,7 @@ struct TypedSubset[n: Int, k: Int, primal: Bool](
             The complement.
 
         Raises:
-            Does not raise in practice.
+            Error: Does not raise in practice.
         """
         return Self(self.complex, self.cells.complement())
 
@@ -758,7 +754,7 @@ struct TypedSubset[n: Int, k: Int, primal: Bool](
             The subset of the other kind.
 
         Raises:
-            Does not raise in practice.
+            Error: Does not raise in practice.
         """
         return TypedSubset[Self.n, Self.n - Self.k, not Self.primal](
             self.complex, self.cells.dual()
@@ -771,7 +767,7 @@ struct TypedSubset[n: Int, k: Int, primal: Bool](
             The faces, of the same kind.
 
         Raises:
-            Does not raise in practice.
+            Error: Does not raise in practice.
         """
         comptime assert Self.k >= 1, "boundary of 0-cells"
         return TypedSubset[Self.n, Self.k - 1, Self.primal](
@@ -787,7 +783,7 @@ struct TypedSubset[n: Int, k: Int, primal: Bool](
             The cofaces, of the same kind.
 
         Raises:
-            Does not raise in practice.
+            Error: Does not raise in practice.
         """
         comptime assert Self.k < Self.n, "coboundary of n-cells"
         return TypedSubset[Self.n, Self.k + 1, Self.primal](
@@ -835,8 +831,8 @@ struct TypedCochain[n: Int, k: Int, primal: Bool](
     """One value per primal k-simplex or dual k-cell."""
 
     def __init__(out self, complex: SimplicialComplex, var v: RealArray):
-        """A cochain with the given values (sizes are not checked; see
-        `TypedComplex.cochain`).
+        """A cochain with the given values. Their number is checked where
+        they are used, not here; `TypedComplex.cochain` checks it at once.
 
         Args:
             complex: The complex the cochain lives on.
@@ -854,8 +850,8 @@ struct TypedCochain[n: Int, k: Int, primal: Bool](
             c: A `Cochain` on an `n`-complex.
 
         Raises:
-            Unless `c` is a `k`-cochain of the right primality on an
-            `n`-complex.
+            Error: Unless `c` is a `k`-cochain of the right primality on an
+                `n`-complex.
         """
         if (
             c.n != Self.n
@@ -893,6 +889,7 @@ struct TypedCochain[n: Int, k: Int, primal: Bool](
         Returns:
             The value on cell `i`.
         """
+        # SAFETY: The caller keeps `i` below `v.size`.
         return self.v.unsafe_get(i)
 
     def __setitem__(mut self, i: Int, value: Float64):
@@ -902,6 +899,7 @@ struct TypedCochain[n: Int, k: Int, primal: Bool](
             i: A cell index, `0 <= i < len(self)`.
             value: The new value.
         """
+        # SAFETY: The caller keeps `i` below `v.size`.
         self.v.unsafe_set(i, value)
 
     def overwrite(
@@ -916,11 +914,20 @@ struct TypedCochain[n: Int, k: Int, primal: Bool](
             other: A cochain of the same kind on the same complex.
 
         Raises:
-            If `other` or `subset` belongs to another complex.
+            Error: If `other` or `subset` belongs to another complex, or either
+                cochain does not have one value per cell.
         """
         self._check_same(other)
         if not subset.complex.is_same(self.complex):
             raise Error("TypedCochain.overwrite: subset of another complex")
+        var cells = subset.cells.size
+        if self.v.size != cells or other.v.size != cells:
+            raise Error(
+                t"TypedCochain.overwrite: {self.v.size} and {other.v.size}"
+                t" values for {cells} cells"
+            )
+        # SAFETY: `i < subset.cells.size`, which was checked to be the size of
+        # both arrays of values.
         for i in subset.indices():
             self.v.unsafe_set(i, other.v.unsafe_get(i))
 
@@ -934,7 +941,7 @@ struct TypedCochain[n: Int, k: Int, primal: Bool](
             `self + other`.
 
         Raises:
-            If `other` lives on another complex.
+            Error: If `other` lives on another complex.
         """
         self._check_same(other)
         return Self(self.complex, self.v + other.v)
@@ -949,7 +956,7 @@ struct TypedCochain[n: Int, k: Int, primal: Bool](
             `self - other`.
 
         Raises:
-            If `other` lives on another complex.
+            Error: If `other` lives on another complex.
         """
         self._check_same(other)
         return Self(self.complex, self.v - other.v)
@@ -964,7 +971,7 @@ struct TypedCochain[n: Int, k: Int, primal: Bool](
             `s * self`.
 
         Raises:
-            Never; `raises` for compatibility.
+            Error: Never; `raises` for compatibility.
         """
         return Self(self.complex, self.v * s)
 
@@ -978,7 +985,7 @@ struct TypedCochain[n: Int, k: Int, primal: Bool](
             `s * self`.
 
         Raises:
-            Never; `raises` for compatibility.
+            Error: Never; `raises` for compatibility.
         """
         return self * s
 
@@ -989,7 +996,7 @@ struct TypedCochain[n: Int, k: Int, primal: Bool](
             `-self`.
 
         Raises:
-            Never; `raises` for compatibility.
+            Error: Never; `raises` for compatibility.
         """
         return self * -1.0
 
@@ -1024,10 +1031,11 @@ def _join(
     An operator wrapped from a bare matrix has no complex and combines with
     any other.
     """
-    if not a:
+    guard case .some(ref x) = a else:
         return b
-    if b and not a.value().is_same(b.value()):
-        raise Error("typed operators: operands on different complexes")
+    if case .some(ref y) = b:
+        if not x.is_same(y):
+            raise Error("typed operators: operands on different complexes")
     return a
 
 
@@ -1091,7 +1099,7 @@ struct MatrixOp[
             y: One value per output cell, overwritten.
 
         Raises:
-            If a length does not match.
+            Error: If a length does not match.
         """
         self.mat.apply_into(x, y)
 
@@ -1107,8 +1115,8 @@ struct MatrixOp[
             The output cochain, on `c`'s complex.
 
         Raises:
-            If `c` is on another complex than the operator, or has not
-            as many values as `mat` has columns.
+            Error: If `c` is on another complex than the operator, or has not as
+                many values as `mat` has columns.
         """
         _ = _join(self.complex, c.complex)
         return TypedCochain[Self.n, Self.out_k, Self.out_primal](
@@ -1133,8 +1141,8 @@ struct MatrixOp[
             The product `self.mat @ other.mat`.
 
         Raises:
-            If the operators are on different complexes, or the matrix
-            shapes do not match.
+            Error: If the operators are on different complexes, or the matrix
+                shapes do not match.
         """
         return MatrixOp[Self.n, k, primal, Self.out_k, Self.out_primal](
             self.mat @ other.mat, _join(self.complex, other.complex)
@@ -1158,8 +1166,8 @@ struct MatrixOp[
             `self.mat` with column `j` scaled by `other`'s `j`-th entry.
 
         Raises:
-            If the operators are on different complexes, or the sizes do not
-            match.
+            Error: If the operators are on different complexes, or the sizes do
+                not match.
         """
         return MatrixOp[Self.n, k, primal, Self.out_k, Self.out_primal](
             self.mat @ other.diag, _join(self.complex, other.complex)
@@ -1175,8 +1183,8 @@ struct MatrixOp[
             `self + other`.
 
         Raises:
-            If the operators are on different complexes, or the matrix shapes
-            differ.
+            Error: If the operators are on different complexes, or the matrix
+                shapes differ.
         """
         return Self(self.mat + other.mat, _join(self.complex, other.complex))
 
@@ -1195,7 +1203,8 @@ struct MatrixOp[
             `self + other`, sparse.
 
         Raises:
-            If the operators are on different complexes, or the shapes differ.
+            Error: If the operators are on different complexes, or the shapes
+                differ.
         """
         return Self(
             self.mat + other.diag.to_csr(), _join(self.complex, other.complex)
@@ -1211,8 +1220,8 @@ struct MatrixOp[
             `self - other`.
 
         Raises:
-            If the operators are on different complexes, or the matrix shapes
-            differ.
+            Error: If the operators are on different complexes, or the matrix
+                shapes differ.
         """
         return Self(self.mat - other.mat, _join(self.complex, other.complex))
 
@@ -1231,7 +1240,8 @@ struct MatrixOp[
             `self - other`, sparse.
 
         Raises:
-            If the operators are on different complexes, or the shapes differ.
+            Error: If the operators are on different complexes, or the shapes
+                differ.
         """
         return Self(
             self.mat - other.diag.to_csr(), _join(self.complex, other.complex)
@@ -1290,7 +1300,7 @@ struct MatrixOp[
             The operator with the transposed matrix.
 
         Raises:
-            Does not raise in practice.
+            Error: Does not raise in practice.
         """
         return MatrixOp[
             Self.n,
@@ -1315,7 +1325,7 @@ struct MatrixOp[
             The operator with the transposed matrix.
 
         Raises:
-            Does not raise in practice.
+            Error: Does not raise in practice.
         """
         return self.transpose()
 
@@ -1332,8 +1342,8 @@ struct MatrixOp[
             A copy with the rows of `subset` emptied.
 
         Raises:
-            If `subset` belongs to another complex, or (for an operator
-            wrapped from a bare matrix) has another number of cells.
+            Error: If `subset` belongs to another complex, or (for an operator
+                wrapped from a bare matrix) has another number of cells.
         """
         var complex = _join(self.complex, subset.complex)
         return Self(self.mat.exclude_subset(subset.cells), complex)
@@ -1351,8 +1361,8 @@ struct MatrixOp[
             A copy with the rows outside `subset` emptied.
 
         Raises:
-            If `subset` belongs to another complex, or (for an operator
-            wrapped from a bare matrix) has another number of cells.
+            Error: If `subset` belongs to another complex, or (for an operator
+                wrapped from a bare matrix) has another number of cells.
         """
         var complex = _join(self.complex, subset.complex)
         return Self(self.mat.restrict_to_subset(subset.cells), complex)
@@ -1439,7 +1449,7 @@ struct DiagonalOp[
             y: One value per output cell, overwritten.
 
         Raises:
-            If a length does not match.
+            Error: If a length does not match.
         """
         self.diag.apply_into(x, y)
 
@@ -1455,8 +1465,8 @@ struct DiagonalOp[
             The output cochain, on `c`'s complex.
 
         Raises:
-            If `c` is on another complex than the operator, or has not
-            as many values as the diagonal.
+            Error: If `c` is on another complex than the operator, or has not as
+                many values as the diagonal.
         """
         _ = _join(self.complex, c.complex)
         return TypedCochain[Self.n, Self.out_k, Self.out_primal](
@@ -1481,7 +1491,8 @@ struct DiagonalOp[
             The entrywise product of the diagonals.
 
         Raises:
-            If the operators are on different complexes, or the sizes differ.
+            Error: If the operators are on different complexes, or the sizes
+                differ.
         """
         return DiagonalOp[Self.n, k, primal, Self.out_k, Self.out_primal](
             self.diag @ other.diag, _join(self.complex, other.complex)
@@ -1505,8 +1516,8 @@ struct DiagonalOp[
             `other.mat` with row `i` scaled by the `i`-th entry of `self`.
 
         Raises:
-            If the operators are on different complexes, or the sizes do not
-            match.
+            Error: If the operators are on different complexes, or the sizes do
+                not match.
         """
         return MatrixOp[Self.n, k, primal, Self.out_k, Self.out_primal](
             self.diag @ other.mat, _join(self.complex, other.complex)
@@ -1525,7 +1536,7 @@ struct DiagonalOp[
             The diagonal operator of reciprocals.
 
         Raises:
-            If an entry is zero.
+            Error: If an entry is zero.
         """
         return DiagonalOp[
             Self.n, Self.out_k, Self.out_primal, Self.in_k, Self.in_primal
@@ -1582,7 +1593,7 @@ struct DiagonalOp[
             A `MatrixOp` of the same kind.
 
         Raises:
-            Only if building the `CSRMatrix` fails.
+            Error: Only if building the `CSRMatrix` fails.
         """
         return MatrixOp[
             Self.n, Self.in_k, Self.in_primal, Self.out_k, Self.out_primal
@@ -1603,8 +1614,8 @@ struct DiagonalOp[
             The weighted inner product.
 
         Raises:
-            If `a` or `b` is on another complex than the operator, or has
-            not as many values as the diagonal.
+            Error: If `a` or `b` is on another complex than the operator, or has
+                not as many values as the diagonal.
         """
         _ = _join(_join(self.complex, a.complex), b.complex)
         return self.diag.inner_product(a.v, b.v)
@@ -1621,8 +1632,8 @@ struct DiagonalOp[
             The weighted norm.
 
         Raises:
-            If `a` is on another complex than the operator, or has not as
-            many values as the diagonal.
+            Error: If `a` is on another complex than the operator, or has not as
+                many values as the diagonal.
         """
         _ = _join(self.complex, a.complex)
         return self.diag.norm(a.v)
@@ -1637,7 +1648,8 @@ struct DiagonalOp[
             `self + other`.
 
         Raises:
-            If the operators are on different complexes, or the sizes differ.
+            Error: If the operators are on different complexes, or the sizes
+                differ.
         """
         return Self(self.diag + other.diag, _join(self.complex, other.complex))
 
@@ -1651,7 +1663,8 @@ struct DiagonalOp[
             `self - other`.
 
         Raises:
-            If the operators are on different complexes, or the sizes differ.
+            Error: If the operators are on different complexes, or the sizes
+                differ.
         """
         return Self(self.diag - other.diag, _join(self.complex, other.complex))
 
@@ -1698,8 +1711,8 @@ struct DiagonalOp[
             A copy with the rows of `subset` emptied.
 
         Raises:
-            If `subset` belongs to another complex, or (for an operator
-            wrapped from a bare diagonal) has another number of cells.
+            Error: If `subset` belongs to another complex, or (for an operator
+                wrapped from a bare diagonal) has another number of cells.
         """
         var complex = _join(self.complex, subset.complex)
         return Self(self.diag.exclude_subset(subset.cells), complex)
@@ -1717,8 +1730,8 @@ struct DiagonalOp[
             A copy with the rows outside `subset` emptied.
 
         Raises:
-            If `subset` belongs to another complex, or (for an operator
-            wrapped from a bare diagonal) has another number of cells.
+            Error: If `subset` belongs to another complex, or (for an operator
+                wrapped from a bare diagonal) has another number of cells.
         """
         var complex = _join(self.complex, subset.complex)
         return Self(self.diag.restrict_to_subset(subset.cells), complex)

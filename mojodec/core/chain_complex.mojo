@@ -51,9 +51,9 @@ struct ChainComplex(CellComplex, Copyable, Movable, Sized, Writable):
                 empty for a complex of vertices only.
 
         Raises:
-            If the shapes do not chain (`B_1` must have `num_vertices` rows
-            and `B_{k+1}` as many rows as `B_k` has columns), or
-            `B_k B_{k+1}` is not zero.
+            Error: If the shapes do not chain (`B_1` must have `num_vertices`
+                rows and `B_{k+1}` as many rows as `B_k` has columns), or `B_k
+                B_{k+1}` is not zero.
         """
         var coboundaries = List[CSRMatrix](capacity=len(boundaries))
         for ref B in boundaries:
@@ -74,10 +74,10 @@ struct ChainComplex(CellComplex, Copyable, Movable, Sized, Writable):
             coboundaries: `d_0, ..., d_{n-1}`, with `d_k = B_{k+1}^T`.
 
         Raises:
-            If the lists differ in length, the shapes do not chain, a
-            coboundary is not the transpose of its boundary, or
-            `B_k B_{k+1}` is not zero (to rounding: entries at most `1e-12`
-            times the largest possible product term sum).
+            Error: If the lists differ in length, the shapes do not chain, a
+                coboundary is not the transpose of its boundary, or `B_k
+                B_{k+1}` is not zero (to rounding: entries at most `1e-12` times
+                the largest possible product term sum).
         """
         if len(boundaries) != len(coboundaries):
             raise Error("ChainComplex: boundary and coboundary counts differ")
@@ -87,31 +87,17 @@ struct ChainComplex(CellComplex, Copyable, Movable, Sized, Writable):
             ref d = coboundaries[k]
             if B.nrows != self._num_cells[k]:
                 raise Error(
-                    String(
-                        "ChainComplex: B_",
-                        k + 1,
-                        " has ",
-                        B.nrows,
-                        " rows, expected ",
-                        self._num_cells[k],
-                    )
+                    t"ChainComplex: B_{k + 1} has {B.nrows} rows, expected"
+                    t" {self._num_cells[k]}"
                 )
             if d.nrows != B.ncols or d.ncols != B.nrows:
                 raise Error(
-                    String(
-                        "ChainComplex: d_",
-                        k,
-                        " is not the shape of B_",
-                        k + 1,
-                        "^T",
-                    )
+                    t"ChainComplex: d_{k} is not the shape of B_{k + 1}^T"
                 )
             self._num_cells.append(B.ncols)
         for k in range(len(boundaries)):
             if (coboundaries[k] - boundaries[k].transpose()).max_abs() != 0:
-                raise Error(
-                    String("ChainComplex: d_", k, " is not B_", k + 1, "^T")
-                )
+                raise Error(t"ChainComplex: d_{k} is not B_{k + 1}^T")
         for k in range(len(boundaries) - 1):
             ref A = boundaries[k]
             ref B = boundaries[k + 1]
@@ -121,13 +107,8 @@ struct ChainComplex(CellComplex, Copyable, Movable, Sized, Writable):
             var tol = 1e-12 * Float64(width) * A.max_abs() * B.max_abs()
             if (A @ B).max_abs() > tol:
                 raise Error(
-                    String(
-                        "ChainComplex: B_",
-                        k + 1,
-                        " B_",
-                        k + 2,
-                        " is not zero; the boundary of a boundary must vanish",
-                    )
+                    t"ChainComplex: B_{k + 1} B_{k + 2} is not zero; the"
+                    t" boundary of a boundary must vanish"
                 )
         self._boundary = boundaries^
         self._coboundary = coboundaries^
@@ -158,10 +139,10 @@ struct ChainComplex(CellComplex, Copyable, Movable, Sized, Writable):
             The cell count.
 
         Raises:
-            If `k` is outside `0..n`.
+            Error: If `k` is outside `0..n`.
         """
         if k < 0 or k >= len(self._num_cells):
-            raise Error(String("ChainComplex: no ", k, "-cells"))
+            raise Error(t"ChainComplex: no {k}-cells")
         return self._num_cells[k]
 
     def boundary(
@@ -178,18 +159,16 @@ struct ChainComplex(CellComplex, Copyable, Movable, Sized, Writable):
             The `N_{k-1} x N_k` matrix, by reference.
 
         Raises:
-            If `k` is outside `1..n`.
+            Error: If `k` is outside `1..n`.
         """
         if k < 1 or k > len(self._boundary):
             raise Error(
-                String(
-                    "ChainComplex.boundary: k = ",
-                    k,
-                    " outside 1..",
-                    len(self._boundary),
-                )
+                t"ChainComplex.boundary: k = {k} outside"
+                t" 1..{len(self._boundary)}"
             )
-        return self._boundary.unsafe_ptr()[unsafe_offset=k - 1]
+        # SAFETY: `k - 1` was checked against the length of `_boundary`, and
+        # the reference has the origin of the list's elements.
+        return self._boundary.unsafe_ptr().unsafe_offset(k - 1)[]
 
     def coboundary(
         self, k: Int
@@ -206,18 +185,16 @@ struct ChainComplex(CellComplex, Copyable, Movable, Sized, Writable):
             The `N_{k+1} x N_k` matrix, by reference.
 
         Raises:
-            If `k` is outside `0..n-1`.
+            Error: If `k` is outside `0..n-1`.
         """
         if k < 0 or k >= len(self._coboundary):
             raise Error(
-                String(
-                    "ChainComplex.coboundary: k = ",
-                    k,
-                    " outside 0..",
-                    len(self._coboundary) - 1,
-                )
+                t"ChainComplex.coboundary: k = {k} outside"
+                t" 0..{len(self._coboundary) - 1}"
             )
-        return self._coboundary.unsafe_ptr()[unsafe_offset=k]
+        # SAFETY: `k` was checked against the length of `_coboundary`, and the
+        # reference has the origin of the list's elements.
+        return self._coboundary.unsafe_ptr().unsafe_offset(k)[]
 
     def faces_of(self, cells: Subset) raises -> Subset:
         """The (k-1)-cells that are faces of some k-cell of `cells`.
@@ -229,7 +206,7 @@ struct ChainComplex(CellComplex, Copyable, Movable, Sized, Writable):
             Primal (k-1)-cells.
 
         Raises:
-            If k = 0 or `cells` does not fit the complex.
+            Error: If k = 0 or `cells` does not fit the complex.
         """
         # row i of d_{k-1} lists the faces of k-cell i
         return cells_in_rows(
@@ -246,7 +223,7 @@ struct ChainComplex(CellComplex, Copyable, Movable, Sized, Writable):
             Primal (k+1)-cells.
 
         Raises:
-            If k = n or `cells` does not fit the complex.
+            Error: If k = n or `cells` does not fit the complex.
         """
         # row i of B_{k+1} lists the cofaces of k-cell i
         return cells_in_rows(self.boundary(cells.dim + 1), cells, cells.dim + 1)
@@ -261,7 +238,7 @@ struct ChainComplex(CellComplex, Copyable, Movable, Sized, Writable):
             Primal (k-1)-cells.
 
         Raises:
-            If k = 0 or `cells` does not fit the complex.
+            Error: If k = 0 or `cells` does not fit the complex.
         """
         return cells_once_in_rows(
             self.coboundary(cells.dim - 1), cells, cells.dim - 1

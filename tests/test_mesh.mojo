@@ -5,12 +5,14 @@ from std.testing import TestSuite, assert_equal, assert_raises, assert_true
 from mojodec.core.iarray import IntArray
 from mojodec.core.utils import int_array_from_string, random_int_array
 from mojodec.core.simplex import Simplex
-from mojodec.core.mesh import SimplicialMesh, RegularCubeMesh
-from mojodec.core.utils import iget, rows_of
+from mojodec.core.mesh import RegularCubeMesh, SimplicialMesh
+from mojodec.core.simplicial_complex import SimplicialComplex
+from mojodec.routines.mesh_generation import loop_subdivision
+from mojodec.core.utils import iget, rows_of, take_int_rows, take_rows
 from mojodec.routines.simplex_array import (
-    simplex_array_searchsorted,
-    simplex_array_parity,
     simplex_array_boundary,
+    simplex_array_parity,
+    simplex_array_searchsorted,
 )
 from mojodec.routines.combinatorial import relative_parity
 from mojodec.core.utils import real_array_from_string
@@ -43,6 +45,7 @@ def test_searchsorted() raises:
     var r = simplex_array_searchsorted(
         I("[[0],[1],[4],[6],[7],[10]]"), I("[[6],[10],[0]]")
     )
+    # SAFETY: `r` has an entry per row searched for.
     assert_equal(Int(r.unsafe_get(0)), 3)
     assert_equal(Int(r.unsafe_get(1)), 5)
     assert_equal(Int(r.unsafe_get(2)), 0)
@@ -70,6 +73,7 @@ def test_searchsorted() raises:
 
 def test_parity() raises:
     var p = simplex_array_parity(I("[[0,1,4],[0,4,1],[4,0,1]]"))
+    # SAFETY: There is a parity per row.
     assert_equal(Int(p.unsafe_get(0)), 0)
     assert_equal(Int(p.unsafe_get(1)), 1)
     assert_equal(Int(p.unsafe_get(2)), 0)
@@ -218,6 +222,44 @@ def test_cube_mesh() raises:
     assert_equal(iget(ca, 1, 0), 1)
     assert_equal(iget(ca, 1, 1), 0)
     assert_equal(iget(ca, 1, 3), 1)
+
+
+def test_replaced_elements_are_checked() raises:
+    var m = SimplicialMesh(
+        real_array_from_string("[[0,0],[1,0],[0,1]]"),
+        int_array_from_string("[[0,1,2]]"),
+    )
+    m.elements = int_array_from_string("[[0,1,1000]]")
+    with assert_raises(contains="does not exist"):
+        _ = m.orient()
+    with assert_raises(contains="does not exist"):
+        _ = SimplicialComplex(m)
+    with assert_raises(contains="does not exist"):
+        _ = loop_subdivision(m)
+    m.elements = IntArray.zeros(3)
+    with assert_raises(contains="rank 2"):
+        _ = SimplicialComplex(m)
+
+
+def test_take_rows_checks_the_rows() raises:
+    var a = int_array_from_string("[[0,1],[2,3]]")
+    assert_equal(iget(take_int_rows(a, [1, 1, 0]), 1, 1), 3)
+    with assert_raises(contains="row 2 is outside 0..1"):
+        _ = take_int_rows(a, [0, 2])
+    with assert_raises(contains="row -1 is outside"):
+        _ = take_rows(real_array_from_string("[[0,1],[2,3]]"), [-1])
+
+
+def test_arrays_too_large_to_address() raises:
+    with assert_raises(contains="too many entries"):
+        _ = IntArray.zeros([1 << 32, 1 << 32])
+    # the entries fit an Int, their bytes do not
+    with assert_raises(contains="too many entries"):
+        _ = IntArray.zeros([1 << 61])
+    with assert_raises(contains="too many entries"):
+        _ = IntArray([1 << 32, 1 << 32], values=[])
+    # an axis of length 0 leaves nothing to address
+    assert_equal(IntArray.zeros([1 << 32, 1 << 32, 0]).size, 0)
 
 
 def main() raises:

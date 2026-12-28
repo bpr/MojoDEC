@@ -14,13 +14,14 @@ from mojodec.core.simplex import Simplex
 from mojodec.core.utils import (
     IntArray,
     RealArray,
+    _bounds,
     _copy_with_bounds,
-    int_array,
+    cols_of,
     iget,
+    int_array,
     iset,
     row_list,
     rows_of,
-    cols_of,
     take_rows,
 )
 from mojodec.routines.combinatorial import combinations
@@ -51,8 +52,8 @@ struct SimplicialMesh(Copyable, Movable, Writable):
                 indices.
 
         Raises:
-            If either array is not 2-D, or an index is not a row of
-            `vertices`.
+            Error: If either array is not 2-D, or an index is not a row of
+                `vertices`.
         """
         if vertices.ndim != 2 or elements.ndim != 2:
             raise Error(
@@ -103,7 +104,7 @@ struct SimplicialMesh(Copyable, Movable, Writable):
             simplex containing it.
 
         Raises:
-            If an element has a repeated vertex.
+            Error: If an element has a repeated vertex.
         """
         var count = Dict[Simplex, Int]()
         var faces = List[Simplex]()
@@ -132,7 +133,7 @@ struct SimplicialMesh(Copyable, Movable, Writable):
             The distinct p-faces, with parity 0.
 
         Raises:
-            If `p` is out of range, or an element has a repeated vertex.
+            Error: If `p` is out of range, or an element has a repeated vertex.
         """
         if p < 0 or p > self.manifold_dimension():
             raise Error("SimplicialMesh.skeleton: invalid dimension")
@@ -148,7 +149,8 @@ struct SimplicialMesh(Copyable, Movable, Writable):
         return out^
 
     def orient(mut self) raises -> Int:
-        """Orient a full-dimensional mesh so all top simplices have positive volume.
+        """Orient a full-dimensional mesh so all top simplices have positive
+        volume.
 
         Returns the number of simplices flipped. Only meshes whose manifold
         dimension equals their embedding dimension are supported, as in PyDEC.
@@ -158,8 +160,8 @@ struct SimplicialMesh(Copyable, Movable, Writable):
             The number of simplices flipped.
 
         Raises:
-            If the manifold dimension is neither 0 nor the embedding
-            dimension.
+            Error: If the manifold dimension is neither 0 nor the embedding
+                dimension, or an element names a vertex that does not exist.
         """
         if self.manifold_dimension() == 0:
             return 0
@@ -168,6 +170,7 @@ struct SimplicialMesh(Copyable, Movable, Writable):
                 "SimplicialMesh.orient: only full-dimensional meshes are"
                 " supported"
             )
+        self._require_valid("SimplicialMesh.orient")
         var num_flips = 0
         for i in range(rows_of(self.elements)):
             var pts = take_rows(self.vertices, row_list(self.elements, i))
@@ -177,6 +180,19 @@ struct SimplicialMesh(Copyable, Movable, Writable):
                 iset(self.elements, i, 0, iget(self.elements, i, 1))
                 iset(self.elements, i, 1, t)
         return num_flips
+
+    def _require_valid(self, who: String) raises:
+        """Raise unless the arrays are what the constructor accepts: the
+        fields are public, so they may have been replaced since."""
+        if self.vertices.ndim != 2 or self.elements.ndim != 2:
+            raise Error(t"{who}: the mesh's arrays must have rank 2")
+        if self.elements.size == 0:
+            return
+        var lo = 0
+        var hi = -1
+        _bounds(self.elements, lo, hi)
+        if lo < 0 or hi >= rows_of(self.vertices):
+            raise Error(t"{who}: an element names a vertex that does not exist")
 
     def write_to(self, mut writer: Some[Writer]):
         """Writes a one-line summary of the dimensions and sizes.
@@ -239,14 +255,17 @@ struct RegularCubeMesh(Copyable, Movable):
             A `num_cubes x 2N` integer array.
 
         Raises:
-            If an axis of the bitmap has negative length.
+            Error: If an axis of the bitmap has negative length.
         """
         var N = self.bitmap.ndim
         var shape = List[Int](capacity=N)
+        # SAFETY: `shape` has one entry for each of the `ndim` axes.
         for d in range(N):
             shape.append(Int(self.bitmap.shape.unsafe_get(d)))
         var corners = List[List[Int]]()
         var idx = List[Int](length=N, fill=0)
+        # SAFETY: `flat` runs over `bitmap.size`; `idx` and `shape` are indexed
+        # with checks.
         for flat in range(self.bitmap.size):
             if self.bitmap.unsafe_get(flat) != 0:
                 corners.append(idx.copy())

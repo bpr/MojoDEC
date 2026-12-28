@@ -1,6 +1,5 @@
 from std.math import sqrt
 from std.os import setenv, unsetenv
-from std.sys import num_logical_cores, num_physical_cores
 from std.testing import (
     TestSuite,
     assert_almost_equal,
@@ -12,10 +11,7 @@ from std.testing import (
 from mojodec.core.iarray import IntArray
 from mojodec import (
     CSRMatrix,
-    FactorLayout,
     SimplicialComplex,
-    SparseLDLT,
-    amd_ordering,
     SimplicialMesh,
     kuhn_grid,
     morton_keys,
@@ -29,12 +25,12 @@ from mojodec.core.utils import (
     compare_rows,
     fget,
     fset,
-    real_array,
     iget,
     int_array,
-    iset,
     int_vector,
+    iset,
     lexsort_rows,
+    real_array,
     real_vector,
     rows_of,
     sort_each_row,
@@ -109,6 +105,7 @@ def _dual_volumes(mesh: SimplicialMesh) raises -> List[List[Float64]]:
     var out = List[List[Float64]]()
     for k in range(len(sc)):
         var level = List[Float64]()
+        # SAFETY: The complex has its geometry: a dual volume per simplex.
         for i in range(sc[k].num_simplices):
             level.append(sc[k].dual_volume.unsafe_get(i))
         out.append(level^)
@@ -211,6 +208,7 @@ def _check_boundary_paths(mesh: SimplicialMesh) raises:
         for pack in [True, False]:
             var x = _boundary_by_buckets(s, parity, _vertex_bound(s), pack)
             assert_equal(x.faces.size, y.faces.size)
+            # SAFETY: The sizes are equal, checked above.
             for i in range(x.faces.size):
                 assert_equal(x.faces.unsafe_get(i), y.faces.unsafe_get(i))
             _same_csr(x.coboundary, y.coboundary)
@@ -226,11 +224,12 @@ def _fan(n: Int, K: Int) raises -> SimplicialMesh:
     var perm = List[Int](length=n + 1, fill=0)
     for i in range(n + 1):
         perm[i] = i * 7919 % (n + 1)  # n + 1 prime to 7919
+    # SAFETY: `E` is `n x K`.
     for t in range(n):
         for j in range(K - 2):
-            E.unsafe_set(t * K + j, Scalar[DType.int](j))
-        E.unsafe_set(t * K + K - 2, Scalar[DType.int](K - 2 + perm[t]))
-        E.unsafe_set(t * K + K - 1, Scalar[DType.int](K - 2 + perm[t + 1]))
+            E.unsafe_set(t * K + j, Scalar[.int](j))
+        E.unsafe_set(t * K + K - 2, Scalar[.int](K - 2 + perm[t]))
+        E.unsafe_set(t * K + K - 1, Scalar[.int](K - 2 + perm[t + 1]))
     var V = real_array(n + K - 1, K - 1)
     return SimplicialMesh(V, E)
 
@@ -291,7 +290,7 @@ def test_large_meshes_check_distinct_simplices() raises:
     for j in range(3):
         iset(E, n, j, iget(mesh.elements, 70, 2 - j))
     with assert_raises(
-        contains=String("simplices 70 and ", n, " have the same vertices")
+        contains=String(t"simplices 70 and {n} have the same vertices")
     ):
         _ = SimplicialComplex(mesh.vertices, E, compute_geometry=False)
     # repeated vertices in two rows of different chunks: the first is named
@@ -354,6 +353,7 @@ def test_large_reorder_vertices() raises:
     assert_true(all.old_vertex == one.old_vertex)
     assert_true(all.new_vertex == one.new_vertex)
     assert_true(all.old_element == one.old_element)
+    # SAFETY: Both are `mesh` renumbered, with elements of its shape.
     for i in range(one.mesh.elements.size):
         assert_equal(
             all.mesh.elements.unsafe_get(i), one.mesh.elements.unsafe_get(i)
@@ -364,14 +364,14 @@ def test_large_reorder_vertices() raises:
     iset(bad.elements, ne - 2, 1, nv + 5)
     iset(bad.elements, ne // 3, 2, -1)
     with assert_raises(
-        contains=String("element ", ne // 3, " names vertex -1 of ", nv)
+        contains=String(t"element {ne // 3} names vertex -1 of {nv}")
     ):
         _ = reorder_vertices(bad)
     var far = mesh.vertices.copy()
     fset(far, nv - 3, 0, Float64.max * 2)
     fset(far, nv // 2, 1, Float64.max * 2)
     with assert_raises(
-        contains=String("coordinate 1 of point ", nv // 2, " is not finite")
+        contains=String(t"coordinate 1 of point {nv // 2} is not finite")
     ):
         _ = morton_keys(far)
 
@@ -461,6 +461,7 @@ def test_large_geometry() raises:
         )
     # the triangles' areas fill the unit square
     var area: Float64 = 0
+    # SAFETY: The complex has its geometry: an area per triangle.
     for t in range(tri.num_simplices):
         assert_almost_equal(
             abs(tri.primal_volume.unsafe_get(t)),
@@ -490,6 +491,8 @@ def test_large_whitney() raises:
     # Whitney forms reproduce linear functions, constant 1-forms, and
     # constant 2-forms, so these integrals over the unit square are exact
     var x = real_vector(sc[0].num_simplices)
+    # SAFETY: The mass matrix of the k-forms is square, with a row per
+    # k-simplex, so each product has the size of its vector.
     for i in range(x.size):
         x.unsafe_set(i, fget(V, i, 0))
     var M0 = whitney_innerproduct(sc, 0)

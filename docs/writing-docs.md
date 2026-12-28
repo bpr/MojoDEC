@@ -25,7 +25,8 @@ def subset(self, sc: SimplicialComplex, name: String, dim: Int) raises -> Subset
         A primal `Subset` of `sc`'s `dim`-simplices.
 
     Raises:
-        If no group has that name, or none has cells of dimension >= `dim`.
+        Error: If no group has that name, or none has cells of dimension
+            >= `dim`.
     """
 ```
 
@@ -33,7 +34,8 @@ def subset(self, sc: SimplicialComplex, name: String, dim: Int) raises -> Subset
   function that declares them (`TypedCochain[n, k, primal]`).
 - **`Args:`** lists every argument except `self`.
 - **`Returns:`** is needed whenever the function returns a value.
-- **`Raises:`** is needed whenever the function is `raises`.
+- **`Raises:`** is needed whenever the function is `raises`, and names the
+  type: `Error: If ...`.
 - Fields and `comptime` aliases take a one-line doc string below them.
 - A module's doc string starts with its title, underlined with `=`; the
   generator uses the title in the index.

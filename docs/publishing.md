@@ -1,91 +1,37 @@
 # Publishing MojoDEC
 
-MojoDEC is packaged as a conda package with
-[rattler-build](https://rattler-build.prefix.dev/). The recipe is
-`conda.recipe/recipe.yaml`. The package installs
-`lib/mojo/mojodec.mojoc`, which Mojo finds without any `-I` flag.
+MojoDEC is published to [Mojo Forge](https://prefix.dev/channels/mojo-forge)
+(`https://forge.mojolang.org`) as `mojodec`, a `noarch` conda package of its
+`.mojo` sources, built by `pixi-build-mojo` from the `[package]` tables of
+`pixi.toml`. The user's Mojo compiles them, so one package serves every Mojo from
+1.3 on. It depends on molina, which runs on Linux x86-64 only, and so does
+MojoDEC.
 
-## Dependencies
+`python`, `numpy` and `matplotlib-base` are there for `mojodec.vis`; code that
+doesn't plot never loads Python.
 
-- `mojo-compiler`, pinned exactly: a `.mojoc` only loads in the compiler
-  that built it. Neither MojoDEC nor molina imports MAX.
-- `molina`, the linear algebra, pinned exactly (`molina_version`):
-  `mojodec.mojoc` is compiled against `molina.mojoc`, so it needs the
-  molina build made with the same compiler. molina has its own recipe
-  (`conda.recipe/` in the molina repository). molina is x86-64 Linux
-  only, so the recipe skips every other platform.
-- `python`, `numpy` and `matplotlib-base`, for `mojodec.vis`, which plots
-  through Python interop. Code that doesn't plot never loads Python.
+`LICENSES` is `LICENSE` followed by `NOTICE`, as a package can name only one
+license file. Write it again if either changes.
 
-`molina` is listed under `build` as well as `host` because the compiler
-only searches its own environment for imported `.mojoc` files.
-
-## Building locally
-
-molina is on modular-community, so its package comes from there:
+## Trying a package
 
 ```sh
-rattler-build build --recipe conda.recipe/recipe.yaml \
-  -c conda-forge -c https://conda.modular.com/max \
-  -c https://prefix.dev/modular-community
+pixi publish --path . --target-dir /tmp/mojodec-build
 ```
 
-`molina_version` in the recipe is the version on that channel, which can be
-older than the one `pixi.toml` takes from Mojo Forge. (A molina built locally
-is not found by adding its output directory as a channel: with strict channel
-priority, the one on modular-community hides it.)
+## Releasing a version
 
-The command builds the working tree, runs `conda.recipe/test_package.mojo`
-against the installed package, and writes
-`output/linux-64/mojodec-<version>-*.conda`.
+The first time, claim the name `mojodec` at
+<https://prefix.dev/channels/mojo-forge/claim> and link it to `bpr/MojoDEC` and
+`publish.yml`.
 
-## The modular-community channel
-
-Community packages live in
-[modular/modular-community](https://github.com/modular/modular-community).
-Its CI builds every recipe with the channels `conda-forge`,
-`https://conda.modular.com/max` and `https://prefix.dev/modular-community`.
-It does **not** use `max-nightly`. A recipe that needs a nightly compiler
-can't resolve its dependencies there. The CI records the failure, and a
-recipe still failing after four weeks is deleted automatically.
-
-Mojo 1.3.0 has been on the stable `max` channel since 2026-12-17, and
-the recipe pins it. molina 0.1.0, built with it, has been on
-modular-community since 2026-12-22, so MojoDEC can be submitted.
-
-proptest, used by `tests/test_properties*.mojo`, is a test-only dependency
-and isn't needed by the package.
-
-### Submitting
-
-1. Push the release commit to https://github.com/bpr/MojoDEC.
-2. In a fork of modular-community, copy `conda.recipe/recipe.yaml` and
-   `conda.recipe/test_package.mojo` to `recipes/mojodec/`.
-3. In `recipes/mojodec/recipe.yaml`:
-   - replace the first `source` entry (`path: ..`) with
-     ```yaml
-     source:
-       - git: https://github.com/bpr/MojoDEC.git
-         rev: <full 40-character commit SHA>
-     ```
-   - set `molina_version` to the molina release on modular-community;
-   - set `mojo_version` to the stable release, e.g. `"1.3.0"`.
-4. Build it there with the same channels the CI uses:
-   ```sh
-   rattler-build build --recipe recipes/mojodec/recipe.yaml \
-     -c conda-forge -c https://conda.modular.com/max \
-     -c https://prefix.dev/modular-community
-   ```
-5. Open a pull request.
-
-MojoDEC's package is all Mojo. The Python scripts in `docs/` are build
-tools that aren't packaged, so the CodeQL requirement for packages that
-contain Python or other languages shouldn't apply.
-
-### Releasing a new version
-
-Bump `version` in `conda.recipe/recipe.yaml` and `pixi.toml`, set
-`build.number` back to 0, and update `rev` in the modular-community recipe.
-To rebuild the same version for a new Mojo release, change `mojo_version`
-and increment `build.number`, after molina has been rebuilt for that
-release.
+1. If MojoDEC needs a change to molina, release molina first, and raise the
+   bound on it in both `[dependencies]` and `[package.run-dependencies]`.
+2. Run `pixi run test`, `pixi run examples` and `pixi run doc-check`.
+3. Set `version` in `pixi.toml` and `__version__` in `mojodec/__init__.mojo`,
+   commit, and push.
+4. `git tag v0.1.0 && git push origin v0.1.0`, with that version. The tag
+   starts `.github/workflows/publish.yml`, which signs in to prefix.dev as
+   that workflow, without a stored key.
+5. In an empty directory, add `mojodec` to a new project (README.md) and run
+   `tests/package/test_package.mojo` there, without `-I`.

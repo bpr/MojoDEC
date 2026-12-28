@@ -14,13 +14,13 @@ from molina.sparse import CSRMatrix
 from mojodec.core.utils import (
     IntArray,
     _bounds,
+    cols_of,
     compare_rows,
     int_array,
     int_vector,
     lexsort_rows,
     require_distinct_simplices,
     rows_of,
-    cols_of,
     sort_each_row,
 )
 
@@ -43,8 +43,8 @@ def simplex_array_searchsorted(s: IntArray, v: IntArray) raises -> IntArray:
         For each row of `v`, the index of the equal row of `s`.
 
     Raises:
-        If either array is not 2-D, their column counts differ, or a row of
-            `v` does not occur in `s`.
+        Error: If either array is not 2-D, their column counts differ, or a row
+            of `v` does not occur in `s`.
     """
     if s.ndim != 2 or v.ndim != 2:
         raise Error("simplex_array_searchsorted: expected rank 2 arrays")
@@ -58,12 +58,17 @@ def simplex_array_searchsorted(s: IntArray, v: IntArray) raises -> IntArray:
     # each search covers only those (a vertex's few simplices). Skipped for
     # negative or very large vertex labels, where the table would not fit.
     var start = List[Int]()
+    # SAFETY: With `ns > 0` and `c > 0`, `s` has the entries `0` and
+    # `(ns - 1) * c`.
     var first = Int(s.unsafe_get(0)) if ns > 0 and c > 0 else -1
     var last = Int(s.unsafe_get((ns - 1) * c)) if ns > 0 and c > 0 else -1
     if last > 4 * ns + 1024:
         first = -1
     if first >= 0:
         start = List[Int](length=last + 2, fill=0)
+        # SAFETY: `r * c` is the first entry of row `r < ns`. In lexicographic
+        # order the first entries run from `first` to `last`, the range of
+        # `start`.
         for r in range(ns):
             start[Int(s.unsafe_get(r * c)) + 1] += 1
         for f in range(last + 1):
@@ -72,9 +77,13 @@ def simplex_array_searchsorted(s: IntArray, v: IntArray) raises -> IntArray:
         var lo = 0
         var hi = ns
         if first >= 0:
+            # SAFETY: `i * c` is the first entry of row `i < nv`; `first >= 0`
+            # implies that `c > 0`.
             var f = Int(v.unsafe_get(i * c))
             if f < 0 or f > last:
                 raise Error("simplex_array_searchsorted: simplex not found")
+            # SAFETY: `0 <= f <= last` was just checked, and `start` has
+            # `last + 2` entries.
             lo = start.unsafe_get(f)
             hi = start.unsafe_get(f + 1)
         var end = hi
@@ -86,7 +95,8 @@ def simplex_array_searchsorted(s: IntArray, v: IntArray) raises -> IntArray:
                 hi = mid
         if lo >= end or compare_rows(s, lo, v, i) != 0:
             raise Error("simplex_array_searchsorted: simplex not found")
-        out.unsafe_set(i, Scalar[DType.int](lo))
+        # SAFETY: `out` has one entry per row of `v`.
+        out.unsafe_set(i, Scalar[.int](lo))
     return out^
 
 
@@ -101,11 +111,13 @@ def simplex_array_parity(s: IntArray) raises -> IntArray:
         permutation, 1 where it takes an odd one.
 
     Raises:
-        Does not raise in practice.
+        Error: Does not raise in practice.
     """
     var M = rows_of(s)
     var N = cols_of(s)
     var out = int_vector(M)
+    # SAFETY: `s` has `M` rows of `N` entries and `out` one entry per row; a
+    # chunk writes only those of its own rows.
     var sp = s.unsafe_ptr()
     var op = out.unsafe_ptr()
 
@@ -114,18 +126,18 @@ def simplex_array_parity(s: IntArray) raises -> IntArray:
         # branch to mispredict
         if N == 3:
             for i in range(lo, hi):
-                var x0 = sp[unsafe_offset=3 * i]
-                var x1 = sp[unsafe_offset=3 * i + 1]
-                var x2 = sp[unsafe_offset=3 * i + 2]
+                var x0 = sp.unsafe_offset(3 * i)[]
+                var x1 = sp.unsafe_offset(3 * i + 1)[]
+                var x2 = sp.unsafe_offset(3 * i + 2)[]
                 var inversions = Int(x1 < x0) + Int(x2 < x0) + Int(x2 < x1)
-                op[unsafe_offset=i] = Scalar[DType.int](inversions % 2)
+                op.unsafe_offset(i)[] = Scalar[.int](inversions % 2)
             return
         if N == 4:
             for i in range(lo, hi):
-                var x0 = sp[unsafe_offset=4 * i]
-                var x1 = sp[unsafe_offset=4 * i + 1]
-                var x2 = sp[unsafe_offset=4 * i + 2]
-                var x3 = sp[unsafe_offset=4 * i + 3]
+                var x0 = sp.unsafe_offset(4 * i)[]
+                var x1 = sp.unsafe_offset(4 * i + 1)[]
+                var x2 = sp.unsafe_offset(4 * i + 2)[]
+                var x3 = sp.unsafe_offset(4 * i + 3)[]
                 var inversions = (
                     Int(x1 < x0)
                     + Int(x2 < x0)
@@ -134,16 +146,16 @@ def simplex_array_parity(s: IntArray) raises -> IntArray:
                     + Int(x3 < x1)
                     + Int(x3 < x2)
                 )
-                op[unsafe_offset=i] = Scalar[DType.int](inversions % 2)
+                op.unsafe_offset(i)[] = Scalar[.int](inversions % 2)
             return
         for i in range(lo, hi):
             var base = i * N
             var inversions = 0
             for j in range(N - 1):
-                var x = sp[unsafe_offset=base + j]
+                var x = sp.unsafe_offset(base + j)[]
                 for k in range(j + 1, N):
-                    inversions += Int(sp[unsafe_offset=base + k] < x)
-            op[unsafe_offset=i] = Scalar[DType.int](inversions % 2)
+                    inversions += Int(sp.unsafe_offset(base + k)[] < x)
+            op.unsafe_offset(i)[] = Scalar[.int](inversions % 2)
 
     parallel_ranges(M, 50_000, rows)
     return out^
@@ -187,7 +199,7 @@ struct FacesAndBoundary(Copyable, Movable):
             boundary: The boundary operator.
 
         Raises:
-            Does not raise in practice.
+            Error: Does not raise in practice.
         """
         self.coboundary = boundary.transpose()
         self.faces = faces^
@@ -216,17 +228,14 @@ def simplex_array_boundary(
         `num_faces x N` boundary matrix.
 
     Raises:
-        If a row of `s` is not strictly increasing (unsorted, or with a
-        repeated vertex), or `parity` does not have one entry per row.
+        Error: If a row of `s` is not strictly increasing (unsorted, or with a
+            repeated vertex), or `parity` does not have one entry per row.
     """
     _require_increasing_rows(s)
     if parity.size != rows_of(s):
         raise Error(
-            "simplex_array_boundary: "
-            + String(parity.size)
-            + " parities for "
-            + String(rows_of(s))
-            + " simplices"
+            t"simplex_array_boundary: {parity.size} parities for {rows_of(s)}"
+            t" simplices"
         )
     # From a few thousand simplices with vertex ids in a narrow range, as a
     # complex's levels have, the faces are sorted by buckets, in parallel;
@@ -258,17 +267,20 @@ def _require_increasing_rows(s: IntArray) raises:
     var C = num_chunks(N, SERIAL_BELOW)
     # the first offending row of each chunk, or -1
     var bad = List[Int](length=C, fill=-1)
+    # SAFETY: `s` is borrowed for the whole call, so its pointer needs no
+    # origin, and it is read at rows below `N` and columns below `K`. `bad` has
+    # one entry per chunk of the loop, and each chunk writes only its own.
     var bp = bad.unsafe_ptr()
-    var sp = s.unsafe_ptr().unsafe_origin_cast[ImmUntrackedOrigin]()
+    var sp = s.unsafe_ptr().unsafe_origin_cast[ImmUnsafeUntrackedOrigin]()
 
     def check(chunk: Int, lo: Int, hi: Int) {sp, bp, K}:
         for r in range(lo, hi):
             for j in range(1, K):
                 if (
-                    sp[unsafe_offset=r * K + j - 1]
-                    >= sp[unsafe_offset=r * K + j]
+                    sp.unsafe_offset(r * K + j - 1)[]
+                    >= sp.unsafe_offset(r * K + j)[]
                 ):
-                    bp[unsafe_offset=chunk] = r
+                    bp.unsafe_offset(chunk)[] = r
                     return
 
     parallel_ranges(N, SERIAL_BELOW, check)
@@ -276,17 +288,14 @@ def _require_increasing_rows(s: IntArray) raises:
         var r = bad[c]
         if r >= 0:
             var row = String("[")
+            # SAFETY: `r` is a row of `s`, found above, and `j < K`.
             for j in range(K):
                 if j > 0:
                     row += ", "
                 row += String(Int(s.unsafe_get(r * K + j)))
             raise Error(
-                "simplex_array_boundary: simplex "
-                + String(r)
-                + " "
-                + row
-                + "] is not strictly increasing (rows must be sorted,"
-                " with distinct vertices)"
+                t"simplex_array_boundary: simplex {r} {row}] is not strictly"
+                t" increasing (rows must be sorted, with distinct vertices)"
             )
 
 
@@ -302,6 +311,9 @@ def _boundary_by_lexsort(
     var faces = int_array(num_faces, fw)
     var owner = List[Int](length=num_faces, fill=0)
     var orient = List[Float64](length=num_faces, fill=0)
+    # SAFETY: `faces` has one row of `fw` entries for each of the `num_faces`
+    # pairs `(i, r)`, `s` has rows of `faces_per_simplex` entries, and the
+    # caller checked that `parity` has one entry per simplex.
     for i in range(faces_per_simplex):
         for r in range(num_simplices):
             var row = num_simplices * i + r
@@ -326,6 +338,8 @@ def _boundary_by_lexsort(
         face_index[t] = len(unique_rows) - 1
 
     var unique_faces = int_array(len(unique_rows), fw)
+    # SAFETY: `unique_faces` has a row for each entry of `unique_rows`, and
+    # these are rows of `faces`.
     for i in range(len(unique_rows)):
         for j in range(fw):
             unique_faces.unsafe_set(
@@ -340,6 +354,10 @@ def _boundary_by_lexsort(
     var indices = List[Int](length=num_faces, fill=0)
     var data = List[Float64](length=num_faces, fill=0)
     var filled = List[Int](length=num_simplices, fill=0)
+    # SAFETY: `perm` is a permutation of the `num_faces` rows of `faces`, and
+    # `owner`, `orient`, and `face_index` have an entry for each. Each simplex
+    # `r` owns `faces_per_simplex` of them, so `at` stays in its part of
+    # `indices` and `data`.
     for t in range(num_faces):
         var p = perm.unsafe_get(t)
         var r = owner.unsafe_get(p)
@@ -352,8 +370,8 @@ def _boundary_by_lexsort(
     return FacesAndBoundary(unique_faces^, B^, d^)
 
 
-comptime _IntPtr = Pointer[Scalar[DType.int], ImmUntrackedOrigin]
-comptime _Ptr = Pointer[Int, MutUntrackedOrigin]
+comptime _IntPtr = Pointer[Scalar[.int], ImmUnsafeUntrackedOrigin]
+comptime _Ptr = Pointer[Int, MutUnsafeUntrackedOrigin]
 
 
 def _vertex_bound(s: IntArray) -> Int:
@@ -375,7 +393,7 @@ def _vertex_bound(s: IntArray) -> Int:
     return hi + 1
 
 
-@always_inline
+@inline(.always)
 def _scatter_packed[
     K: Int
 ](
@@ -394,45 +412,49 @@ def _scatter_packed[
     """`_boundary_by_buckets`'s scatter of packed keys for rows of `K`
     entries, unrolled: the same keys in the same places. Occurrences
     1..K-1 of a row all go to the bucket of its first entry, in order."""
+    # SAFETY: The caller, `_boundary_by_buckets`, passes rows `lo..hi - 1` of
+    # the `K`-column array at `sp`, whose entries are bucket numbers. Its
+    # counts give each occurrence a place of its own in `op`, and `base` leads
+    # to the counters of this chunk alone.
     for r in range(lo, hi):
         comptime assert K <= 4
-        var x = SIMD[DType.int, 4](0)
+        var x = SIMD[.int, 4](0)
         comptime for j in range(K):
-            x[j] = sp[unsafe_offset=r * K + j]
-        var par = Int(pp[unsafe_offset=r])
+            x[j] = sp.unsafe_offset(r * K + j)[]
+        var par = Int(pp.unsafe_offset(r)[])
         # occurrence 0, in the bucket of the row's second entry
         var x0 = Int(x[0])
         var x1 = Int(x[1])
-        var at0 = stp[unsafe_offset=x1] + cp[unsafe_offset=base + x1]
-        cp[unsafe_offset=base + x1] += 1
+        var at0 = stp.unsafe_offset(x1)[] + cp.unsafe_offset(base + x1)[]
+        cp.unsafe_offset(base + x1)[] += 1
         var key0 = 0
         comptime for j in range(2, K):
             key0 = (key0 << bV) | Int(x[j])
-        op[unsafe_offset=at0] = (key0 << kE) | ((r << sh) << 1) | (par & 1)
+        op.unsafe_offset(at0)[] = (key0 << kE) | ((r << sh) << 1) | (par & 1)
         # the others, in the bucket of its first
-        var at = stp[unsafe_offset=x0] + cp[unsafe_offset=base + x0]
-        cp[unsafe_offset=base + x0] += K - 1
+        var at = stp.unsafe_offset(x0)[] + cp.unsafe_offset(base + x0)[]
+        cp.unsafe_offset(base + x0)[] += K - 1
         comptime for i in range(1, K):
             var key = 0
             comptime for j in range(1, K):
                 comptime if j != i:
                     key = (key << bV) | Int(x[j])
-            op[unsafe_offset=at + i - 1] = (
+            op.unsafe_offset(at + i - 1)[] = (
                 (key << kE) | (((r << sh) | i) << 1) | ((par + i) & 1)
             )
 
 
-@always_inline
+@inline(.always)
 def _runs_packed[
     K: Int
 ](
     op: _Ptr,
     stp: _Ptr,
     dsp: _Ptr,
-    fp: Pointer[Scalar[DType.int], MutUntrackedOrigin],
+    fp: Pointer[Scalar[.int], MutUnsafeUntrackedOrigin],
     bip: _Ptr,
     bix: _Ptr,
-    bdv: Pointer[Float64, MutUntrackedOrigin],
+    bdv: Pointer[Float64, MutUnsafeUntrackedOrigin],
     dix: _Ptr,
     v0: Int,
     v1: Int,
@@ -446,57 +468,64 @@ def _runs_packed[
     comptime sh = 1 if K <= 2 else 2
     var e_mask = (1 << kE) - 1
     var v_mask = (1 << bV) - 1
+    # SAFETY: The caller, `_boundary_by_buckets`, passes arrays with an entry
+    # for each bucket, face, or occurrence. Bucket `v` owns the places `stp[v]`
+    # to `stp[v + 1] - 1` and the faces from `dsp[v]` on, one per mark, and
+    # occurrence `(r, i)` alone has the place `r * K + K - 1 - i` in `dix`, so
+    # no two chunks write the same entry.
     for v in range(v0, v1):
-        var f = dsp[unsafe_offset=v] - 1
-        for t in range(stp[unsafe_offset=v], stp[unsafe_offset=v + 1]):
-            var x = op[unsafe_offset=t]
+        var f = dsp.unsafe_offset(v)[] - 1
+        for t in range(stp.unsafe_offset(v)[], stp.unsafe_offset(v + 1)[]):
+            var x = op.unsafe_offset(t)[]
             var key = x & (_NEW_FACE - 1)
             var occ_e = (key & e_mask) >> 1
             if x != key:
                 f += 1
-                fp[unsafe_offset=f * fw] = Scalar[DType.int](v)
+                fp.unsafe_offset(f * fw)[] = Scalar[.int](v)
                 # the face's entries after the first, bV bits each, the
                 # last lowest
                 var rest = key >> kE
                 comptime for j in range(fw - 1, 0, -1):
-                    fp[unsafe_offset=f * fw + j] = Scalar[DType.int](
-                        rest & v_mask
-                    )
+                    fp.unsafe_offset(f * fw + j)[] = Scalar[.int](rest & v_mask)
                     rest >>= bV
-                bip[unsafe_offset=f] = t
+                bip.unsafe_offset(f)[] = t
             var r = occ_e >> sh
             var i = occ_e & ((1 << sh) - 1)
-            bix[unsafe_offset=t] = r
-            bdv[unsafe_offset=t] = Float64(1 - 2 * (key & 1))
-            dix[unsafe_offset=r * K + K - 1 - i] = f
+            bix.unsafe_offset(t)[] = r
+            bdv.unsafe_offset(t)[] = Float64(1 - 2 * (key & 1))
+            dix.unsafe_offset(r * K + K - 1 - i)[] = f
 
 
-@always_inline
+@inline(.always)
 def _d_rows[
     K: Int
 ](
     pp: _IntPtr,
     dip: _Ptr,
-    ddv: Pointer[Float64, MutUntrackedOrigin],
+    ddv: Pointer[Float64, MutUnsafeUntrackedOrigin],
     lo: Int,
     hi: Int,
 ):
     """Row pointers and values of d for rows `lo..hi` of `K` entries: the
     face without entry i, at `K - 1 - i`, has sign (-1)^i times the
     simplex's orientation."""
+    # SAFETY: The caller passes rows `lo..hi - 1` of its own, `pp` and `dip`
+    # with an entry for each, and `ddv` with `K`.
     for r in range(lo, hi):
-        var o = Float64(1 - 2 * Int(pp[unsafe_offset=r]))
-        dip[unsafe_offset=r] = r * K
+        var o = Float64(1 - 2 * Int(pp.unsafe_offset(r)[]))
+        dip.unsafe_offset(r)[] = r * K
         comptime for i in range(K):
-            ddv[unsafe_offset=r * K + K - 1 - i] = o if i % 2 == 0 else -o
+            ddv.unsafe_offset(r * K + K - 1 - i)[] = o if i % 2 == 0 else -o
 
 
 def _face_entry(sp: _IntPtr, K: Int, sh: Int, e: Int, j: Int) -> Int:
     """Entry `j` of the face of occurrence `e = (r << sh) | i`: row `r` of
     the simplices without its entry `i`."""
+    # SAFETY: The caller passes an occurrence `(r, i)` of the `K`-column array
+    # at `sp` and `j < K - 1`, so the column read is below `K`.
     var r = e >> sh
     var i = e & ((1 << sh) - 1)
-    return Int(sp[unsafe_offset=r * K + (j if j < i else j + 1)])
+    return Int(sp.unsafe_offset(r * K + (j if j < i else j + 1))[])
 
 
 def _occurrence_less(sp: _IntPtr, K: Int, sh: Int, a: Int, b: Int) -> Bool:
@@ -523,63 +552,69 @@ def _sort_occurrences(
 ):
     """Sort occurrences `op[lo:hi]` with `_occurrence_less` (merge sort over
     insertion-sorted runs; `tmp` holds at least `(hi - lo) / 2 + 1`)."""
+    # SAFETY: The caller passes occurrences at `op[lo:hi]` that no other thread
+    # touches, and `tmp` with room for `(hi - lo) / 2 + 1` of them. `a`, `b`,
+    # `mid`, and `out` stay in `lo..hi` and are below `hi` where they are read;
+    # `out` never passes `b`.
     if hi - lo <= 24:
         for a in range(lo + 1, hi):
-            var key = op[unsafe_offset=a]
+            var key = op.unsafe_offset(a)[]
             var b = a - 1
             while b >= lo and _occurrence_less(
-                sp, K, sh, key, op[unsafe_offset=b]
+                sp, K, sh, key, op.unsafe_offset(b)[]
             ):
-                op[unsafe_offset=b + 1] = op[unsafe_offset=b]
+                op.unsafe_offset(b + 1)[] = op.unsafe_offset(b)[]
                 b -= 1
-            op[unsafe_offset=b + 1] = key
+            op.unsafe_offset(b + 1)[] = key
         return
     var mid = (lo + hi) // 2
     _sort_occurrences(sp, K, sh, op, lo, mid, tmp)
     _sort_occurrences(sp, K, sh, op, mid, hi, tmp)
     if not _occurrence_less(
-        sp, K, sh, op[unsafe_offset=mid], op[unsafe_offset=mid - 1]
+        sp, K, sh, op.unsafe_offset(mid)[], op.unsafe_offset(mid - 1)[]
     ):
         return
     var n = mid - lo
     for t in range(n):
-        tmp[unsafe_offset=t] = op[unsafe_offset=lo + t]
+        tmp.unsafe_offset(t)[] = op.unsafe_offset(lo + t)[]
     var a = 0
     var b = mid
     var out = lo
     while a < n and b < hi:
         if _occurrence_less(
-            sp, K, sh, op[unsafe_offset=b], tmp[unsafe_offset=a]
+            sp, K, sh, op.unsafe_offset(b)[], tmp.unsafe_offset(a)[]
         ):
-            op[unsafe_offset=out] = op[unsafe_offset=b]
+            op.unsafe_offset(out)[] = op.unsafe_offset(b)[]
             b += 1
         else:
-            op[unsafe_offset=out] = tmp[unsafe_offset=a]
+            op.unsafe_offset(out)[] = tmp.unsafe_offset(a)[]
             a += 1
         out += 1
     while a < n:
-        op[unsafe_offset=out] = tmp[unsafe_offset=a]
+        op.unsafe_offset(out)[] = tmp.unsafe_offset(a)[]
         a += 1
         out += 1
 
 
-@always_inline
+@inline(.always)
 def _rank_block[
     L: Int
 ](
-    keys: Pointer[Float64, MutUntrackedOrigin],
-    ranks: Pointer[Scalar[DType.int], MutUntrackedOrigin],
+    keys: Pointer[Float64, MutUnsafeUntrackedOrigin],
+    ranks: Pointer[Scalar[.int], MutUnsafeUntrackedOrigin],
     j: Int,
     n: Int,
     at: Int,
 ):
     """The ranks of keys `j..j+L` among `keys[0:n]` (for each, how many
     keys are smaller), into `ranks[at + j:]`."""
+    # SAFETY: The caller keeps `j + L` within the padded keys, and `ranks` has
+    # room for as many from `at` on; `n` is at most their number.
     var kv = keys.unsafe_load[width=L](j)
-    var acc = SIMD[DType.int, L](0)
+    var acc = SIMD[.int, L](0)
     for i in range(n):
-        var b = SIMD[DType.float64, L](keys[unsafe_offset=i])
-        acc += kv.gt(b).cast[DType.int]()
+        var b = SIMD[.float64, L](keys.unsafe_offset(i)[])
+        acc += kv.gt(b).cast[.int]()
     ranks.unsafe_store(at + j, acc)
 
 
@@ -590,15 +625,20 @@ def _sort_keys(op: _Ptr, lo: Int, hi: Int, tmp: _Ptr):
     rank; longer runs by merge sort over halves. `tmp` holds at least
     `max((hi - lo) / 2 + 1, 2 * _RANK_SORT_TO)` entries.
     """
+    # SAFETY: The caller passes keys at `op[lo:hi]` that no other thread
+    # touches. `tmp` has `2 * _RANK_SORT_TO` entries, enough for `padded` keys
+    # and as many ranks, and `(hi - lo) / 2 + 1` for a merge, whose `out` never
+    # passes `b`. The keys are distinct, so their ranks are the places
+    # `0..n0 - 1`. `Int` and `Float64` have the same size and alignment.
     var n0 = hi - lo
     if n0 <= _INSERTION_SORT_TO:
         for a in range(lo + 1, hi):
-            var key = op[unsafe_offset=a]
+            var key = op.unsafe_offset(a)[]
             var b = a - 1
-            while b >= lo and key < op[unsafe_offset=b]:
-                op[unsafe_offset=b + 1] = op[unsafe_offset=b]
+            while b >= lo and key < op.unsafe_offset(b)[]:
+                op.unsafe_offset(b + 1)[] = op.unsafe_offset(b)[]
                 b -= 1
-            op[unsafe_offset=b + 1] = key
+            op.unsafe_offset(b + 1)[] = key
         return
     if n0 <= _RANK_SORT_TO:
         # each key's place is the number of smaller keys (they are
@@ -613,11 +653,11 @@ def _sort_keys(op: _Ptr, lo: Int, hi: Int, tmp: _Ptr):
         comptime W = 4
         var padded = (n0 + W - 1) // W * W
         for a in range(n0):
-            tmp[unsafe_offset=a] = op[unsafe_offset=lo + a] + _F64_BIAS
+            tmp.unsafe_offset(a)[] = op.unsafe_offset(lo + a)[] + _F64_BIAS
         for a in range(n0, padded):
-            tmp[unsafe_offset=a] = _F64_INF
-        var keys = rebind[Pointer[Float64, MutUntrackedOrigin]](tmp)
-        var ranks = rebind[Pointer[Scalar[DType.int], MutUntrackedOrigin]](tmp)
+            tmp.unsafe_offset(a)[] = _F64_INF
+        var keys = rebind[Pointer[Float64, MutUnsafeUntrackedOrigin]](tmp)
+        var ranks = rebind[Pointer[Scalar[.int], MutUnsafeUntrackedOrigin]](tmp)
         var j = 0
         while j + 4 * W <= padded:
             _rank_block[4 * W](keys, ranks, j, n0, padded)
@@ -628,33 +668,33 @@ def _sort_keys(op: _Ptr, lo: Int, hi: Int, tmp: _Ptr):
         if padded > j:
             _rank_block[W](keys, ranks, j, n0, padded)
         for a in range(n0):
-            op[unsafe_offset=lo + tmp[unsafe_offset=padded + a]] = (
-                tmp[unsafe_offset=a] - _F64_BIAS
+            op.unsafe_offset(lo + tmp.unsafe_offset(padded + a)[])[] = (
+                tmp.unsafe_offset(a)[] - _F64_BIAS
             )
         return
     var mid = (lo + hi) // 2
     _sort_keys(op, lo, mid, tmp)
     _sort_keys(op, mid, hi, tmp)
-    if op[unsafe_offset=mid - 1] < op[unsafe_offset=mid]:
+    if op.unsafe_offset(mid - 1)[] < op.unsafe_offset(mid)[]:
         return
     var n = mid - lo
     for t in range(n):
-        tmp[unsafe_offset=t] = op[unsafe_offset=lo + t]
+        tmp.unsafe_offset(t)[] = op.unsafe_offset(lo + t)[]
     var a = 0
     var b = mid
     var out = lo
     while a < n and b < hi:
-        var x = op[unsafe_offset=b]
-        var y = tmp[unsafe_offset=a]
+        var x = op.unsafe_offset(b)[]
+        var y = tmp.unsafe_offset(a)[]
         if x < y:
-            op[unsafe_offset=out] = x
+            op.unsafe_offset(out)[] = x
             b += 1
         else:
-            op[unsafe_offset=out] = y
+            op.unsafe_offset(out)[] = y
             a += 1
         out += 1
     while a < n:
-        op[unsafe_offset=out] = tmp[unsafe_offset=a]
+        op.unsafe_offset(out)[] = tmp.unsafe_offset(a)[]
         a += 1
         out += 1
 
@@ -719,7 +759,10 @@ def _boundary_by_buckets(
     var K = cols_of(s)
     var fw = K - 1
     var M = N * K
-    var sp = s.unsafe_ptr().unsafe_origin_cast[ImmUntrackedOrigin]()
+    # SAFETY: `s` and `parity` are borrowed for the whole call, so their
+    # pointers may drop their origins. `s` has `N` rows of `K >= 2` entries,
+    # and `parity` an entry for each.
+    var sp = s.unsafe_ptr().unsafe_origin_cast[ImmUnsafeUntrackedOrigin]()
     var pp = parity.unsafe_ptr()
     comptime SERIAL_BELOW = 4096
     var C = num_chunks(N, SERIAL_BELOW)
@@ -737,19 +780,22 @@ def _boundary_by_buckets(
     # the buckets each chunk of simplices puts occurrences into lie between
     # its smallest first vertex and its largest second one (the rows are
     # sorted): a narrow band when the numbering is spatially coherent
+    # SAFETY: Every chunk writes its entry of both lists in `bands`, and a
+    # single chunk's are set directly, before they are read; `C` comes from the
+    # same arguments as the loops'. No chunk is empty, so it has a row `lo`.
     var band_lo = List[Int](unsafe_uninit_length=C)
     var band_hi = List[Int](unsafe_uninit_length=C)
     var blp = band_lo.unsafe_ptr()
     var bhp = band_hi.unsafe_ptr()
 
     def bands(chunk: Int, lo: Int, hi: Int) {sp, blp, bhp, K}:
-        var a = Int(sp[unsafe_offset=lo * K])
-        var b = Int(sp[unsafe_offset=lo * K + 1])
+        var a = Int(sp.unsafe_offset(lo * K)[])
+        var b = Int(sp.unsafe_offset(lo * K + 1)[])
         for r in range(lo + 1, hi):
-            a = min(a, Int(sp[unsafe_offset=r * K]))
-            b = max(b, Int(sp[unsafe_offset=r * K + 1]))
-        blp[unsafe_offset=chunk] = a
-        bhp[unsafe_offset=chunk] = b + 1
+            a = min(a, Int(sp.unsafe_offset(r * K)[]))
+            b = max(b, Int(sp.unsafe_offset(r * K + 1)[]))
+        blp.unsafe_offset(chunk)[] = a
+        bhp.unsafe_offset(chunk)[] = b + 1
 
     if C > 1:
         parallel_ranges(N, SERIAL_BELOW, bands)
@@ -758,26 +804,34 @@ def _boundary_by_buckets(
         band_hi[0] = V
     # occurrences per (chunk of simplices, first vertex in its band); the
     # counter of chunk c's bucket v is at band_base[c] + v
+    # SAFETY: The loop below writes all `C` entries.
     var band_base = List[Int](unsafe_uninit_length=C)
     var total_band = 0
     for c in range(C):
         band_base[c] = total_band - band_lo[c]
         total_band += band_hi[c] - band_lo[c]
+    # SAFETY: `count` zeroes its chunk's whole band before adding to it, and
+    # every chunk runs, so no counter is read uninitialized. The bands are
+    # disjoint in `counts`. The first two entries of a chunk's rows, which are
+    # increasing, lie in its band.
     var counts = List[Int](unsafe_uninit_length=total_band)
     var cp = counts.unsafe_ptr()
     var bbp = band_base.unsafe_ptr()
 
     def count(chunk: Int, lo: Int, hi: Int) {sp, cp, blp, bhp, bbp, K}:
-        var base = bbp[unsafe_offset=chunk]
-        for v in range(blp[unsafe_offset=chunk], bhp[unsafe_offset=chunk]):
-            cp[unsafe_offset=base + v] = 0
+        var base = bbp.unsafe_offset(chunk)[]
+        for v in range(blp.unsafe_offset(chunk)[], bhp.unsafe_offset(chunk)[]):
+            cp.unsafe_offset(base + v)[] = 0
         for r in range(lo, hi):
-            cp[unsafe_offset=base + Int(sp[unsafe_offset=r * K])] += K - 1
-            cp[unsafe_offset=base + Int(sp[unsafe_offset=r * K + 1])] += 1
+            cp.unsafe_offset(base + Int(sp.unsafe_offset(r * K)[]))[] += K - 1
+            cp.unsafe_offset(base + Int(sp.unsafe_offset(r * K + 1)[]))[] += 1
 
     parallel_ranges(N, SERIAL_BELOW, count)
     # bucket v holds occurrences start[v]:start[v + 1]; within it, chunk c
     # writes from start[v] + counts[band_base[c] + v] on
+    # SAFETY: `start` has `V + 1` entries and `v < V`. A chunk of `totals`
+    # touches only the counters and the entry `v + 1` of its own buckets `v`,
+    # and only those inside chunk `c`'s band.
     var start = List[Int](length=V + 1, fill=0)
     var stp = start.unsafe_ptr()
 
@@ -785,27 +839,32 @@ def _boundary_by_buckets(
         for v in range(lo, hi):
             var t = 0
             for c in range(C):
-                if blp[unsafe_offset=c] <= v < bhp[unsafe_offset=c]:
-                    var at = bbp[unsafe_offset=c] + v
-                    var x = cp[unsafe_offset=at]
-                    cp[unsafe_offset=at] = t
+                if blp.unsafe_offset(c)[] <= v < bhp.unsafe_offset(c)[]:
+                    var at = bbp.unsafe_offset(c)[] + v
+                    var x = cp.unsafe_offset(at)[]
+                    cp.unsafe_offset(at)[] = t
                     t += x
-            stp[unsafe_offset=v + 1] = t
+            stp.unsafe_offset(v + 1)[] = t
 
     parallel_ranges(V, 65536, totals)
     for v in range(V):
-        stp[unsafe_offset=v + 1] += stp[unsafe_offset=v]
+        stp.unsafe_offset(v + 1)[] += stp.unsafe_offset(v)[]
+    # SAFETY: The counts give each of the `M` occurrences a place of its own,
+    # so `scatter` writes every entry of `occ` before it is read, and no two
+    # chunks write the same one. Each chunk updates only its own band of
+    # counters. `occ`, `counts`, and `start` are kept past the last use of the
+    # pointers without an origin.
     var occ = List[Int](unsafe_uninit_length=M)
-    var op = occ.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
+    var op = occ.unsafe_ptr().unsafe_origin_cast[MutUnsafeUntrackedOrigin]()
 
-    var ppi = parity.unsafe_ptr().unsafe_origin_cast[ImmUntrackedOrigin]()
-    var cpm = cp.unsafe_origin_cast[MutUntrackedOrigin]()
-    var stpm = stp.unsafe_origin_cast[MutUntrackedOrigin]()
+    var ppi = parity.unsafe_ptr().unsafe_origin_cast[ImmUnsafeUntrackedOrigin]()
+    var cpm = cp.unsafe_origin_cast[MutUnsafeUntrackedOrigin]()
+    var stpm = stp.unsafe_origin_cast[MutUnsafeUntrackedOrigin]()
 
     def scatter(
         chunk: Int, lo: Int, hi: Int
     ) {sp, pp, ppi, cp, cpm, stp, stpm, op, bbp, K, sh, bV, kE, packed}:
-        var base = bbp[unsafe_offset=chunk]
+        var base = bbp.unsafe_offset(chunk)[]
         if packed and K == 3:
             _scatter_packed[3](sp, ppi, cpm, stpm, op, base, lo, hi, sh, bV, kE)
             return
@@ -817,9 +876,9 @@ def _boundary_by_buckets(
             return
         for r in range(lo, hi):
             for i in range(K):
-                var v = Int(sp[unsafe_offset=r * K + (1 if i == 0 else 0)])
-                var at = stp[unsafe_offset=v] + cp[unsafe_offset=base + v]
-                cp[unsafe_offset=base + v] = cp[unsafe_offset=base + v] + 1
+                var v = Int(sp.unsafe_offset(r * K + (1 if i == 0 else 0))[])
+                var at = stp.unsafe_offset(v)[] + cp.unsafe_offset(base + v)[]
+                cp.unsafe_offset(base + v)[] = cp.unsafe_offset(base + v)[] + 1
                 var e = (r << sh) | i
                 if packed:
                     # the face's entries after its first, then e, then
@@ -827,10 +886,12 @@ def _boundary_by_buckets(
                     var key = 0
                     for j in range(2 if i == 0 else 1, K):
                         if j != i:
-                            key = (key << bV) | Int(sp[unsafe_offset=r * K + j])
-                    var odd = (Int(pp[unsafe_offset=r]) + i) & 1
+                            key = (key << bV) | Int(
+                                sp.unsafe_offset(r * K + j)[]
+                            )
+                    var odd = (Int(pp.unsafe_offset(r)[]) + i) & 1
                     e = (key << kE) | (e << 1) | odd
-                op[unsafe_offset=at] = e
+                op.unsafe_offset(at)[] = e
 
     parallel_ranges(N, SERIAL_BELOW, scatter)
     _ = counts^
@@ -842,10 +903,16 @@ def _boundary_by_buckets(
     var blocks = List[Int](length=C + 1, fill=V)
     blocks[0] = 0
     var c = 1
+    # SAFETY: `start` has `V + 1` entries.
     for v in range(V):
-        while c < C and stp[unsafe_offset=v] * C >= c * M:
+        while c < C and stp.unsafe_offset(v)[] * C >= c * M:
             blocks[c] = v
             c += 1
+    # SAFETY: `blocks` has `C + 1` increasing entries, and the loop runs one
+    # chunk for each `b < C`, so chunks sort disjoint buckets, whose places in
+    # `occ` are disjoint. `distinct` has `V + 1` entries, and entry `v + 1` is
+    # written only with bucket `v`. `tmp` has the room that both sorts ask for
+    # and is kept until the block is done.
     var bp = blocks.unsafe_ptr()
     # sort each bucket and count its distinct faces
     var distinct = List[Int](length=V + 1, fill=0)
@@ -856,17 +923,19 @@ def _boundary_by_buckets(
     ) {sp, stp, op, bp, dsp, K, sh, kE, packed}:
         for b in range(lo, hi):
             var widest = 0
-            for v in range(bp[unsafe_offset=b], bp[unsafe_offset=b + 1]):
+            for v in range(bp.unsafe_offset(b)[], bp.unsafe_offset(b + 1)[]):
                 widest = max(
-                    widest, stp[unsafe_offset=v + 1] - stp[unsafe_offset=v]
+                    widest, stp.unsafe_offset(v + 1)[] - stp.unsafe_offset(v)[]
                 )
             var tmp = List[Int](
                 length=max(widest // 2 + 1, 2 * _RANK_SORT_TO), fill=0
             )
-            var tp = tmp.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
-            for v in range(bp[unsafe_offset=b], bp[unsafe_offset=b + 1]):
-                var a = stp[unsafe_offset=v]
-                var e = stp[unsafe_offset=v + 1]
+            var tp = tmp.unsafe_ptr().unsafe_origin_cast[
+                MutUnsafeUntrackedOrigin
+            ]()
+            for v in range(bp.unsafe_offset(b)[], bp.unsafe_offset(b + 1)[]):
+                var a = stp.unsafe_offset(v)[]
+                var e = stp.unsafe_offset(v + 1)[]
                 var n = 0
                 if packed:
                     # a bucket's keys arrive in increasing order of their
@@ -878,26 +947,27 @@ def _boundary_by_buckets(
                     # the faces from them
                     var prev = -1
                     for t in range(a, e):
-                        var key = op[unsafe_offset=t]
+                        var key = op.unsafe_offset(t)[]
                         if t == a or (key >> kE) != prev:
-                            op[unsafe_offset=t] = key | _NEW_FACE
+                            op.unsafe_offset(t)[] = key | _NEW_FACE
                             n += 1
                         prev = key >> kE
                 else:
                     _sort_occurrences(sp, K, sh, op, a, e, tp)
                     var prev = -1
                     for t in range(a, e):
-                        var occ_e = op[unsafe_offset=t]
+                        var occ_e = op.unsafe_offset(t)[]
                         if t == a or not _same_face(sp, K, sh, prev, occ_e):
-                            op[unsafe_offset=t] = occ_e | _NEW_FACE
+                            op.unsafe_offset(t)[] = occ_e | _NEW_FACE
                             n += 1
                         prev = occ_e
-                dsp[unsafe_offset=v + 1] = n
+                dsp.unsafe_offset(v + 1)[] = n
             _ = tmp^
 
     parallel_ranges(C, 0, sort_buckets)
+    # SAFETY: `distinct` has `V + 1` entries.
     for v in range(V):
-        dsp[unsafe_offset=v + 1] += dsp[unsafe_offset=v]
+        dsp.unsafe_offset(v + 1)[] += dsp.unsafe_offset(v)[]
     var F = distinct[V]
 
     # the unique faces, the boundary (one row per run), and d. A sorted
@@ -907,12 +977,20 @@ def _boundary_by_buckets(
     # entry i at r * K + K - 1 - i, in increasing face index.
     # every entry is written in the parallel loops below, which then also
     # touch the pages first
+    # SAFETY: `runs` writes every entry before any is read: the bucket counts
+    # add up to `F` faces, so each `f < F` gets its row of `faces` and its row
+    # pointer, and each of the `M` occurrences `t` its column, its value, and
+    # its place `r * K + K - 1 - i` in `d_indices`. Buckets own disjoint faces
+    # and occurrences, so no two chunks write the same entry.
     var faces = IntArray(unsafe_uninit_shape=[F, fw])
     var fp = faces.unsafe_ptr()
     var b_indptr = List[Int](unsafe_uninit_length=F + 1)
     b_indptr[F] = M
     var b_indices = List[Int](unsafe_uninit_length=M)
     var b_data = List[Float64](unsafe_uninit_length=M)
+    # SAFETY: `rows` writes the first `N` entries of `d_indptr` and all of
+    # `d_data` before they are read, and its last chunk entry `N`; see above
+    # for `d_indices`.
     var d_indptr = List[Int](unsafe_uninit_length=N + 1)
     var d_indices = List[Int](unsafe_uninit_length=M)
     var d_data = List[Float64](unsafe_uninit_length=M)
@@ -924,12 +1002,14 @@ def _boundary_by_buckets(
     var unrolled = packed and 2 <= K <= 4
     var ddv = d_data.unsafe_ptr()
 
-    var fpm = fp.unsafe_origin_cast[MutUntrackedOrigin]()
-    var bipm = bip.unsafe_origin_cast[MutUntrackedOrigin]()
-    var bixm = bix.unsafe_origin_cast[MutUntrackedOrigin]()
-    var bdvm = bdv.unsafe_origin_cast[MutUntrackedOrigin]()
-    var dixm = dix.unsafe_origin_cast[MutUntrackedOrigin]()
-    var dspm = dsp.unsafe_origin_cast[MutUntrackedOrigin]()
+    # SAFETY: These lists, `start`, and `distinct` are used again or kept after
+    # the loop, so the pointers without an origin stay valid.
+    var fpm = fp.unsafe_origin_cast[MutUnsafeUntrackedOrigin]()
+    var bipm = bip.unsafe_origin_cast[MutUnsafeUntrackedOrigin]()
+    var bixm = bix.unsafe_origin_cast[MutUnsafeUntrackedOrigin]()
+    var bdvm = bdv.unsafe_origin_cast[MutUnsafeUntrackedOrigin]()
+    var dixm = dix.unsafe_origin_cast[MutUnsafeUntrackedOrigin]()
+    var dspm = dsp.unsafe_origin_cast[MutUnsafeUntrackedOrigin]()
 
     def runs(
         chunk: Int, lo: Int, hi: Int
@@ -962,57 +1042,93 @@ def _boundary_by_buckets(
         packed,
     }:
         if unrolled:
-            var v0 = bp[unsafe_offset=lo]
-            var v1 = bp[unsafe_offset=hi]
-            if K == 3:
-                _runs_packed[3](
-                    op, stpm, dspm, fpm, bipm, bixm, bdvm, dixm, v0, v1, bV, kE
-                )
-            elif K == 4:
-                _runs_packed[4](
-                    op, stpm, dspm, fpm, bipm, bixm, bdvm, dixm, v0, v1, bV, kE
-                )
-            else:
-                _runs_packed[2](
-                    op, stpm, dspm, fpm, bipm, bixm, bdvm, dixm, v0, v1, bV, kE
-                )
+            var v0 = bp.unsafe_offset(lo)[]
+            var v1 = bp.unsafe_offset(hi)[]
+            match K:
+                case 3:
+                    _runs_packed[3](
+                        op,
+                        stpm,
+                        dspm,
+                        fpm,
+                        bipm,
+                        bixm,
+                        bdvm,
+                        dixm,
+                        v0,
+                        v1,
+                        bV,
+                        kE,
+                    )
+                case 4:
+                    _runs_packed[4](
+                        op,
+                        stpm,
+                        dspm,
+                        fpm,
+                        bipm,
+                        bixm,
+                        bdvm,
+                        dixm,
+                        v0,
+                        v1,
+                        bV,
+                        kE,
+                    )
+                case _:
+                    _runs_packed[2](
+                        op,
+                        stpm,
+                        dspm,
+                        fpm,
+                        bipm,
+                        bixm,
+                        bdvm,
+                        dixm,
+                        v0,
+                        v1,
+                        bV,
+                        kE,
+                    )
             return
         for b in range(lo, hi):
-            for v in range(bp[unsafe_offset=b], bp[unsafe_offset=b + 1]):
-                var f = dsp[unsafe_offset=v] - 1
-                for t in range(stp[unsafe_offset=v], stp[unsafe_offset=v + 1]):
-                    var x = op[unsafe_offset=t]
+            for v in range(bp.unsafe_offset(b)[], bp.unsafe_offset(b + 1)[]):
+                var f = dsp.unsafe_offset(v)[] - 1
+                for t in range(
+                    stp.unsafe_offset(v)[], stp.unsafe_offset(v + 1)[]
+                ):
+                    var x = op.unsafe_offset(t)[]
                     var key = x & (_NEW_FACE - 1)
                     var occ_e = (key & e_mask) >> 1 if packed else key
                     if x != key:
                         f += 1
-                        fp[unsafe_offset=f * fw] = Scalar[DType.int](v)
+                        fp.unsafe_offset(f * fw)[] = Scalar[.int](v)
                         if packed:
                             # the face's entries after the first, bV bits
                             # each, the last lowest
                             var rest = key >> kE
                             for j in range(fw - 1, 0, -1):
-                                fp[unsafe_offset=f * fw + j] = Scalar[
+                                fp.unsafe_offset(f * fw + j)[] = Scalar[
                                     DType.int
                                 ](rest & ((1 << bV) - 1))
                                 rest >>= bV
                         else:
                             for j in range(1, fw):
-                                fp[unsafe_offset=f * fw + j] = Scalar[
+                                fp.unsafe_offset(f * fw + j)[] = Scalar[
                                     DType.int
                                 ](_face_entry(sp, K, sh, occ_e, j))
-                        bip[unsafe_offset=f] = t
+                        bip.unsafe_offset(f)[] = t
                     var r = occ_e >> sh
                     var i = occ_e & ((1 << sh) - 1)
                     var odd = (
                         key
-                        & 1 if packed else (Int(pp[unsafe_offset=r]) + i)
+                        & 1 if packed else (Int(pp.unsafe_offset(r)[]) + i)
                         & 1
                     )
                     var sign = Float64(1 - 2 * odd)
-                    bix[unsafe_offset=t] = r
-                    bdv[unsafe_offset=t] = sign
-                    dix[unsafe_offset=r * K + K - 1 - i] = f
+                    bix.unsafe_offset(t)[] = r
+                    bdv.unsafe_offset(t)[] = sign
+                    dix.unsafe_offset(r * K + K - 1 - i)[] = f
 
     parallel_ranges(C, 0, runs)
     _ = occ^
@@ -1022,27 +1138,31 @@ def _boundary_by_buckets(
 
     # d's values in simplex order: the face without entry i has sign
     # (-1)^i, times the simplex's orientation
-    var ppr = parity.unsafe_ptr().unsafe_origin_cast[ImmUntrackedOrigin]()
-    var dipm = dip.unsafe_origin_cast[MutUntrackedOrigin]()
-    var ddvm = ddv.unsafe_origin_cast[MutUntrackedOrigin]()
+    # SAFETY: `parity` has an entry for each of the `N` simplices. `d_indptr`
+    # and `d_data` have `N + 1` and `N * K`, are moved only after the loop, and
+    # get from a chunk only the entries of its own rows.
+    var ppr = parity.unsafe_ptr().unsafe_origin_cast[ImmUnsafeUntrackedOrigin]()
+    var dipm = dip.unsafe_origin_cast[MutUnsafeUntrackedOrigin]()
+    var ddvm = ddv.unsafe_origin_cast[MutUnsafeUntrackedOrigin]()
 
     def rows(chunk: Int, lo: Int, hi: Int) {ppr, dipm, ddvm, K, N}:
-        if K == 3:
-            _d_rows[3](ppr, dipm, ddvm, lo, hi)
-        elif K == 4:
-            _d_rows[4](ppr, dipm, ddvm, lo, hi)
-        elif K == 2:
-            _d_rows[2](ppr, dipm, ddvm, lo, hi)
-        else:
-            for r in range(lo, hi):
-                var o = Float64(1 - 2 * Int(ppr[unsafe_offset=r]))
-                dipm[unsafe_offset=r] = r * K
-                for i in range(K):
-                    ddvm[unsafe_offset=r * K + K - 1 - i] = (
-                        o if i % 2 == 0 else -o
-                    )
+        match K:
+            case 3:
+                _d_rows[3](ppr, dipm, ddvm, lo, hi)
+            case 4:
+                _d_rows[4](ppr, dipm, ddvm, lo, hi)
+            case 2:
+                _d_rows[2](ppr, dipm, ddvm, lo, hi)
+            case _:
+                for r in range(lo, hi):
+                    var o = Float64(1 - 2 * Int(ppr.unsafe_offset(r)[]))
+                    dipm.unsafe_offset(r)[] = r * K
+                    for i in range(K):
+                        ddvm.unsafe_offset(r * K + K - 1 - i)[] = (
+                            o if i % 2 == 0 else -o
+                        )
         if hi == N:
-            dipm[unsafe_offset=N] = N * K
+            dipm.unsafe_offset(N)[] = N * K
 
     parallel_ranges(N, SERIAL_BELOW, rows)
     # canonical by construction: sorted columns, no duplicates
@@ -1060,6 +1180,7 @@ def _boundary_by_buckets(
 def _row_string(a: IntArray, i: Int) -> String:
     var out = String("[")
     var c = cols_of(a)
+    # SAFETY: The caller passes a row of `a`, which has `c` entries.
     for j in range(c):
         if j > 0:
             out += ", "
@@ -1112,12 +1233,8 @@ def _require_pseudomanifold(
         var count = boundary.indptr[f + 1] - boundary.indptr[f]
         if count > 2:
             raise Error(
-                who,
-                ": not a pseudomanifold: the face ",
-                _row_string(faces, f),
-                " is shared by ",
-                count,
-                " elements",
+                t"{who}: not a pseudomanifold: the face {_row_string(faces, f)}"
+                t" is shared by {count} elements"
             )
 
 
@@ -1134,9 +1251,9 @@ def require_coherent_orientation(
         who: The caller, named in the error message.
 
     Raises:
-        If a face is shared by three or more elements, or two elements
-        induce the same orientation on their shared face (the message says
-        whether the mesh is orientable at all).
+        Error: If a face is shared by three or more elements, or two elements
+            induce the same orientation on their shared face (the message says
+            whether the mesh is orientable at all).
     """
     # one parallel pass: each chunk's first face with three or more
     # elements, and its first face two elements orient the same way
@@ -1145,6 +1262,9 @@ def require_coherent_orientation(
     var chunks = num_chunks(F, SERIAL_BELOW)
     var crowded = List[Int](length=chunks, fill=-1)
     var same = List[Int](length=chunks, fill=-1)
+    # SAFETY: `boundary` has `F` rows and a valid row pointer for each, so
+    # `a + 1` is an entry of `data` when `count == 2`. `crowded` and `same`
+    # have one entry per chunk of the loop, and each chunk writes only its own.
     var ip = boundary.indptr.unsafe_ptr()
     var dp = boundary.data.unsafe_ptr()
     var cp = crowded.unsafe_ptr()
@@ -1152,17 +1272,17 @@ def require_coherent_orientation(
 
     def faces_of_chunk(chunk: Int, lo: Int, hi: Int) {ip, dp, cp, sp}:
         for f in range(lo, hi):
-            var a = ip[unsafe_offset=f]
-            var count = ip[unsafe_offset=f + 1] - a
+            var a = ip.unsafe_offset(f)[]
+            var count = ip.unsafe_offset(f + 1)[] - a
             if count > 2:
-                cp[unsafe_offset=chunk] = f
+                cp.unsafe_offset(chunk)[] = f
                 return
             if (
                 count == 2
-                and sp[unsafe_offset=chunk] < 0
-                and dp[unsafe_offset=a] + dp[unsafe_offset=a + 1] != 0
+                and sp.unsafe_offset(chunk)[] < 0
+                and dp.unsafe_offset(a)[] + dp.unsafe_offset(a + 1)[] != 0
             ):
-                sp[unsafe_offset=chunk] = f
+                sp.unsafe_offset(chunk)[] = f
 
     parallel_ranges(F, SERIAL_BELOW, faces_of_chunk)
     for c in range(chunks):
@@ -1177,24 +1297,14 @@ def require_coherent_orientation(
         var u = boundary.indices[lo + 1]
         if not _element_signs(boundary, coboundary):
             raise Error(
-                who,
-                ": the mesh is not orientable (elements ",
-                t,
-                " and ",
-                u,
-                " induce the same orientation on their face ",
-                _row_string(faces, f),
-                ")",
+                t"{who}: the mesh is not orientable (elements {t} and {u}"
+                t" induce the same orientation on their face"
+                t" {_row_string(faces, f)})"
             )
         raise Error(
-            who,
-            ": elements ",
-            t,
-            " and ",
-            u,
-            " induce the same orientation on their face ",
-            _row_string(faces, f),
-            "; orient_coherently(mesh) reorients the elements",
+            t"{who}: elements {t} and {u} induce the same orientation on their"
+            t" face {_row_string(faces, f)}; orient_coherently(mesh) reorients"
+            t" the elements"
         )
 
 
@@ -1221,8 +1331,8 @@ def coherent_orientation(elements: IntArray) raises -> Optional[List[Int]]:
         All ones for points (n = 0).
 
     Raises:
-        If an element repeats a vertex, two elements have the same
-        vertices, or a face is shared by three or more elements.
+        Error: If an element repeats a vertex, two elements have the same
+            vertices, or a face is shared by three or more elements.
     """
     var N = rows_of(elements)
     if cols_of(elements) < 2:

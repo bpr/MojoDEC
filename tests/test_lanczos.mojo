@@ -4,27 +4,23 @@ from std.testing import (
     TestSuite,
     assert_almost_equal,
     assert_equal,
-    assert_raises,
     assert_true,
 )
 
 from mojodec import (
     MatrixOp,
     PRIMAL,
-    SimplicialComplex,
     TypedComplex,
     eigsh,
     kuhn_grid,
     whitney_innerproduct,
 )
-from molina.diagonal import DiagonalOperator
-from molina.sparse import CSRMatrix
-from mojodec.core.utils import RealArray, dot, fget, real_vector
-from mojodec.routines.linalg import eigh_generalized
+from mojodec.core.utils import RealArray
 
 
 def _worst(eta: RealArray) -> Float64:
     var w: Float64 = 0
+    # SAFETY: The loop runs over the array's own size.
     for i in range(eta.size):
         w = max(w, eta.unsafe_get(i))
     return w
@@ -53,6 +49,8 @@ def test_typed_cavity() raises:
     assert_true(_worst(eig.residuals(K, M)) < 1e-13)
     for i in range(4):
         # the Neumann field's spectrum: pi^2 (1, 1, 2, 4) on a coarse grid
+        # SAFETY: `eigsh` returns as many eigenvalues as it is asked for, 4 and
+        # 2.
         assert_true(eig.values.unsafe_get(i) > 9.0)
         assert_almost_equal(
             eig.values.unsafe_get(i),

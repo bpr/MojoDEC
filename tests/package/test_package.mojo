@@ -1,6 +1,5 @@
-# Smoke test for the packaged MojoDEC (run by conda.recipe/recipe.yaml):
-# imports the installed mojodec.mojoc (with molina.mojoc),
-# builds a small complex, and checks its counts and that d d = 0.
+# Smoke test for the published package (docs/publishing.md): builds a small
+# complex with the installed mojodec, and checks its counts and that d d = 0.
 
 from std.testing import assert_equal
 

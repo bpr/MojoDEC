@@ -51,7 +51,7 @@ def betti_numbers(cc: ChainComplex) raises -> List[Int]:
         `b_0, ..., b_n`; their alternating sum is the Euler characteristic.
 
     Raises:
-        If an operator entry is not an integer.
+        Error: If an operator entry is not an integer.
     """
     var keep = List[List[Bool]]()
     for k in range(cc.complex_dimension() + 1):
@@ -71,8 +71,8 @@ def betti_numbers(cc: ChainComplex, cells: CellSet) raises -> List[Int]:
         `b_0, ..., b_n` of the subcomplex, n the dimension of `cc`.
 
     Raises:
-        If `cells` does not belong to `cc` or is not closed, or an operator
-        entry is not an integer.
+        Error: If `cells` does not belong to `cc` or is not closed, or an
+            operator entry is not an integer.
     """
     _require_subcomplex(cc, cells, "betti_numbers")
     var keep = List[List[Bool]]()
@@ -96,8 +96,8 @@ def relative_betti_numbers(cc: ChainComplex, sub: CellSet) raises -> List[Int]:
         `b_0, ..., b_n` of the pair.
 
     Raises:
-        If `sub` does not belong to `cc` or is not closed, or an operator
-        entry is not an integer.
+        Error: If `sub` does not belong to `cc` or is not closed, or an operator
+            entry is not an integer.
     """
     _require_subcomplex(cc, sub, "relative_betti_numbers")
     var keep = List[List[Bool]]()
@@ -129,7 +129,7 @@ def non_manifold_cells(cc: ChainComplex) raises -> CellSet:
         lower-dimensional piece. Empty for a homology manifold.
 
     Raises:
-        If an operator entry is not an integer.
+        Error: If an operator entry is not an integer.
     """
     var n = cc.complex_dimension()
     var out = CellSet.empty(cc)
@@ -165,8 +165,8 @@ def _require_subcomplex(cc: ChainComplex, cells: CellSet, who: String) raises:
     cells.check_complex(cc)
     if closure_of(cc, cells) != cells:
         raise Error(
-            who,
-            ": the cells are not a subcomplex (a face of a cell is missing)",
+            t"{who}: the cells are not a subcomplex (a face of a cell is"
+            t" missing)"
         )
 
 
@@ -239,8 +239,7 @@ def _rank_mod_p(
             var x = d.data[q]
             if x != floor(x) or abs(x) >= Float64(p):
                 raise Error(
-                    "betti_numbers: boundary entries must be integers, got ",
-                    x,
+                    t"betti_numbers: boundary entries must be integers, got {x}"
                 )
             var v = Int(x) % p
             if v < 0:

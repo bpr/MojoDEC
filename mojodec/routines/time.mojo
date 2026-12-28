@@ -95,29 +95,20 @@ struct Leapfrog(Movable):
             dt: The time step, positive and below the stability limit.
 
         Raises:
-            If the shapes do not match, a mass entry is not positive and
-            finite, or `dt` is not positive or not below the stability
-            limit (the message gives the limit).
+            Error: If the shapes do not match, a mass entry is not positive and
+                finite, or `dt` is not positive or not below the stability limit
+                (the message gives the limit).
         """
         var nq = len(Mq)
         var np = len(Mp)
         if K.nrows != nq or K.ncols != np:
             raise Error(
-                String(
-                    "Leapfrog: K is ",
-                    K.nrows,
-                    " x ",
-                    K.ncols,
-                    ", expected ",
-                    nq,
-                    " x ",
-                    np,
-                )
+                t"Leapfrog: K is {K.nrows} x {K.ncols}, expected {nq} x {np}"
             )
         _require_positive(Mq, "Mq")
         _require_positive(Mp, "Mp")
         if not (dt > 0) or not isfinite(dt):
-            raise Error(String("Leapfrog: dt must be positive, got ", dt))
+            raise Error(t"Leapfrog: dt must be positive, got {dt}")
         self.dt = dt
         self._A = Mq.inverse() @ K
         self._B = Mp.inverse() @ K.transpose() * -1.0
@@ -131,12 +122,8 @@ struct Leapfrog(Movable):
             self.max_stable_dt = 2 / sqrt(lam)
         if not dt < self.max_stable_dt:
             raise Error(
-                String(
-                    "Leapfrog: dt = ",
-                    dt,
-                    " is not below the stability limit ",
-                    self.max_stable_dt,
-                )
+                t"Leapfrog: dt = {dt} is not below the stability limit"
+                t" {self.max_stable_dt}"
             )
 
     def step(
@@ -150,7 +137,7 @@ struct Leapfrog(Movable):
             steps: The number of steps of `dt`.
 
         Raises:
-            If a field has the wrong length or `steps` is negative.
+            Error: If a field has the wrong length or `steps` is negative.
         """
         if q.size != self._tq.size or p.size != self._tp.size:
             raise Error("Leapfrog.step: field lengths do not match the masses")
@@ -176,7 +163,7 @@ struct Leapfrog(Movable):
             `1/2 q^T Mq q + 1/2 p^T Mp p - dt^2/8 (K^T q)^T Mp^-1 (K^T q)`.
 
         Raises:
-            If a field has the wrong length.
+            Error: If a field has the wrong length.
         """
         var bq = self._B @ q  # -Mp^-1 K^T q
         return (
@@ -193,6 +180,7 @@ struct Leapfrog(Movable):
         var x = real_vector(n)
         # a fixed, irregular start, not orthogonal to any mode in practice
         var s: UInt64 = 0x9E3779B97F4A7C15
+        # SAFETY: `x` and `y` have `n` entries.
         for i in range(n):
             s = s * 6364136223846793005 + 1442695040888963407
             x.unsafe_set(i, Float64((s >> 11) & 0xFFFFF) / 1048576.0 + 0.5)
@@ -206,6 +194,7 @@ struct Leapfrog(Movable):
             self._A.matvec_into(self._tp, y)
             # y = -A B x
             var new = -self._mq.inner_product(x, y) / nx
+            # SAFETY: `x` and `y` have `n` entries.
             for i in range(n):
                 x.unsafe_set(i, -y.unsafe_get(i) / sqrt(nx))
             if abs(new - lam) <= 1e-13 * abs(new):
@@ -258,7 +247,8 @@ struct TypedLeapfrog[n: Int, kq: Int, pq: Bool, kp: Int, pp: Bool](Movable):
             dt: The time step.
 
         Raises:
-            If the operators are on different complexes, or as `Leapfrog`.
+            Error: If the operators are on different complexes, or as
+                `Leapfrog`.
         """
         comptime assert oq == Self.n - Self.kq and opq == (
             not Self.pq
@@ -268,10 +258,14 @@ struct TypedLeapfrog[n: Int, kq: Int, pq: Bool, kp: Int, pp: Bool](Movable):
         ), "TypedLeapfrog: Mp must map p to the dual kind"
         var complex = Mq.complex
         for c in [Mp.complex, K.complex]:
-            if not complex:
+            guard case .some(shared) = complex else:
                 complex = c
-            elif c and not c.value().is_same(complex.value()):
-                raise Error("TypedLeapfrog: operators on different complexes")
+                continue
+            if case .some(other) = c:
+                if not other.is_same(shared):
+                    raise Error(
+                        "TypedLeapfrog: operators on different complexes"
+                    )
         self.core = Leapfrog(Mq.diag, Mp.diag, K.mat, dt)
         self.complex = complex^
 
@@ -289,8 +283,8 @@ struct TypedLeapfrog[n: Int, kq: Int, pq: Bool, kp: Int, pp: Bool](Movable):
             steps: The number of steps of `dt`.
 
         Raises:
-            If a field is on another complex than the operators, or as
-            `Leapfrog.step`.
+            Error: If a field is on another complex than the operators, or as
+                `Leapfrog.step`.
         """
         self._check(q.complex)
         self._check(p.complex)
@@ -311,7 +305,7 @@ struct TypedLeapfrog[n: Int, kq: Int, pq: Bool, kp: Int, pp: Bool](Movable):
             See `Leapfrog.energy`.
 
         Raises:
-            If a field is on another complex than the operators.
+            Error: If a field is on another complex than the operators.
         """
         self._check(q.complex)
         self._check(p.complex)
@@ -334,8 +328,9 @@ struct TypedLeapfrog[n: Int, kq: Int, pq: Bool, kp: Int, pp: Bool](Movable):
         return self.core.max_stable_dt
 
     def _check(self, c: SimplicialComplex) raises:
-        if self.complex and not self.complex.value().is_same(c):
-            raise Error("TypedLeapfrog: field on another complex")
+        if case .some(complex) = self.complex:
+            if not complex.is_same(c):
+                raise Error("TypedLeapfrog: field on another complex")
 
 
 def _require_positive(
@@ -345,19 +340,8 @@ def _require_positive(
         var m = M.values[i]
         if not (m > 0) or not isfinite(m):
             raise Error(
-                String(
-                    who,
-                    ": ",
-                    name,
-                    "[",
-                    i,
-                    "] = ",
-                    m,
-                    (
-                        "; masses must be positive (a Hodge star on a mesh that"
-                        " is not well-centered can be negative)"
-                    ),
-                )
+                t"{who}: {name}[{i}] = {m}; masses must be positive (a Hodge"
+                t" star on a mesh that is not well-centered can be negative)"
             )
 
 
@@ -421,12 +405,13 @@ struct StepSolver(Equatable, ImplicitlyCopyable, Writable):
         Args:
             writer: The destination.
         """
-        if self == Self.CHOLESKY:
-            writer.write("sparse Cholesky")
-        elif self == Self.CG:
-            writer.write("CG")
-        else:
-            writer.write("auto")
+        match self:
+            case Self.CHOLESKY:
+                writer.write("sparse Cholesky")
+            case Self.CG:
+                writer.write("CG")
+            case _:
+                writer.write("auto")
 
 
 comptime _FACTOR_FILL = 24
@@ -503,6 +488,7 @@ struct _Guess(Movable):
         if not (nn > 1e-16 * xSx) or not isfinite(nn):
             return  # nothing new (or a breakdown): keep the basis
         var s = 1 / sqrt(nn)
+        # SAFETY: `Sw = S w` has the size of `w`.
         for i in range(w.size):
             w.unsafe_set(i, s * w.unsafe_get(i))
             Sw.unsafe_set(i, s * Sw.unsafe_get(i))
@@ -584,39 +570,24 @@ struct ImplicitMidpoint(Movable):
                 small), `StepSolver.CHOLESKY`, or `StepSolver.CG`.
 
         Raises:
-            If the shapes do not match, an entry of `Mp` is not positive
-            and finite, `Mq` is not symmetric (or, factored, not positive
-            definite), or `dt` or `rtol` is not positive.
+            Error: If the shapes do not match, an entry of `Mp` is not positive
+                and finite, `Mq` is not symmetric (or, factored, not positive
+                definite), or `dt` or `rtol` is not positive.
         """
         var nq = Mq.nrows
         var np = len(Mp)
         if Mq.ncols != nq or K.nrows != nq or K.ncols != np:
             raise Error(
-                String(
-                    "ImplicitMidpoint: Mq is ",
-                    Mq.nrows,
-                    " x ",
-                    Mq.ncols,
-                    " and K ",
-                    K.nrows,
-                    " x ",
-                    K.ncols,
-                    "; expected Mq square and K ",
-                    nq,
-                    " x ",
-                    np,
-                )
+                t"ImplicitMidpoint: Mq is {Mq.nrows} x {Mq.ncols} and K"
+                t" {K.nrows} x {K.ncols}; expected Mq square and K {nq} x {np}"
             )
         _require_positive(Mp, "Mp", "ImplicitMidpoint")
         if not (dt > 0) or not isfinite(dt):
-            raise Error(
-                String("ImplicitMidpoint: dt must be positive, got ", dt)
-            )
+            raise Error(t"ImplicitMidpoint: dt must be positive, got {dt}")
         if not (rtol > 0):
             raise Error("ImplicitMidpoint: rtol must be positive")
         self.dt = dt
         self.rtol = rtol
-        self.solver = solver
         self.last_iterations = 0
         self._B = Mp.inverse() @ K.transpose()
         self._S = Mq + (K @ self._B) * (dt * dt / 4)
@@ -655,8 +626,8 @@ struct ImplicitMidpoint(Movable):
                 small), `StepSolver.CHOLESKY`, or `StepSolver.CG`.
 
         Raises:
-            As the overload with a general `Mq`, or if an entry of `Mq`
-            is not positive and finite.
+            Error: As the overload with a general `Mq`, or if an entry of `Mq`
+                is not positive and finite.
         """
         _require_positive(Mq, "Mq", "ImplicitMidpoint")
         self = Self(Mq.to_csr(), Mp, K, dt, rtol, solver=solver)
@@ -672,8 +643,8 @@ struct ImplicitMidpoint(Movable):
             steps: The number of steps of `dt`.
 
         Raises:
-            If a field has the wrong length, `steps` is negative, or CG
-            does not converge.
+            Error: If a field has the wrong length, `steps` is negative, or CG
+                does not converge.
         """
         if q.size != self._mq.nrows or p.size != len(self._mp):
             raise Error(
@@ -687,6 +658,7 @@ struct ImplicitMidpoint(Movable):
             var w = p.copy()
             axpy(-h, self._B @ q, w)
             var rhs = self._K @ w
+            # SAFETY: `i` is below `rhs.size`.
             for i in range(rhs.size):
                 rhs.unsafe_set(i, h * rhs.unsafe_get(i))
             var dq = self._solve(rhs)
@@ -698,8 +670,8 @@ struct ImplicitMidpoint(Movable):
 
     def _solve(mut self, rhs: RealArray) raises -> RealArray:
         """`S^-1 rhs`, by the factor or by CG from Fischer's guess."""
-        if self._F:
-            return self._F.value().solve(rhs)
+        if case .some(ref factor) = self._F:
+            return factor.solve(rhs)
         var res = cg(
             self._S,
             rhs,
@@ -709,12 +681,8 @@ struct ImplicitMidpoint(Movable):
         )
         if not res.converged():
             raise Error(
-                String(
-                    "ImplicitMidpoint.step: CG stopped (",
-                    res.stop,
-                    ") at residual ",
-                    res.residual_norm,
-                )
+                t"ImplicitMidpoint.step: CG stopped ({res.stop}) at residual"
+                t" {res.residual_norm}"
             )
         self.last_iterations = res.iterations
         var dq = res^.take_x()
@@ -732,7 +700,7 @@ struct ImplicitMidpoint(Movable):
             `1/2 q^T Mq q + 1/2 p^T Mp p`.
 
         Raises:
-            If a field has the wrong length.
+            Error: If a field has the wrong length.
         """
         return 0.5 * dot(q, self._mq @ q) + 0.5 * self._mp.inner_product(p, p)
 
@@ -796,32 +764,22 @@ struct CrankNicolson(Movable):
                 small), `StepSolver.CHOLESKY`, or `StepSolver.CG`.
 
         Raises:
-            If the shapes do not match, `M + dt/2 K` is not symmetric or
-            has a zero diagonal entry (or, factored, is not positive
-            definite), or `dt` or `rtol` is not positive.
+            Error: If the shapes do not match, `M + dt/2 K` is not symmetric or
+                has a zero diagonal entry (or, factored, is not positive
+                definite), or `dt` or `rtol` is not positive.
         """
         var n = M.nrows
         if M.ncols != n or K.nrows != n or K.ncols != n:
             raise Error(
-                String(
-                    "CrankNicolson: M is ",
-                    M.nrows,
-                    " x ",
-                    M.ncols,
-                    " and K ",
-                    K.nrows,
-                    " x ",
-                    K.ncols,
-                    "; both must be the same square size",
-                )
+                t"CrankNicolson: M is {M.nrows} x {M.ncols} and K {K.nrows} x"
+                t" {K.ncols}; both must be the same square size"
             )
         if not (dt > 0) or not isfinite(dt):
-            raise Error(String("CrankNicolson: dt must be positive, got ", dt))
+            raise Error(t"CrankNicolson: dt must be positive, got {dt}")
         if not (rtol > 0):
             raise Error("CrankNicolson: rtol must be positive")
         self.dt = dt
         self.rtol = rtol
-        self.solver = solver
         self.last_iterations = 0
         self._A = M + K * (0.5 * dt)
         self._P = jacobi(self._A)
@@ -855,8 +813,8 @@ struct CrankNicolson(Movable):
                 small), `StepSolver.CHOLESKY`, or `StepSolver.CG`.
 
         Raises:
-            As the overload with a general `M`, or if an entry of `M` is
-            not positive and finite.
+            Error: As the overload with a general `M`, or if an entry of `M` is
+                not positive and finite.
         """
         _require_positive(M, "M", "CrankNicolson")
         self = Self(M.to_csr(), K, dt, rtol, solver=solver)
@@ -869,8 +827,8 @@ struct CrankNicolson(Movable):
             steps: The number of steps of `dt`.
 
         Raises:
-            If `u` has the wrong length, `steps` is negative, or CG does
-            not converge.
+            Error: If `u` has the wrong length, `steps` is negative, or CG does
+                not converge.
         """
         self._steps(u, None, steps)
 
@@ -884,8 +842,8 @@ struct CrankNicolson(Movable):
             steps: The number of steps of `dt`.
 
         Raises:
-            If `u` or `f` has the wrong length, `steps` is negative, or CG
-            does not converge.
+            Error: If `u` or `f` has the wrong length, `steps` is negative, or
+                CG does not converge.
         """
         if f.size != self._M.nrows:
             raise Error("CrankNicolson.step: f has the wrong length")
@@ -901,13 +859,15 @@ struct CrankNicolson(Movable):
         for _ in range(steps):
             # (M + dt/2 K) (u1 - u0) = dt (f - K u0)
             var rhs = self._K @ u
+            # SAFETY: `rhs` has a value per row of `K`, as `f` has where `step`
+            # takes it.
             for i in range(rhs.size):
                 var s = -rhs.unsafe_get(i)
-                if f:
-                    s += f.value().unsafe_get(i)
+                if case .some(ref load) = f:
+                    s += load.unsafe_get(i)
                 rhs.unsafe_set(i, self.dt * s)
-            if self._F:
-                axpy(1.0, self._F.value().solve(rhs), u)
+            if case .some(ref factor) = self._F:
+                axpy(1.0, factor.solve(rhs), u)
                 continue
             var res = cg(
                 self._A,
@@ -918,12 +878,8 @@ struct CrankNicolson(Movable):
             )
             if not res.converged():
                 raise Error(
-                    String(
-                        "CrankNicolson.step: CG stopped (",
-                        res.stop,
-                        ") at residual ",
-                        res.residual_norm,
-                    )
+                    t"CrankNicolson.step: CG stopped ({res.stop}) at residual"
+                    t" {res.residual_norm}"
                 )
             self.last_iterations = res.iterations
             var du = res^.take_x()
@@ -940,7 +896,7 @@ struct CrankNicolson(Movable):
             Half the squared `M` norm.
 
         Raises:
-            If `u` has the wrong length.
+            Error: If `u` has the wrong length.
         """
         return 0.5 * dot(u, self._M @ u)
 
@@ -951,18 +907,21 @@ def _join_complexes(
     """The complex the operators share, if any carries one."""
     var complex = Optional[SimplicialComplex](None)
     for ref c in ops:
-        if not complex:
+        guard case .some(shared) = complex else:
             complex = c.copy()
-        elif c and not c.value().is_same(complex.value()):
-            raise Error(who + ": operators on different complexes")
+            continue
+        if case .some(other) = c:
+            if not other.is_same(shared):
+                raise Error(t"{who}: operators on different complexes")
     return complex^
 
 
 def _check_field(
     complex: Optional[SimplicialComplex], c: SimplicialComplex, who: String
 ) raises:
-    if complex and not complex.value().is_same(c):
-        raise Error(who + ": field on another complex")
+    if case .some(shared) = complex:
+        if not shared.is_same(c):
+            raise Error(t"{who}: field on another complex")
 
 
 struct TypedImplicitMidpoint[n: Int, kq: Int, pq: Bool, kp: Int, pp: Bool](
@@ -1015,8 +974,8 @@ struct TypedImplicitMidpoint[n: Int, kq: Int, pq: Bool, kp: Int, pp: Bool](
                 small), `StepSolver.CHOLESKY`, or `StepSolver.CG`.
 
         Raises:
-            If the operators are on different complexes, or as
-            `ImplicitMidpoint`.
+            Error: If the operators are on different complexes, or as
+                `ImplicitMidpoint`.
         """
         comptime assert oq == Self.n - Self.kq and opq == (
             not Self.pq
@@ -1061,8 +1020,8 @@ struct TypedImplicitMidpoint[n: Int, kq: Int, pq: Bool, kp: Int, pp: Bool](
                 small), `StepSolver.CHOLESKY`, or `StepSolver.CG`.
 
         Raises:
-            If the operators are on different complexes, or as
-            `ImplicitMidpoint`.
+            Error: If the operators are on different complexes, or as
+                `ImplicitMidpoint`.
         """
         comptime assert oq == Self.n - Self.kq and opq == (
             not Self.pq
@@ -1091,8 +1050,8 @@ struct TypedImplicitMidpoint[n: Int, kq: Int, pq: Bool, kp: Int, pp: Bool](
             steps: The number of steps of `dt`.
 
         Raises:
-            If a field is on another complex than the operators, or as
-            `ImplicitMidpoint.step`.
+            Error: If a field is on another complex than the operators, or as
+                `ImplicitMidpoint.step`.
         """
         _check_field(self.complex, q.complex, "TypedImplicitMidpoint")
         _check_field(self.complex, p.complex, "TypedImplicitMidpoint")
@@ -1113,7 +1072,7 @@ struct TypedImplicitMidpoint[n: Int, kq: Int, pq: Bool, kp: Int, pp: Bool](
             See `ImplicitMidpoint.energy`.
 
         Raises:
-            If a field is on another complex than the operators.
+            Error: If a field is on another complex than the operators.
         """
         _check_field(self.complex, q.complex, "TypedImplicitMidpoint")
         _check_field(self.complex, p.complex, "TypedImplicitMidpoint")
@@ -1161,8 +1120,8 @@ struct TypedCrankNicolson[n: Int, k: Int, primal: Bool](Movable):
                 small), `StepSolver.CHOLESKY`, or `StepSolver.CG`.
 
         Raises:
-            If the operators are on different complexes, or as
-            `CrankNicolson`.
+            Error: If the operators are on different complexes, or as
+                `CrankNicolson`.
         """
         self.complex = _join_complexes(
             [M.complex, K.complex], "TypedCrankNicolson"
@@ -1193,8 +1152,8 @@ struct TypedCrankNicolson[n: Int, k: Int, primal: Bool](Movable):
                 small), `StepSolver.CHOLESKY`, or `StepSolver.CG`.
 
         Raises:
-            If the operators are on different complexes, or as
-            `CrankNicolson`.
+            Error: If the operators are on different complexes, or as
+                `CrankNicolson`.
         """
         self.complex = _join_complexes(
             [M.complex, K.complex], "TypedCrankNicolson"
@@ -1213,8 +1172,8 @@ struct TypedCrankNicolson[n: Int, k: Int, primal: Bool](Movable):
             steps: The number of steps of `dt`.
 
         Raises:
-            If `u` is on another complex than the operators, or as
-            `CrankNicolson.step`.
+            Error: If `u` is on another complex than the operators, or as
+                `CrankNicolson.step`.
         """
         _check_field(self.complex, u.complex, "TypedCrankNicolson")
         self.core.step(u.v, steps)
@@ -1233,8 +1192,8 @@ struct TypedCrankNicolson[n: Int, k: Int, primal: Bool](Movable):
             steps: The number of steps of `dt`.
 
         Raises:
-            If a field is on another complex than the operators, or as
-            `CrankNicolson.step`.
+            Error: If a field is on another complex than the operators, or as
+                `CrankNicolson.step`.
         """
         _check_field(self.complex, u.complex, "TypedCrankNicolson")
         _check_field(self.complex, f.complex, "TypedCrankNicolson")
@@ -1252,7 +1211,7 @@ struct TypedCrankNicolson[n: Int, k: Int, primal: Bool](Movable):
             Half the squared `M` norm.
 
         Raises:
-            If `u` is on another complex than the operators.
+            Error: If `u` is on another complex than the operators.
         """
         _check_field(self.complex, u.complex, "TypedCrankNicolson")
         return self.core.energy(u.v)

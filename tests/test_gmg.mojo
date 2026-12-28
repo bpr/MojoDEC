@@ -19,7 +19,7 @@ from mojodec import (
     whitney_innerproduct,
 )
 from molina.sparse import CSRMatrix
-from mojodec.core.utils import RealArray, dot, probe_vector, real_vector
+from mojodec.core.utils import dot, probe_vector, real_vector
 from mojodec.routines.refinement import Refinement
 
 
@@ -65,7 +65,7 @@ def test_iterations_do_not_grow_with_the_mesh_2d() raises:
                 counts.append(res.iterations)
             var bound = 12 if sm == PatchSmoother.MULTIPLICATIVE else 20
             for c in counts:
-                assert_true(c <= bound, String(k, " ", sm, ": ", c))
+                assert_true(c <= bound, String(t"{k} {sm}: {c}"))
             assert_true(counts[2] <= counts[0] + 2)
     # the contrast: Jacobi on H(curl) at the finest size
     ref sc = h[3].fine
@@ -81,7 +81,7 @@ def test_three_dimensions() raises:
         var A = _riesz(sc, k, 1.0)
         var mg = GeometricMultigrid(A, _prefix(h, 2), k)
         var res = cg(A, probe_vector(A.nrows, 4), M=mg, rtol=1e-8)
-        assert_true(res.iterations <= 12, String(k, ": ", res.iterations))
+        assert_true(res.iterations <= 12, String(t"{k}: {res.iterations}"))
 
 
 def test_dirichlet_and_mass_weights() raises:
@@ -95,7 +95,7 @@ def test_dirichlet_and_mass_weights() raises:
         var mg = GeometricMultigrid(A, _prefix(h, 4), 1, dirichlet=True)
         assert_equal(mg.level_sizes()[0], len(ie))
         var res = cg(A, probe_vector(A.nrows, 5), M=mg, rtol=1e-8)
-        assert_true(res.iterations <= 14, String(alpha, ": ", res.iterations))
+        assert_true(res.iterations <= 14, String(t"{alpha}: {res.iterations}"))
 
 
 def test_galerkin_equals_the_coarse_operator() raises:
@@ -108,6 +108,8 @@ def test_galerkin_equals_the_coarse_operator() raises:
         var want = _riesz(h[0].coarse, k, 2.0).todense()
         var got = mg.coarse.todense()
         var big: Float64 = 0
+        # SAFETY: Both are dense operators on the k-cochains of the coarse
+        # mesh, so have one size.
         for i in range(want.size):
             big = max(big, abs(want.unsafe_get(i)))
         for i in range(want.size):
@@ -152,6 +154,7 @@ def test_mixed_hodge_laplacian_block_preconditioner() raises:
         blocks.append([Optional(B.copy()), Optional(A.copy())])
         var K = CSRMatrix.bmat(blocks)
         var b = real_vector(K.nrows)
+        # SAFETY: `b` has `K.nrows` entries.
         for i in range(K.nrows):
             b.unsafe_set(i, Float64((i * 37) % 11) - 5)
         var P = BlockDiagonal(
@@ -164,7 +167,7 @@ def test_mixed_hodge_laplacian_block_preconditioner() raises:
         assert_true(res.converged())
         its.append(res.iterations)
     assert_true(its[1] <= 35, String(its[1]))
-    assert_true(its[1] <= its[0] + 6, String(its[0], " ", its[1]))
+    assert_true(its[1] <= its[0] + 6, String(t"{its[0]} {its[1]}"))
 
 
 def test_errors() raises:

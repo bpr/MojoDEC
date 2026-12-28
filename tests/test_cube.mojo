@@ -1,12 +1,12 @@
-from std.testing import TestSuite, assert_equal
+from std.testing import TestSuite, assert_equal, assert_raises
 
 
 from mojodec.core.utils import int_array_from_string
 from mojodec.core.mesh import RegularCubeMesh
 from mojodec.core.regular_cube_complex import RegularCubeComplex
 from molina.sparse import CSRMatrix
-from mojodec.core.utils import IntArray, rows_of, cols_of, take_int_rows
-from mojodec.routines.cube_array import cube_array_search, cube_array_boundary
+from mojodec.core.utils import IntArray, cols_of, rows_of, take_int_rows
+from mojodec.routines.cube_array import cube_array_boundary, cube_array_search
 from mojodec.core.utils import real_array_from_string
 
 
@@ -18,6 +18,7 @@ def assert_int_array(a: IntArray, s: String) raises:
     var b = I(s)
     assert_equal(rows_of(a), rows_of(b))
     assert_equal(cols_of(a), cols_of(b))
+    # SAFETY: The two have the same shape, checked above.
     for i in range(a.size):
         assert_equal(Int(a.unsafe_get(i)), Int(b.unsafe_get(i)))
 
@@ -27,6 +28,7 @@ def assert_dense(A: CSRMatrix, s: String) raises:
     assert_equal(A.nrows, rows_of(b))
     assert_equal(A.ncols, cols_of(b))
     var D = A.todense()
+    # SAFETY: The two have the same shape, checked above.
     for i in range(D.size):
         assert_equal(D.unsafe_get(i), b.unsafe_get(i))
 
@@ -34,6 +36,7 @@ def assert_dense(A: CSRMatrix, s: String) raises:
 def check_search(arr: String, var rows: List[Int]) raises:
     var a = I(arr)
     var r = cube_array_search(a, take_int_rows(a, rows))
+    # SAFETY: `r` has an entry per row searched for, `len(rows)` of them.
     for i in range(len(rows)):
         assert_equal(Int(r.unsafe_get(i)), rows[i])
 
@@ -90,6 +93,19 @@ def test_complex_exactness() raises:
     for k in range(1, b.complex_dimension()):
         assert_equal((b.boundary(k) @ b.boundary(k + 1)).max_abs(), 0.0)
     assert_equal(rows_of(rcc[3].cube_array), 17)
+
+
+def test_boundary_checks_the_cubes() raises:
+    with assert_raises(contains="axis 1000 of cube 1"):
+        _ = cube_array_boundary(I("[[0,0],[1,1000]]"), 1)
+    with assert_raises(contains="axis -1 of cube 0"):
+        _ = cube_array_boundary(I("[[0,0,0,-1]]"), 2)
+    with assert_raises(contains="do not hold 2-cubes"):
+        _ = cube_array_boundary(I("[[0,0,1]]"), 2)
+    with assert_raises(contains="do not hold 0-cubes"):
+        _ = cube_array_boundary(I("[[0,0]]"), 0)
+    with assert_raises(contains="rank 2"):
+        _ = cube_array_boundary(IntArray.zeros(4), 1)
 
 
 def main() raises:

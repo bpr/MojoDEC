@@ -107,11 +107,11 @@ struct Refinement(Movable):
             midpoint two entries 1/2.
 
         Raises:
-            If `k` is outside `0..n`.
+            Error: If `k` is outside `0..n`.
         """
         var n = self.coarse.complex_dimension()
         if k < 0 or k > n:
-            raise Error(String("prolongation: k = ", k, " is outside 0..", n))
+            raise Error(t"prolongation: k = {k} is outside 0..{n}")
         var tpl = _template(n)
         ref C = self.coarse[k]
         ref F = self.fine[k]
@@ -212,12 +212,15 @@ def _template(n: Int) -> _Template:
                 for a in range(n):
                     if a > 0 and y[a] > y[a - 1]:
                         inside = False
-                    if y[a] == 2:
-                        twos += 1
-                    elif y[a] == 1:
-                        ones += 1
-                    elif y[a] != 0:
-                        inside = False
+                    match y[a]:
+                        case 2:
+                            twos += 1
+                        case 1:
+                            ones += 1
+                        case 0:
+                            pass
+                        case _:
+                            inside = False
                 codes.append(twos * (n + 1) + twos + ones)
             if inside:
                 out.children.append(codes^)
@@ -228,6 +231,7 @@ def _template(n: Int) -> _Template:
 def _row(A: IntArray, i: Int, w: Int) -> List[Int]:
     """Row i of a `* x w` integer array."""
     var out = List[Int](capacity=w)
+    # SAFETY: The callers pass a row `i` of `A`, which has `w` columns.
     for j in range(w):
         out.append(Int(A.unsafe_get(i * w + j)))
     return out^
@@ -235,6 +239,8 @@ def _row(A: IntArray, i: Int, w: Int) -> List[Int]:
 
 def _odd(level: SimplexLevel, i: Int) -> Bool:
     """Whether simplex i is oriented against its sorted vertex list."""
+    # SAFETY: The callers pass a simplex `i` of the level, which has one parity
+    # per simplex.
     return Int(level.simplex_parity.unsafe_get(i)) == 1
 
 
@@ -262,6 +268,8 @@ struct _Numbering(Movable):
             self.vertex[a] = next
             next += 1
             # the edges are sorted, so those starting at a come next
+            # SAFETY: `e < ne` is tested first, and `sc[1].simplices` has `ne`
+            # rows of 2.
             while e < ne and Int(sc[1].simplices.unsafe_get(2 * e)) == a:
                 self.edge[e] = next
                 next += 1
@@ -361,8 +369,8 @@ def refine(sc: SimplicialComplex) raises -> Refinement:
         The coarse and fine complexes and each fine element's parent.
 
     Raises:
-        If the fine complex fails `SimplicialComplex`'s checks (it does
-        not for a valid coarse complex).
+        Error: If the fine complex fails `SimplicialComplex`'s checks (it does
+            not for a valid coarse complex).
     """
     var n = sc.complex_dimension()
     var tpl = _template(n)
@@ -378,6 +386,7 @@ def refine(sc: SimplicialComplex) raises -> Refinement:
             fset(vertices, num.vertex[v], x, fget(V, v, x))
     if n >= 1:
         ref edges = sc[1].simplices
+        # SAFETY: `edges` has `ne` rows of 2 vertices.
         for e in range(ne):
             var a = Int(edges.unsafe_get(2 * e))
             var b = Int(edges.unsafe_get(2 * e + 1))

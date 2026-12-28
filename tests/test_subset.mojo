@@ -1,23 +1,22 @@
 from std.testing import (
     TestSuite,
-    assert_equal,
     assert_almost_equal,
+    assert_equal,
     assert_false,
     assert_raises,
     assert_true,
 )
 
 from mojodec import (
-    Primality,
-    CSRMatrix,
     DiagonalOperator,
-    SimplicialComplex,
+    Primality,
     Simplex,
+    SimplicialComplex,
     Subset,
     simplicial_grid_2d,
     spsolve,
 )
-from mojodec.core.utils import fget, real_vector
+from mojodec.core.utils import fget
 from mojodec.routines.io.meshio import read_mesh
 
 
@@ -192,6 +191,7 @@ def test_dirichlet_poisson() raises:
     var b = sc.get_cochain(0)
     b.overwrite(fixed, g)
     var u = spsolve(A, b.v)
+    # SAFETY: `u` has a value per vertex, `N` of them.
     for i in range(N):
         assert_almost_equal(u.unsafe_get(i), g[i], atol=1e-14, rtol=0)
     # overwrite checks the kinds

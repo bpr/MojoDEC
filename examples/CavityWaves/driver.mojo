@@ -73,6 +73,9 @@ def main() raises:
     # the resonances: K d1 P e = omega^2 star1 e
     var eig = eigh_generalized(K @ d1 @ P, star1)
     var first = 0
+    # SAFETY: There are 408 eigenvalues, one per edge, of which 255 are not
+    # zero, the rank of `d1` on the interior edges. So the loop ends, with more
+    # than 8 left.
     while eig.values.unsafe_get(first) < 1e-8:
         first += 1
     var unit = (4 * pi / 3) ** 2
@@ -203,6 +206,8 @@ def main() raises:
     # the initial electric field and B_z (flux over area) a quarter period on
     var q = simplex_quivers(sc, e0.v)
     var bz = real_vector(sc[2].num_simplices)
+    # SAFETY: `bz` has a value per triangle, and the complex, built with its
+    # geometry, an area for each.
     for t in range(sc[2].num_simplices):
         bz.unsafe_set(t, b_quarter[t] / abs(sc[2].primal_volume.unsafe_get(t)))
     write_vtu(

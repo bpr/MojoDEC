@@ -37,8 +37,8 @@ from mojodec.core.utils import (
     fget,
     fset,
     iget,
-    iset,
     int_array,
+    iset,
     real_array,
     real_vector,
     row_list,
@@ -103,12 +103,13 @@ struct MeshSpec(Copyable, Writable):
     cells have side 8, so no triangle degenerates); 0 for none."""
 
     def write_to(self, mut writer: Some[Writer]):
-        if self.kind == GRID:
-            writer.write("grid ", self.dims, " jitter ", self.jitter)
-        elif self.kind == ICOSPHERE:
-            writer.write("icosphere(", self.dims[0], ")")
-        else:
-            writer.write(_fixture(self.dims[0]))
+        match self.kind:
+            case == GRID:
+                writer.write("grid ", self.dims, " jitter ", self.jitter)
+            case == ICOSPHERE:
+                writer.write("icosphere(", self.dims[0], ")")
+            case _:
+                writer.write(_fixture(self.dims[0]))
 
     def mesh(self) raises -> SimplicialMesh:
         if self.kind == ICOSPHERE:
@@ -162,6 +163,7 @@ def meshes() -> Settings:
 
 def _max_abs(a: RealArray) -> Float64:
     var m = 0.0
+    # SAFETY: The loop runs over the array's own size.
     for i in range(a.size):
         m = max(m, abs(a.unsafe_get(i)))
     return m
@@ -173,15 +175,17 @@ def _assert_close_arrays(
     """Entrywise agreement to `tol` times the largest entry."""
     assert_equal(a.size, b.size, what)
     var scale = max(1e-300, max(_max_abs(a), _max_abs(b)))
+    # SAFETY: The sizes are equal, checked above.
     for i in range(a.size):
         var x = a.unsafe_get(i)
         var y = b.unsafe_get(i)
         if abs(x - y) > tol * scale:
-            fail(String(what, "[", i, "]: ", x, " != ", y))
+            fail(String(t"{what}[{i}]: {x} != {y}"))
 
 
 def _star_values(sc: SimplicialComplex, k: Int) raises -> RealArray:
     var out = real_vector(sc[k].num_simplices)
+    # SAFETY: The loop runs over the array's own size.
     for i in range(out.size):
         out.unsafe_set(i, sc[k].star[i])
     return out^
@@ -194,6 +198,7 @@ def _seeded_values(n: Int, seed: Int) raises -> RealArray:
     var state = UInt64(seed) * 2654435761 + 1
     for i in range(n):
         state = state * 6364136223846793005 + 1442695040888963407
+        # SAFETY: `out` has `n` entries.
         out.unsafe_set(i, Float64(Int((state >> 33) % 7)) - 3.0)
     return out^
 
@@ -207,6 +212,7 @@ def _cochain(sc: SimplicialComplex, k: Int, seed: Int) raises -> Cochain:
 def _quadratic_form(M: CSRMatrix, x: RealArray) raises -> Float64:
     var Mx = M @ x
     var s = 0.0
+    # SAFETY: The callers pass a square `M`, so `Mx` has the size of `x`.
     for i in range(x.size):
         s += x.unsafe_get(i) * Mx.unsafe_get(i)
     return s
@@ -215,6 +221,7 @@ def _quadratic_form(M: CSRMatrix, x: RealArray) raises -> Float64:
 def _total_volume(sc: SimplicialComplex) raises -> Float64:
     var n = sc.complex_dimension()
     var s = 0.0
+    # SAFETY: The callers' complexes have their geometry: a volume per simplex.
     for i in range(sc[n].num_simplices):
         s += abs(sc[n].primal_volume.unsafe_get(i))
     return s
@@ -284,15 +291,15 @@ def test_rigid_motions_preserve_volumes_and_stars() raises:
             _assert_close_arrays(
                 sc[k].primal_volume,
                 moved[k].primal_volume,
-                String("primal_volume ", k),
+                String(t"primal_volume {k}"),
             )
             _assert_close_arrays(
                 sc[k].dual_volume,
                 moved[k].dual_volume,
-                String("dual_volume ", k),
+                String(t"dual_volume {k}"),
             )
             _assert_close_arrays(
-                _star_values(sc, k), _star_values(moved, k), String("star ", k)
+                _star_values(sc, k), _star_values(moved, k), String(t"star {k}")
             )
 
     given(
@@ -338,6 +345,9 @@ def test_relabeling_vertices_preserves_volumes_and_stars() raises:
             var primal = real_vector(n)
             var dual = real_vector(n)
             var star = real_vector(n)
+            # SAFETY: Both complexes have `n` k-simplices, checked above, with
+            # a primal and a dual volume each, and the vectors have `n`
+            # entries; `simplex_to_index` raises unless it finds `j`.
             for i in range(n):
                 var s = sc[k].index_to_simplex(i)
                 var w = List[Int]()
@@ -353,11 +363,11 @@ def test_relabeling_vertices_preserves_volumes_and_stars() raises:
             var p0 = real_vector(n)
             for i in range(n):
                 p0.unsafe_set(i, abs(sc[k].primal_volume.unsafe_get(i)))
-            _assert_close_arrays(p0, primal, String("primal_volume ", k))
+            _assert_close_arrays(p0, primal, String(t"primal_volume {k}"))
             _assert_close_arrays(
-                sc[k].dual_volume, dual, String("dual_volume ", k)
+                sc[k].dual_volume, dual, String(t"dual_volume {k}")
             )
-            _assert_close_arrays(_star_values(sc, k), star, String("star ", k))
+            _assert_close_arrays(_star_values(sc, k), star, String(t"star {k}"))
 
     given(composite(_any_mesh), integers(0, 10000), prop, meshes())
 
@@ -380,13 +390,15 @@ def test_primal_dual_volume_identity() raises:
         var total = _total_volume(sc)
         for k in range(n + 1):
             var s = 0.0
+            # SAFETY: The complex has its geometry: a primal and a dual volume
+            # per simplex.
             for i in range(sc[k].num_simplices):
                 s += abs(sc[k].primal_volume.unsafe_get(i)) * sc[
                     k
                 ].dual_volume.unsafe_get(i)
             var expected = Float64(_binomial(n, k)) * total
             if abs(s - expected) > 1e-9 * expected:
-                fail(String("k=", k, ": ", s, " != ", expected))
+                fail(String(t"k={k}: {s} != {expected}"))
 
     given(composite(_any_mesh), prop, meshes())
 
@@ -403,13 +415,13 @@ def test_whitney_mass_matrices_are_symmetric_positive_definite() raises:
             var M = whitney_innerproduct(sc, k)
             var asym = (M - M.T()).max_abs()
             if asym > 1e-12 * M.max_abs():
-                fail(String("M", k, " is not symmetric: ", asym))
+                fail(String(t"M{k} is not symmetric: {asym}"))
             var x = _seeded_values(M.ncols, seed)
             if _max_abs(x) == 0:
                 continue
             var q = _quadratic_form(M, x)
             if not (q > 0):
-                fail(String("x^T M", k, " x = ", q))
+                fail(String(t"x^T M{k} x = {q}"))
 
     given(composite(_any_mesh), integers(0, 10000), prop, meshes())
 
@@ -429,6 +441,8 @@ def test_whitney_forms_integrate_linear_functions_exactly() raises:
             var x = Float64(c)
             for j in range(n):
                 x += Float64(a[j]) * fget(V, v, j)
+            # SAFETY: The grids use all their vertices, so `f` has a value for
+            # each, and there is a volume per element.
             f.unsafe_set(v, x)
         ref top = sc[n]
         var expected = 0.0
@@ -446,7 +460,7 @@ def test_whitney_forms_integrate_linear_functions_exactly() raises:
             )
         var got = _quadratic_form(whitney_innerproduct(sc, 0), f)
         if abs(got - expected) > 1e-9 * max(1.0, expected):
-            fail(String("int f^2: ", got, " != ", expected))
+            fail(String(t"int f^2: {got} != {expected}"))
 
         var total = _total_volume(sc)
         var a2 = 0.0
@@ -455,12 +469,12 @@ def test_whitney_forms_integrate_linear_functions_exactly() raises:
         var df = sc[0].d @ f
         got = _quadratic_form(whitney_innerproduct(sc, 1), df)
         if abs(got - a2 * total) > 1e-9 * max(1.0, a2 * total):
-            fail(String("int |df|^2: ", got, " != ", a2 * total))
+            fail(String(t"int |df|^2: {got} != {a2 * total}"))
 
         var vol = top.primal_volume.copy()
         got = _quadratic_form(whitney_innerproduct(sc, n), vol)
         if abs(got - total) > 1e-9 * total:
-            fail(String("int 1: ", got, " != ", total))
+            fail(String(t"int 1: {got} != {total}"))
 
     given(
         composite(_flat_mesh),
@@ -490,7 +504,7 @@ def test_wedge_is_graded_commutative_and_leibniz() raises:
         _assert_close_arrays(
             ab.v,
             ba.scaled(sign).v,
-            String("a^b vs b^a, k=", k, " l=", l),
+            String(t"a^b vs b^a, k={k} l={l}"),
             1e-12,
         )
         if k + l < n:
@@ -499,7 +513,7 @@ def test_wedge_is_graded_commutative_and_leibniz() raises:
                 -1.0 if k % 2 == 1 else 1.0
             )
             _assert_close_arrays(
-                left.v, right.v, String("Leibniz, k=", k, " l=", l), 1e-12
+                left.v, right.v, String(t"Leibniz, k={k} l={l}"), 1e-12
             )
 
     given(
@@ -531,6 +545,7 @@ def test_flat_of_a_constant_field_is_exact() raises:
             var s = 0.0
             for j in range(n):
                 s += Float64(a[j]) * (fget(V, v, j) - fget(V, u, j))
+            # SAFETY: The loop runs over the array's own size.
             expected.unsafe_set(e, s)
         _assert_close_arrays(w.v, expected, "flat")
 
@@ -556,15 +571,14 @@ def test_level_volumes_match_unsigned_volume() raises:
         ref V = sc.vertices()
         for k in range(1, sc.complex_dimension() + 1):
             ref level = sc[k]
+            # SAFETY: The complex has its geometry: a volume per simplex.
             for i in range(level.num_simplices):
                 var got = abs(level.primal_volume.unsafe_get(i))
                 var want = unsigned_volume(
                     take_rows(V, row_list(level.simplices, i))
                 )
                 if abs(got - want) > 1e-13 * want:
-                    fail(
-                        String("k=", k, " simplex ", i, ": ", got, " != ", want)
-                    )
+                    fail(String(t"k={k} simplex {i}: {got} != {want}"))
 
     given(composite(_any_mesh), prop, meshes())
 
@@ -588,17 +602,19 @@ def test_thin_triangles_in_3d_have_exact_areas() raises:
             for j in range(3):
                 fset(V, i, axes[j], P[i][j])
         var T = int_array(1, 3)
+        # SAFETY: `T` is `1 x 3`.
         for j in range(3):
-            T.unsafe_set(j, Scalar[DType.int](j))
+            T.unsafe_set(j, Scalar[.int](j))
         var sc = SimplicialComplex(V, T)
         var want = Float64(a) * h / 2
         var tol = 16 * 2.220446049250313e-16 * Float64(a + abs(b) + 1) / h
+        # SAFETY: The complex has 1 triangle.
         var got = sc[2].primal_volume.unsafe_get(0)
         if abs(got - want) > tol * want:
-            fail(String("complex: ", got, " != ", want))
+            fail(String(t"complex: {got} != {want}"))
         got = unsigned_volume(V)
         if abs(got - want) > tol * want:
-            fail(String("unsigned_volume: ", got, " != ", want))
+            fail(String(t"unsigned_volume: {got} != {want}"))
 
     given(
         integers(1, 10),
@@ -620,6 +636,7 @@ def test_far_translations_move_circumcenters_exactly() raises:
         for _ in range(j):
             shift *= 10
         var W = mesh.vertices.copy()
+        # SAFETY: The loop runs over the array's own size.
         for i in range(W.size):
             W.unsafe_set(i, W.unsafe_get(i) + shift)
         var sc = SimplicialComplex(mesh)
@@ -628,10 +645,12 @@ def test_far_translations_move_circumcenters_exactly() raises:
         for k in range(1, sc.complex_dimension() + 1):
             ref c = sc[k].circumcenter
             ref f = far[k].circumcenter
+            # SAFETY: Both complexes have the same elements, so as many
+            # k-simplices.
             for i in range(c.size):
                 var err = f.unsafe_get(i) - shift - c.unsafe_get(i)
                 if abs(err) > tol:
-                    fail(String("k=", k, " entry ", i, " off by ", err))
+                    fail(String(t"k={k} entry {i} off by {err}"))
 
     given(composite(_grid_spec), integers(0, 12), prop, meshes())
 
@@ -643,6 +662,7 @@ def _weighted_pairing(
     absolute terms (the scale of its rounding error)."""
     var total = 0.0
     var size = 0.0
+    # SAFETY: The callers pass a value per simplex of one degree in all three.
     for i in range(x.size):
         var w = star.unsafe_get(i)
         if invert:
@@ -654,6 +674,7 @@ def _weighted_pairing(
 
 
 def _all_nonzero(x: RealArray) -> Bool:
+    # SAFETY: The loop runs over the array's own size.
     for i in range(x.size):
         if x.unsafe_get(i) == 0:
             return False
@@ -692,18 +713,7 @@ def test_codifferential_is_adjoint_to_d() raises:
                 var rhs = _weighted_pairing(d(a).v, b.v, T, not primal)
                 var size = max(1.0, lhs[1] + rhs[1])
                 if abs(lhs[0] - rhs[0]) > 1e-11 * size:
-                    fail(
-                        String(
-                            "primal=",
-                            primal,
-                            " k=",
-                            k,
-                            ": ",
-                            lhs[0],
-                            " != ",
-                            rhs[0],
-                        )
-                    )
+                    fail(String(t"primal={primal} k={k}: {lhs[0]} != {rhs[0]}"))
 
     given(composite(_any_mesh), integers(0, 10000), prop, meshes())
 
@@ -752,8 +762,9 @@ def test_curvature_ignores_unused_vertices() raises:
             for j in range(E):
                 fset(W, new_id[v], j, fget(mesh.vertices, v, j))
         var T = mesh.elements.copy()
+        # SAFETY: The loops run over the arrays' own sizes.
         for i in range(T.size):
-            T.unsafe_set(i, Scalar[DType.int](new_id[Int(T.unsafe_get(i))]))
+            T.unsafe_set(i, Scalar[.int](new_id[Int(T.unsafe_get(i))]))
         var sc = SimplicialComplex(mesh)
         var big = SimplicialComplex(W, T)
 
@@ -763,13 +774,16 @@ def test_curvature_ignores_unused_vertices() raises:
             total += defect.unsafe_get(i)
         var chi = 2 * pi * Float64(big.euler_characteristic())
         if abs(total - chi) > 1e-12 * Float64(nv):
-            fail(String("Gauss-Bonnet: ", total, " != ", chi))
+            fail(String(t"Gauss-Bonnet: {total} != {chi}"))
 
         var K = gaussian_curvature(sc)
         var K2 = gaussian_curvature(big)
         var H = mean_curvature_normal(sc)
         var H2 = mean_curvature_normal(big)
         for i in range(len(used)):
+            # SAFETY: `K` has a value per vertex of `mesh`, and `K2` one per
+            # row of `W`, `len(used)` of them, which the entries of `new_id`
+            # are below.
             if not used[i]:
                 assert_true(isnan(K2.unsafe_get(i)), "K at an unused vertex")
                 assert_true(isnan(fget(H2, i, 0)), "Hn at an unused vertex")
@@ -777,12 +791,12 @@ def test_curvature_ignores_unused_vertices() raises:
             var x = K.unsafe_get(v)
             var y = K2.unsafe_get(new_id[v])
             if abs(x - y) > 1e-12 * max(1.0, abs(x)):
-                fail(String("K at vertex ", v, ": ", x, " != ", y))
+                fail(String(t"K at vertex {v}: {x} != {y}"))
             for j in range(E):
                 x = fget(H, v, j)
                 y = fget(H2, new_id[v], j)
                 if abs(x - y) > 1e-9 * max(1.0, abs(x)):
-                    fail(String("Hn at vertex ", v, ": ", x, " != ", y))
+                    fail(String(t"Hn at vertex {v}: {x} != {y}"))
 
     given(
         composite(_surface),
@@ -821,9 +835,10 @@ def test_flat_fans_have_no_angle_defect() raises:
             iset(T, i, 1, i + 1)
             iset(T, i, 2, (i + 1) % m + 1)
         var sc = SimplicialComplex(V, T)
+        # SAFETY: There is a defect per vertex, of which 0 is the center.
         var defect = angle_defect(sc).unsafe_get(0)
         if abs(defect) > 1e-14 * Float64(m):
-            fail(String("defect at the center: ", defect))
+            fail(String(t"defect at the center: {defect}"))
 
     given(
         lists(integers(2, 3), min_size=4, max_size=8),
@@ -861,12 +876,13 @@ def _float_rows(mut data: ConjectureData) raises -> List[List[Float64]]:
 
 def _assert_same_bits(a: RealArray, b: RealArray, what: String) raises:
     assert_equal(a.size, b.size, what)
+    # SAFETY: The sizes are equal, checked above.
     for i in range(a.size):
         var x = a.unsafe_get(i)
         var y = b.unsafe_get(i)
         # equal values, and the same sign of zero
         if x != y or (x == 0 and (1.0 / x) != (1.0 / y)):
-            fail(String(what, "[", i, "]: wrote ", x, ", read ", y))
+            fail(String(t"{what}[{i}]: wrote {x}, read {y}"))
 
 
 def test_arrays_round_trip() raises:
@@ -880,7 +896,7 @@ def test_arrays_round_trip() raises:
         var B = read_array(path)
         assert_equal(rows_of(B), rows_of(A))
         assert_equal(cols_of(B), cols_of(A))
-        _assert_same_bits(A, B, String("format ", ArrayFormat(UInt8(fmt))))
+        _assert_same_bits(A, B, String(t"format {ArrayFormat(UInt8(fmt))}"))
 
     given(
         composite(_float_rows), integers(0, 2), prop, Settings(max_examples=200)
@@ -915,11 +931,7 @@ def test_sparse_matrices_round_trip() raises:
         assert_equal(B.indices, A.indices)
         for k in range(len(A.data)):
             if A.data[k] != B.data[k]:
-                fail(
-                    String(
-                        "entry ", k, ": wrote ", A.data[k], ", read ", B.data[k]
-                    )
-                )
+                fail(String(t"entry {k}: wrote {A.data[k]}, read {B.data[k]}"))
 
     given(
         composite(_float_rows),
@@ -969,11 +981,7 @@ def test_triangle_meshes_round_trip_through_ply() raises:
                 var x = fget(mesh.vertices, i, j) if j < E else 0.0
                 var y = fget(back.vertices, i, j)
                 if x != y:
-                    fail(
-                        String(
-                            "vertex ", i, "[", j, "]: wrote ", x, ", read ", y
-                        )
-                    )
+                    fail(String(t"vertex {i}[{j}]: wrote {x}, read {y}"))
         for i in range(rows_of(mesh.elements)):
             for j in range(3):
                 assert_equal(

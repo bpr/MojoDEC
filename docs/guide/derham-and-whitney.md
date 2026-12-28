@@ -241,6 +241,10 @@ from the approximation limit; see [Convergence](convergence.md).
 
 ## Pitfalls
 
+- **Geometry and sizes.** `whitney_form`, `whitney_load`, `l2_projection`, and
+  `l2_error` raise on a complex built with `compute_geometry=False`, and
+  `whitney_form` and `l2_error` on a cochain without one value per k-simplex.
+  `derham_map` needs neither volumes nor stars.
 - **Component order and sign.** $[\omega_{xy}, \omega_{xz}, \omega_{yz}]$,
   with $\omega_{xz} = -\omega_{zx}$. A wrong count of components raises;
   a wrong sign does not.

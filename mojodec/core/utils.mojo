@@ -48,7 +48,7 @@ def int_array(rows: Int, cols: Int) raises -> IntArray:
         A `rows x cols` array of zeros.
 
     Raises:
-        If a dimension is negative.
+        Error: If a dimension is negative.
     """
     return IntArray.zeros(rows, cols)
 
@@ -63,7 +63,7 @@ def int_vector(n: Int) raises -> IntArray:
         A length-`n` array of zeros.
 
     Raises:
-        If a dimension is negative.
+        Error: If a dimension is negative.
     """
     return IntArray.zeros(n)
 
@@ -79,14 +79,16 @@ def int_array_from_rows(rows: List[List[Int]], cols: Int) raises -> IntArray:
         A `len(rows) x cols` integer array.
 
     Raises:
-        If a row does not have `cols` entries.
+        Error: If a row does not have `cols` entries.
     """
+    # SAFETY: `a` is a fresh `len(rows) x cols` array, and each row was checked
+    # to have `cols` entries.
     var a = int_array(len(rows), cols)
     for i in range(len(rows)):
         if len(rows[i]) != cols:
             raise Error("int_array_from_rows: ragged rows")
         for j in range(cols):
-            a.unsafe_set(i * cols + j, Scalar[DType.int](rows[i][j]))
+            a.unsafe_set(i * cols + j, Scalar[.int](rows[i][j]))
     return a^
 
 
@@ -103,7 +105,7 @@ def real_array_from_string(text: String) raises -> RealArray:
     Raises:
         Error: If the text does not parse, or has rank 0 or above 2.
     """
-    var a = IArray[DType.float64].from_string(text)
+    var a = IArray[.float64].from_string(text)
     if a.ndim == 1:
         return RealArray(values=a.to_list())
     if a.ndim == 2:
@@ -111,7 +113,7 @@ def real_array_from_string(text: String) raises -> RealArray:
     raise Error(t"real_array_from_string: rank {a.ndim} (1 or 2 needed)")
 
 
-def real_array_from_iarray(a: IArray[DType.float64]) raises -> RealArray:
+def real_array_from_iarray(a: IArray[.float64]) raises -> RealArray:
     """Copies a `Float64` array of rank 1 or 2 into a `RealArray`.
 
     Args:
@@ -130,8 +132,8 @@ def real_array_from_iarray(a: IArray[DType.float64]) raises -> RealArray:
     raise Error(t"real_array_from_iarray: rank {a.ndim} (1 or 2 needed)")
 
 
-def iarray_from_real_array(a: RealArray) raises -> IArray[DType.float64]:
-    """Copies a `RealArray` into an `IArray[DType.float64]`, for the array
+def iarray_from_real_array(a: RealArray) raises -> IArray[.float64]:
+    """Copies a `RealArray` into an `IArray[.float64]`, for the array
     writers.
 
     Args:
@@ -144,11 +146,12 @@ def iarray_from_real_array(a: RealArray) raises -> IArray[DType.float64]:
         Error: Never in practice; the shape is that of `a`.
     """
     var values = List[Float64](capacity=a.size)
+    # SAFETY: `i` runs over `a.size`, the number of entries of `a`.
     for i in range(a.size):
         values.append(a.unsafe_get(i))
     if a.ndim == 1:
-        return IArray[DType.float64](values=values^)
-    return IArray[DType.float64]([a.rows(), a.cols()], values=values^)
+        return IArray[.float64](values=values^)
+    return IArray[.float64]([a.rows(), a.cols()], values=values^)
 
 
 def random_real_vector(n: Int) raises -> RealArray:
@@ -168,6 +171,7 @@ def random_real_vector(n: Int) raises -> RealArray:
         Error: If `n` is negative.
     """
     var out = RealArray.zeros(n)
+    # SAFETY: `out` was made with `n` entries.
     for i in range(n):
         out.unsafe_set(i, random_float64(0, 1))
     return out^
@@ -189,6 +193,7 @@ def random_real_array(rows: Int, cols: Int) raises -> RealArray:
         Error: If `rows` or `cols` is negative.
     """
     var out = RealArray.zeros(rows, cols)
+    # SAFETY: `out` was made with `rows * cols` entries.
     for i in range(rows * cols):
         out.unsafe_set(i, random_float64(0, 1))
     return out^
@@ -216,10 +221,10 @@ def random_int_array(
     """
     if high <= low:
         raise Error(t"random_int_array: empty range [{low}, {high})")
+    # SAFETY: `randint` writes all `out.size` entries, so none is read before
+    # it is written.
     var out = IntArray(unsafe_uninit_shape=[rows, cols])
-    randint[DType.int](
-        ptr=out.unsafe_ptr(), size=out.size, low=low, high=high - 1
-    )
+    randint[.int](ptr=out.unsafe_ptr(), size=out.size, low=low, high=high - 1)
     return out^
 
 
@@ -248,15 +253,16 @@ def int_vector_from_list(values: List[Int]) raises -> IntArray:
         A 1-D array of length `len(values)`.
 
     Raises:
-        If a dimension is negative.
+        Error: If a dimension is negative.
     """
     var a = int_vector(len(values))
+    # SAFETY: `a` was made with `len(values)` entries.
     for i in range(len(values)):
-        a.unsafe_set(i, Scalar[DType.int](values[i]))
+        a.unsafe_set(i, Scalar[.int](values[i]))
     return a^
 
 
-@always_inline
+@inline(.always)
 def rows_of[dt: DType](a: IArray[dt]) -> Int:
     """Length of the first axis (0 for a 0-d array).
 
@@ -269,10 +275,11 @@ def rows_of[dt: DType](a: IArray[dt]) -> Int:
     Returns:
         The number of rows.
     """
+    # SAFETY: The constructors set `ndim` to `len(shape)`, so axis 0 exists.
     return Int(a.shape.unsafe_get(0)) if a.ndim >= 1 else 0
 
 
-@always_inline
+@inline(.always)
 def rows_of(a: RealArray) -> Int:
     """Length of the first axis.
 
@@ -285,7 +292,7 @@ def rows_of(a: RealArray) -> Int:
     return a.rows()
 
 
-@always_inline
+@inline(.always)
 def cols_of(a: RealArray) -> Int:
     """Length of the second axis (1 for a vector).
 
@@ -298,7 +305,7 @@ def cols_of(a: RealArray) -> Int:
     return a.cols()
 
 
-@always_inline
+@inline(.always)
 def cols_of[dt: DType](a: IArray[dt]) -> Int:
     """Length of the second axis (1 for a 1-D array).
 
@@ -311,10 +318,11 @@ def cols_of[dt: DType](a: IArray[dt]) -> Int:
     Returns:
         The number of columns.
     """
+    # SAFETY: The constructors set `ndim` to `len(shape)`, so axis 1 exists.
     return Int(a.shape.unsafe_get(1)) if a.ndim >= 2 else 1
 
 
-@always_inline
+@inline(.always)
 def iget(a: IntArray, i: Int, j: Int) -> Int:
     """Element `(i, j)` of a C-contiguous 2-D integer array.
 
@@ -326,10 +334,12 @@ def iget(a: IntArray, i: Int, j: Int) -> Int:
     Returns:
         The element as an `Int`.
     """
+    # SAFETY: The caller keeps `i` below `rows_of(a)` and `j` below
+    # `cols_of(a)`.
     return Int(a.unsafe_get(i * cols_of(a) + j))
 
 
-@always_inline
+@inline(.always)
 def iset(mut a: IntArray, i: Int, j: Int, value: Int):
     """Set element `(i, j)` of a C-contiguous 2-D integer array.
 
@@ -339,7 +349,9 @@ def iset(mut a: IntArray, i: Int, j: Int, value: Int):
         j: The column (not bounds-checked).
         value: The new value.
     """
-    a.unsafe_set(i * cols_of(a) + j, Scalar[DType.int](value))
+    # SAFETY: The caller keeps `i` below `rows_of(a)` and `j` below
+    # `cols_of(a)`.
+    a.unsafe_set(i * cols_of(a) + j, Scalar[.int](value))
 
 
 def row_list(a: IntArray, i: Int) -> List[Int]:
@@ -354,6 +366,8 @@ def row_list(a: IntArray, i: Int) -> List[Int]:
     """
     var c = cols_of(a)
     var out = List[Int](capacity=c)
+    # SAFETY: The caller keeps `i` below `rows_of(a)`, and row `i` has `c`
+    # entries.
     for j in range(c):
         out.append(Int(a.unsafe_get(i * c + j)))
     return out^
@@ -371,6 +385,8 @@ def real_row_list(a: RealArray, i: Int) -> List[Float64]:
     """
     var c = cols_of(a)
     var out = List[Float64](capacity=c)
+    # SAFETY: The caller keeps `i` below `rows_of(a)`, and row `i` has `c`
+    # entries.
     for j in range(c):
         out.append(a.unsafe_get(i * c + j))
     return out^
@@ -381,16 +397,19 @@ def take_rows(a: RealArray, rows: List[Int]) raises -> RealArray:
 
     Args:
         a: The array.
-        rows: Row indices (not bounds-checked); may repeat.
+        rows: Row indices; may repeat.
 
     Returns:
         A `len(rows) x cols_of(a)` array.
 
     Raises:
-        Never; `raises` for compatibility.
+        Error: If a row index is out of range.
     """
     var c = cols_of(a)
+    _check_rows(rows, rows_of(a), "take_rows")
     var out = real_array(len(rows), c)
+    # SAFETY: `out` is a fresh `len(rows) x c` array, and every entry of `rows`
+    # was checked to be a row of `a`.
     for i in range(len(rows)):
         for j in range(c):
             out.unsafe_set(i * c + j, a.unsafe_get(rows[i] * c + j))
@@ -402,20 +421,30 @@ def take_int_rows(a: IntArray, rows: List[Int]) raises -> IntArray:
 
     Args:
         a: The array.
-        rows: Row indices (not bounds-checked); may repeat.
+        rows: Row indices; may repeat.
 
     Returns:
         A `len(rows) x cols_of(a)` array.
 
     Raises:
-        If a dimension is negative.
+        Error: If a row index is out of range.
     """
     var c = cols_of(a)
+    _check_rows(rows, rows_of(a), "take_int_rows")
     var out = int_array(len(rows), c)
+    # SAFETY: `out` is a fresh `len(rows) x c` array, and every entry of `rows`
+    # was checked to be a row of `a`.
     for i in range(len(rows)):
         for j in range(c):
             out.unsafe_set(i * c + j, a.unsafe_get(rows[i] * c + j))
     return out^
+
+
+def _check_rows(rows: List[Int], n: Int, who: String) raises:
+    """Raise unless every entry of `rows` is in `0..n-1`."""
+    for r in rows:
+        if r < 0 or r >= n:
+            raise Error(t"{who}: row {r} is outside 0..{n - 1}")
 
 
 def compare_rows(a: IntArray, i: Int, b: IntArray, j: Int) -> Int:
@@ -434,6 +463,8 @@ def compare_rows(a: IntArray, i: Int, b: IntArray, j: Int) -> Int:
             greater than row `j` of `b`.
     """
     var c = cols_of(a)
+    # SAFETY: The caller keeps `i` and `j` within the rows of `a` and `b`,
+    # which have the same number of columns, `c`.
     for k in range(c):
         var x = Int(a.unsafe_get(i * c + k))
         var y = Int(b.unsafe_get(j * c + k))
@@ -482,6 +513,8 @@ def _lexsort_rows(a: IntArray, mut duplicate: Int) -> List[Int]:
     var narrow = hi - lo <= span if lo >= 0 else hi <= lo + span
     if narrow:
         # the scatter writes every entry
+        # SAFETY: `_bucket_sort_rows` writes all `n` entries before it reads
+        # any: its scatter puts each of the `n` rows at a position of its own.
         var perm = List[Int](unsafe_uninit_length=n)
         duplicate = _bucket_sort_rows(a, perm, lo, hi - lo + 1)
         return perm^
@@ -494,8 +527,8 @@ def _lexsort_rows(a: IntArray, mut duplicate: Int) -> List[Int]:
     return perm^
 
 
-@always_inline
-def _exchange(mut x: Scalar[DType.int], mut y: Scalar[DType.int]):
+@inline(.always)
+def _exchange(mut x: Scalar[.int], mut y: Scalar[.int]):
     """Order `x <= y`, by min and max."""
     var lo = min(x, y)
     y = max(x, y)
@@ -510,6 +543,9 @@ def sort_each_row(mut a: IntArray):
     """
     var r = rows_of(a)
     var c = cols_of(a)
+    # SAFETY: `ap` points to the `r x c` entries of `a`, borrowed for the whole
+    # loop. A chunk reads and writes only its rows `lo..hi - 1` of the `r`, and
+    # no two chunks share a row.
     var ap = a.unsafe_ptr()
 
     def rows(chunk: Int, lo: Int, hi: Int) {ap, c}:
@@ -518,41 +554,41 @@ def sort_each_row(mut a: IntArray):
         # simplex vertex lists)
         if c == 3:
             for i in range(lo, hi):
-                var x0 = ap[unsafe_offset=3 * i]
-                var x1 = ap[unsafe_offset=3 * i + 1]
-                var x2 = ap[unsafe_offset=3 * i + 2]
+                var x0 = ap.unsafe_offset(3 * i)[]
+                var x1 = ap.unsafe_offset(3 * i + 1)[]
+                var x2 = ap.unsafe_offset(3 * i + 2)[]
                 _exchange(x1, x2)
                 _exchange(x0, x2)
                 _exchange(x0, x1)
-                ap[unsafe_offset=3 * i] = x0
-                ap[unsafe_offset=3 * i + 1] = x1
-                ap[unsafe_offset=3 * i + 2] = x2
+                ap.unsafe_offset(3 * i)[] = x0
+                ap.unsafe_offset(3 * i + 1)[] = x1
+                ap.unsafe_offset(3 * i + 2)[] = x2
             return
         if c == 4:
             for i in range(lo, hi):
-                var x0 = ap[unsafe_offset=4 * i]
-                var x1 = ap[unsafe_offset=4 * i + 1]
-                var x2 = ap[unsafe_offset=4 * i + 2]
-                var x3 = ap[unsafe_offset=4 * i + 3]
+                var x0 = ap.unsafe_offset(4 * i)[]
+                var x1 = ap.unsafe_offset(4 * i + 1)[]
+                var x2 = ap.unsafe_offset(4 * i + 2)[]
+                var x3 = ap.unsafe_offset(4 * i + 3)[]
                 _exchange(x0, x1)
                 _exchange(x2, x3)
                 _exchange(x0, x2)
                 _exchange(x1, x3)
                 _exchange(x1, x2)
-                ap[unsafe_offset=4 * i] = x0
-                ap[unsafe_offset=4 * i + 1] = x1
-                ap[unsafe_offset=4 * i + 2] = x2
-                ap[unsafe_offset=4 * i + 3] = x3
+                ap.unsafe_offset(4 * i)[] = x0
+                ap.unsafe_offset(4 * i + 1)[] = x1
+                ap.unsafe_offset(4 * i + 2)[] = x2
+                ap.unsafe_offset(4 * i + 3)[] = x3
             return
         for i in range(lo, hi):
             # odd-even transposition: c rounds of neighbor exchanges
             var base = i * c
             for round in range(c):
                 for j in range(round % 2, c - 1, 2):
-                    var x = ap[unsafe_offset=base + j]
-                    var y = ap[unsafe_offset=base + j + 1]
-                    ap[unsafe_offset=base + j] = min(x, y)
-                    ap[unsafe_offset=base + j + 1] = max(x, y)
+                    var x = ap.unsafe_offset(base + j)[]
+                    var y = ap.unsafe_offset(base + j + 1)[]
+                    ap.unsafe_offset(base + j)[] = min(x, y)
+                    ap.unsafe_offset(base + j + 1)[] = max(x, y)
 
     parallel_ranges(r, 50_000, rows)
 
@@ -566,8 +602,8 @@ def require_distinct_simplices(sorted_rows: IntArray, who: String) raises:
         who: The caller, named in the error message.
 
     Raises:
-        If a simplex repeats a vertex, or two simplices have the same
-        vertices (in any order).
+        Error: If a simplex repeats a vertex, or two simplices have the same
+            vertices (in any order).
     """
     _ = _distinct_simplices_order(sorted_rows, who)
 
@@ -588,6 +624,10 @@ def _distinct_simplices_order(
     var chunks = num_chunks(r, SERIAL_BELOW)
     var repeats = List[Int](length=chunks, fill=-1)
     var unordered = List[Bool](length=chunks, fill=False)
+    # SAFETY: `sp` is indexed only by rows below `r` and columns below `c` of
+    # `sorted_rows`, which has `r x c` entries. `rp` and `up` point to `chunks`
+    # entries, one per chunk of the loop (the same `num_chunks` arguments), and
+    # each chunk writes only its own.
     var sp = sorted_rows.unsafe_ptr()
     var rp = repeats.unsafe_ptr()
     var up = unordered.unsafe_ptr()
@@ -597,21 +637,21 @@ def _distinct_simplices_order(
         for i in range(lo, hi):
             for j in range(1, c):
                 if (
-                    sp[unsafe_offset=i * c + j]
-                    == sp[unsafe_offset=i * c + j - 1]
+                    sp.unsafe_offset(i * c + j)[]
+                    == sp.unsafe_offset(i * c + j - 1)[]
                 ):
-                    rp[unsafe_offset=chunk] = i
+                    rp.unsafe_offset(chunk)[] = i
                     return
             if ordered and i > 0:
                 for j in range(c):
-                    var x = sp[unsafe_offset=(i - 1) * c + j]
-                    var y = sp[unsafe_offset=i * c + j]
+                    var x = sp.unsafe_offset((i - 1) * c + j)[]
+                    var y = sp.unsafe_offset(i * c + j)[]
                     if x != y:
                         ordered = x < y
                         break
                     if j == c - 1:
                         ordered = False
-        up[unsafe_offset=chunk] = not ordered
+        up.unsafe_offset(chunk)[] = not ordered
 
     parallel_ranges(r, SERIAL_BELOW, rows)
     var sorted = True
@@ -621,8 +661,8 @@ def _distinct_simplices_order(
             for j in range(1, c):
                 if iget(sorted_rows, i, j) == iget(sorted_rows, i, j - 1):
                     raise Error(
-                        String(who, ": simplex ", i, " repeats vertex ")
-                        + String(iget(sorted_rows, i, j))
+                        t"{who}: simplex {i} repeats vertex"
+                        t" {iget(sorted_rows, i, j)}"
                     )
         if unordered[k]:
             sorted = False
@@ -633,21 +673,25 @@ def _distinct_simplices_order(
     if duplicate == -1:
         return order^
     # neighbors in sorted order with the same vertices: each chunk's first
+    # SAFETY: `order` is a permutation of the `r` rows, so `op` has `r`
+    # entries, each a row of `sorted_rows`. `t - 1 >= 0` because `t` starts at
+    # 1 or later. `fp` has one entry per chunk of the loop, and each chunk
+    # writes only its own.
     var op = order.unsafe_ptr()
     var firsts = List[Int](length=chunks, fill=-1)
     var fp = firsts.unsafe_ptr()
 
     def pairs(chunk: Int, lo: Int, hi: Int) {sp, op, fp, c}:
         for t in range(max(lo, 1), hi):
-            var a = op[unsafe_offset=t - 1] * c
-            var b = op[unsafe_offset=t] * c
+            var a = op.unsafe_offset(t - 1)[] * c
+            var b = op.unsafe_offset(t)[] * c
             var same = True
             for j in range(c):
-                if sp[unsafe_offset=a + j] != sp[unsafe_offset=b + j]:
+                if sp.unsafe_offset(a + j)[] != sp.unsafe_offset(b + j)[]:
                     same = False
                     break
             if same:
-                fp[unsafe_offset=chunk] = t
+                fp.unsafe_offset(chunk)[] = t
                 return
 
     parallel_ranges(r, SERIAL_BELOW, pairs)
@@ -657,8 +701,8 @@ def _distinct_simplices_order(
             var a = order[t - 1]
             var b = order[t]
             raise Error(
-                String(who, ": simplices ", min(a, b), " and ", max(a, b))
-                + " have the same vertices"
+                t"{who}: simplices {min(a, b)} and {max(a, b)} have the same"
+                t" vertices"
             )
     return order^
 
@@ -673,7 +717,7 @@ def unique_sorted_rows(a: IntArray) raises -> IntArray:
         The distinct rows of `a`, in order.
 
     Raises:
-        If a dimension is negative.
+        Error: If a dimension is negative.
     """
     var keep = List[Int]()
     for i in range(rows_of(a)):
@@ -686,8 +730,11 @@ def _copy_with_bounds(a: IntArray, mut lo: Int, mut hi: Int) raises -> IntArray:
     """A copy of the non-empty array `a`, setting `lo` and `hi` to its
     smallest and largest entries: one pass, in SIMD, and in parallel for
     large arrays."""
+    # SAFETY: `_scan_bounds[True]` writes one entry of `out` per entry of `a`,
+    # and the shapes agree, so nothing is left uninitialized. The cast drops
+    # the origin; `out` is returned, so it outlives the call that uses `dst`.
     var out = IntArray(unsafe_uninit_shape=a.shape.copy())
-    var dst = out.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
+    var dst = out.unsafe_ptr().unsafe_origin_cast[MutUnsafeUntrackedOrigin]()
     _scan_bounds[True](a, dst, lo, hi)
     return out^
 
@@ -700,12 +747,15 @@ def _bounds(a: IntArray, mut lo: Int, mut hi: Int) raises:
 
 def _no_copy(
     a: IntArray,
-) -> Pointer[Scalar[DType.int], MutUntrackedOrigin]:
+) -> Pointer[Scalar[.int], MutUnsafeUntrackedOrigin]:
     """A pointer for `_scan_bounds[False]`'s `dst`, which it never writes."""
+    # SAFETY: The pointer is only passed as the `dst` of `_scan_bounds[False]`,
+    # which neither reads nor writes it, so the added mutability and the
+    # dropped origin are never used.
     return (
         a.unsafe_ptr()
         .unsafe_mut_cast[True]()
-        .unsafe_origin_cast[MutUntrackedOrigin]()
+        .unsafe_origin_cast[MutUnsafeUntrackedOrigin]()
     )
 
 
@@ -713,13 +763,17 @@ def _scan_bounds[
     copy: Bool
 ](
     a: IntArray,
-    dst: Pointer[Scalar[DType.int], MutUntrackedOrigin],
+    dst: Pointer[Scalar[.int], MutUnsafeUntrackedOrigin],
     mut lo: Int,
     mut hi: Int,
 ):
     """The range of the contiguous array `a`, also copied to `dst` when
     `copy` is set."""
     var n = a.size
+    # SAFETY: `src` has `n` entries and so does `dst` when `copy` is set (the
+    # caller's contract); chunks cover disjoint ranges of `0..n`, and a vector
+    # is moved only when all `W` entries lie below `end`. `lp` and `hp` have
+    # one entry per chunk of the loop, and each chunk writes only its own.
     var src = a.unsafe_ptr()
     comptime SERIAL_BELOW = 1 << 18
     var chunks = num_chunks(n, SERIAL_BELOW)
@@ -730,8 +784,8 @@ def _scan_bounds[
 
     def body(chunk: Int, start: Int, end: Int) {src, dst, lp, hp}:
         comptime W = 4
-        var mn = SIMD[DType.int, W](Int.max)
-        var mx = SIMD[DType.int, W](Int.min)
+        var mn = SIMD[.int, W](Int.max)
+        var mx = SIMD[.int, W](Int.min)
         var i = start
         while i + W <= end:
             var x = src.unsafe_load[width=W](i)
@@ -743,14 +797,14 @@ def _scan_bounds[
         var m0 = Int(mn.reduce_min())
         var m1 = Int(mx.reduce_max())
         while i < end:
-            var x = src[unsafe_offset=i]
+            var x = src.unsafe_offset(i)[]
             comptime if copy:
-                dst[unsafe_offset=i] = x
+                dst.unsafe_offset(i)[] = x
             m0 = min(m0, Int(x))
             m1 = max(m1, Int(x))
             i += 1
-        lp[unsafe_offset=chunk] = m0
-        hp[unsafe_offset=chunk] = m1
+        lp.unsafe_offset(chunk)[] = m0
+        hp.unsafe_offset(chunk)[] = m1
 
     parallel_ranges(n, SERIAL_BELOW, body)
     lo = Int.max
@@ -769,10 +823,12 @@ def max_entry(a: IntArray) -> Int:
     Returns:
         The largest entry.
     """
+    # SAFETY: The caller ensures that `a` is not empty, so entry 0 exists; `i`
+    # stays below `a.size`.
     var ap = a.unsafe_ptr()
-    var m = Int(ap[unsafe_offset=0])
+    var m = Int(ap.unsafe_offset(0)[])
     for i in range(1, a.size):
-        m = max(m, Int(ap[unsafe_offset=i]))
+        m = max(m, Int(ap.unsafe_offset(i)[]))
     return m
 
 
@@ -785,10 +841,12 @@ def min_entry(a: IntArray) -> Int:
     Returns:
         The smallest entry.
     """
+    # SAFETY: The caller ensures that `a` is not empty, so entry 0 exists; `i`
+    # stays below `a.size`.
     var ap = a.unsafe_ptr()
-    var m = Int(ap[unsafe_offset=0])
+    var m = Int(ap.unsafe_offset(0)[])
     for i in range(1, a.size):
-        m = min(m, Int(ap[unsafe_offset=i]))
+        m = min(m, Int(ap.unsafe_offset(i)[]))
     return m
 
 
@@ -803,12 +861,14 @@ def vstack_int(a: IntArray, b: IntArray) raises -> IntArray:
         A `(rows_of(a) + rows_of(b)) x cols_of(a)` array.
 
     Raises:
-        If the column counts differ.
+        Error: If the column counts differ.
     """
     if cols_of(a) != cols_of(b):
         raise Error("vstack_int: column counts differ")
     var c = cols_of(a)
     var out = int_array(rows_of(a) + rows_of(b), c)
+    # SAFETY: `out` has `(rows_of(a) + rows_of(b)) * c` entries, which is
+    # `a.size + b.size` for arrays of rank 1 or 2 with `c` columns each.
     for i in range(a.size):
         out.unsafe_set(i, a.unsafe_get(i))
     for i in range(b.size):
@@ -1002,6 +1062,14 @@ def _householder_rows(
     v`), and `diag[j] = R[j, j]`. Returns False if a column of `A^T` is
     zero after the earlier reflections (dependent rows).
     """
+    # Checked as `diag[j]` is below: compiled out with `-D ASSERT=none`.
+    debug_assert[assert_mode="safe"](
+        len(a) >= m * n, "expected ", m * n, " entries but got ", len(a)
+    )
+    # SAFETY: `a` holds `m * n` entries, as asserted above, and `r + k`
+    # and `l * n + k` are entries `(j, k)` and `(l, k)` of that `m x n` matrix:
+    # `j, l < m` and `k < n`. If `m > n`, row `j = n` has an empty sum and the
+    # function returns before indexing past the row.
     for j in range(m):
         var r = j * n
         var norm2: Float64 = 0
@@ -1056,6 +1124,10 @@ def _bucket_sort_rows(
     one before (equal rows share a bucket), or -1."""
     var n = rows_of(a)
     var c = cols_of(a)
+    # SAFETY: For the loops below: `ap` has `n * c` entries and
+    # `parallel_ranges` never passes an empty range, so row `r0` exists. `blp`
+    # and `bhp` have one entry per chunk (`C` comes from the same arguments as
+    # the loops'), and a chunk writes only its own.
     var ap = a.unsafe_ptr()
     # the count and the scatter are limited by memory, not arithmetic
     comptime ROWS_SERIAL_BELOW = 16384
@@ -1066,14 +1138,14 @@ def _bucket_sort_rows(
     var bhp = band_hi.unsafe_ptr()
 
     def bands(chunk: Int, r0: Int, r1: Int) {ap, blp, bhp, c, lo}:
-        var x = Int(ap[unsafe_offset=r0 * c])
+        var x = Int(ap.unsafe_offset(r0 * c)[])
         var y = x
         for r in range(r0 + 1, r1):
-            var v = Int(ap[unsafe_offset=r * c])
+            var v = Int(ap.unsafe_offset(r * c)[])
             x = min(x, v)
             y = max(y, v)
-        blp[unsafe_offset=chunk] = x - lo
-        bhp[unsafe_offset=chunk] = y - lo + 1
+        blp.unsafe_offset(chunk)[] = x - lo
+        bhp.unsafe_offset(chunk)[] = y - lo + 1
 
     if C > 1:
         parallel_ranges(n, ROWS_SERIAL_BELOW, bands, memory_bound=True)
@@ -1084,20 +1156,28 @@ def _bucket_sort_rows(
     for k in range(C):
         band_base[k] = total_band - band_lo[k]
         total_band += band_hi[k] - band_lo[k]
+    # SAFETY: `counts` holds one counter per (chunk, bucket in the chunk's
+    # band). `count` zeroes its chunk's whole band before adding to it, and
+    # every chunk runs, so none is read uninitialized. The bands are disjoint
+    # in `counts`, and a row's first entry minus `lo` lies in its chunk's band
+    # by the choice of the band.
     var counts = List[Int](unsafe_uninit_length=total_band)
     var cp = counts.unsafe_ptr()
     var bbp = band_base.unsafe_ptr()
 
     def count(chunk: Int, r0: Int, r1: Int) {ap, cp, blp, bhp, bbp, c, lo}:
-        var base = bbp[unsafe_offset=chunk]
-        for v in range(blp[unsafe_offset=chunk], bhp[unsafe_offset=chunk]):
-            cp[unsafe_offset=base + v] = 0
+        var base = bbp.unsafe_offset(chunk)[]
+        for v in range(blp.unsafe_offset(chunk)[], bhp.unsafe_offset(chunk)[]):
+            cp.unsafe_offset(base + v)[] = 0
         for r in range(r0, r1):
-            cp[unsafe_offset=base + Int(ap[unsafe_offset=r * c]) - lo] += 1
+            cp.unsafe_offset(base + Int(ap.unsafe_offset(r * c)[]) - lo)[] += 1
 
     parallel_ranges(n, ROWS_SERIAL_BELOW, count, memory_bound=True)
     # bucket v holds positions start[v]:start[v + 1]; chunk k writes its
     # rows of it from start[v] + counts[band_base[k] + v] on
+    # SAFETY: `start` has `span + 1` entries and `v < span`. A chunk of
+    # `totals` touches only the counters and the entry `v + 1` of its own
+    # buckets `v`, and only those inside chunk `k`'s band.
     var start = List[Int](length=span + 1, fill=0)
     var stp = start.unsafe_ptr()
 
@@ -1105,20 +1185,25 @@ def _bucket_sort_rows(
         for v in range(v0, v1):
             var t = 0
             for k in range(C):
-                if blp[unsafe_offset=k] <= v < bhp[unsafe_offset=k]:
-                    var at = bbp[unsafe_offset=k] + v
-                    var x = cp[unsafe_offset=at]
-                    cp[unsafe_offset=at] = t
+                if blp.unsafe_offset(k)[] <= v < bhp.unsafe_offset(k)[]:
+                    var at = bbp.unsafe_offset(k)[] + v
+                    var x = cp.unsafe_offset(at)[]
+                    cp.unsafe_offset(at)[] = t
                     t += x
-            stp[unsafe_offset=v + 1] = t
+            stp.unsafe_offset(v + 1)[] = t
 
     parallel_ranges(span, 65536, totals)
     for v in range(span):
-        stp[unsafe_offset=v + 1] += stp[unsafe_offset=v]
+        stp.unsafe_offset(v + 1)[] += stp.unsafe_offset(v)[]
     var bits = 0
     while (1 << bits) < span:
         bits += 1
     var packed = (c - 1) * bits <= 63
+    # SAFETY: `perm` has `n` entries, as has `keys` when `packed` (it is not
+    # touched otherwise). The counts make `at` a different position in `0..n`
+    # for each row, so `scatter` writes every entry of both exactly once,
+    # before `by_keys` or `buckets` reads them, and no two chunks write the
+    # same one. Each chunk updates only its own band of `cp`.
     var keys = List[Int](unsafe_uninit_length=n if packed else 0)
     var kp = keys.unsafe_ptr()
     var pp = perm.unsafe_ptr()
@@ -1126,19 +1211,19 @@ def _bucket_sort_rows(
     def scatter(
         chunk: Int, r0: Int, r1: Int
     ) {ap, cp, stp, pp, kp, bbp, c, lo, bits, packed}:
-        var base = bbp[unsafe_offset=chunk]
+        var base = bbp.unsafe_offset(chunk)[]
         for r in range(r0, r1):
-            var v = Int(ap[unsafe_offset=r * c]) - lo
-            var at = stp[unsafe_offset=v] + cp[unsafe_offset=base + v]
-            cp[unsafe_offset=base + v] += 1
-            pp[unsafe_offset=at] = r
+            var v = Int(ap.unsafe_offset(r * c)[]) - lo
+            var at = stp.unsafe_offset(v)[] + cp.unsafe_offset(base + v)[]
+            cp.unsafe_offset(base + v)[] += 1
+            pp.unsafe_offset(at)[] = r
             if packed:
                 var key = 0
                 for j in range(1, c):
                     key = (key << bits) | (
-                        Int(ap[unsafe_offset=r * c + j]) - lo
+                        Int(ap.unsafe_offset(r * c + j)[]) - lo
                     )
-                kp[unsafe_offset=at] = key
+                kp.unsafe_offset(at)[] = key
 
     parallel_ranges(n, ROWS_SERIAL_BELOW, scatter, memory_bound=True)
     _ = counts^
@@ -1149,54 +1234,59 @@ def _bucket_sort_rows(
     var chunks = num_chunks(span, SERIAL_BELOW)
     var large = List[Bool](length=chunks, fill=False)
     var dups = List[Int](length=chunks, fill=-1)
+    # SAFETY: Bucket `v < span` holds the positions `b0..b1 - 1` of `pp` and
+    # `kp`, disjoint from every other bucket's, and `t`, `u`, and `u + 1` stay
+    # in it (`u >= b0` is tested before each read). `lp` and `dp` have one
+    # entry per chunk of the loop, and each chunk writes only its own. The
+    # entries of `pp` are rows of `a`, as `_row_tail_greater` needs.
     var lp = large.unsafe_ptr()
     var dp = dups.unsafe_ptr()
 
     def by_keys(chunk: Int, v0: Int, v1: Int) {pp, kp, stp, lp, dp}:
         for v in range(v0, v1):
-            var b0 = stp[unsafe_offset=v]
-            var b1 = stp[unsafe_offset=v + 1]
+            var b0 = stp.unsafe_offset(v)[]
+            var b1 = stp.unsafe_offset(v + 1)[]
             if b1 - b0 > _BUCKET_INSERTION_TO:
-                lp[unsafe_offset=chunk] = True
+                lp.unsafe_offset(chunk)[] = True
                 continue
             for t in range(b0 + 1, b1):
-                var key = kp[unsafe_offset=t]
-                var row = pp[unsafe_offset=t]
+                var key = kp.unsafe_offset(t)[]
+                var row = pp.unsafe_offset(t)[]
                 var u = t - 1
-                while u >= b0 and kp[unsafe_offset=u] > key:
-                    kp[unsafe_offset=u + 1] = kp[unsafe_offset=u]
-                    pp[unsafe_offset=u + 1] = pp[unsafe_offset=u]
+                while u >= b0 and kp.unsafe_offset(u)[] > key:
+                    kp.unsafe_offset(u + 1)[] = kp.unsafe_offset(u)[]
+                    pp.unsafe_offset(u + 1)[] = pp.unsafe_offset(u)[]
                     u -= 1
-                kp[unsafe_offset=u + 1] = key
-                pp[unsafe_offset=u + 1] = row
-            if dp[unsafe_offset=chunk] < 0:
+                kp.unsafe_offset(u + 1)[] = key
+                pp.unsafe_offset(u + 1)[] = row
+            if dp.unsafe_offset(chunk)[] < 0:
                 for t in range(b0 + 1, b1):
-                    if kp[unsafe_offset=t] == kp[unsafe_offset=t - 1]:
-                        dp[unsafe_offset=chunk] = t
+                    if kp.unsafe_offset(t)[] == kp.unsafe_offset(t - 1)[]:
+                        dp.unsafe_offset(chunk)[] = t
                         break
 
     def buckets(chunk: Int, v0: Int, v1: Int) {ap, pp, stp, lp, dp, c}:
         for v in range(v0, v1):
-            var b0 = stp[unsafe_offset=v]
-            var b1 = stp[unsafe_offset=v + 1]
+            var b0 = stp.unsafe_offset(v)[]
+            var b1 = stp.unsafe_offset(v + 1)[]
             if b1 - b0 > _BUCKET_INSERTION_TO:
-                lp[unsafe_offset=chunk] = True
+                lp.unsafe_offset(chunk)[] = True
                 continue
             for t in range(b0 + 1, b1):
-                var key = pp[unsafe_offset=t]
+                var key = pp.unsafe_offset(t)[]
                 var u = t - 1
                 while u >= b0 and _row_tail_greater(
-                    ap, c, pp[unsafe_offset=u], key
+                    ap, c, pp.unsafe_offset(u)[], key
                 ):
-                    pp[unsafe_offset=u + 1] = pp[unsafe_offset=u]
+                    pp.unsafe_offset(u + 1)[] = pp.unsafe_offset(u)[]
                     u -= 1
-                pp[unsafe_offset=u + 1] = key
-            if dp[unsafe_offset=chunk] < 0:
+                pp.unsafe_offset(u + 1)[] = key
+            if dp.unsafe_offset(chunk)[] < 0:
                 for t in range(b0 + 1, b1):
                     if not _row_tail_greater(
-                        ap, c, pp[unsafe_offset=t], pp[unsafe_offset=t - 1]
+                        ap, c, pp.unsafe_offset(t)[], pp.unsafe_offset(t - 1)[]
                     ):
-                        dp[unsafe_offset=chunk] = t
+                        dp.unsafe_offset(chunk)[] = t
                         break
 
     if packed:
@@ -1232,15 +1322,17 @@ comptime _BUCKET_INSERTION_TO = 32
 """`_bucket_sort_rows` sorts buckets up to this long by insertion."""
 
 
-@always_inline
+@inline(.always)
 def _row_tail_greater(
-    ap: Pointer[Scalar[DType.int], _], c: Int, x: Int, y: Int
+    ap: Pointer[Scalar[.int], _], c: Int, x: Int, y: Int
 ) -> Bool:
     """Whether row `x` of the `c`-column array at `ap` is greater than row
     `y` from the second column on."""
+    # SAFETY: The caller passes rows `x` and `y` of an array with `c` columns,
+    # and `j < c`.
     for j in range(1, c):
-        var p = ap[unsafe_offset=x * c + j]
-        var q = ap[unsafe_offset=y * c + j]
+        var p = ap.unsafe_offset(x * c + j)[]
+        var q = ap.unsafe_offset(y * c + j)[]
         if p != q:
             return p > q
     return False
