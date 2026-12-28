@@ -359,7 +359,7 @@ def _read_header(
         if reader.pos >= len(reader.data):
             raise DecError(.format, "arrayio: unexpected end of file")
         var line = String(reader.line().strip())
-        var parts = line.split("=")
+        var parts = List(line.split("="))
         if len(parts) != 2:
             raise DecError(
                 .format, t"arrayio: header error: line #{i} [{line}]"

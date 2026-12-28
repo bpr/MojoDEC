@@ -126,7 +126,7 @@ def main() raises:
     else:
         with open(dir + "/meshes.txt", "r") as f:
             for line in f.read().splitlines():
-                var fields = line.split()
+                var fields = List(line.split())
                 if len(fields) > 0:
                     names.append(String(fields[0]))
     for name in names:

@@ -71,7 +71,7 @@ there); `mojodec/prelude.mojo` is the small common subset.
 ## Tech stack and toolchain
 
 - MojoDEC targets Mojo 1.3.0, the stable release (2026-12-17), and is
-  published on Mojo Forge as sources that any Mojo from 1.3 on compiles; it
+  published on Mojo Forge as sources that Mojo 1.3 and 1.4 compile; it
   must not need a 1.4 nightly, and neither may molina, mogeometry or
   proptest, but it should compile on one without warnings. `pixi.toml` takes
   Mojo from the stable channel and pins it exactly (`mojo ==1.3.0`).
@@ -82,14 +82,17 @@ there); `mojodec/prelude.mojo` is the small common subset.
   pool against MAX's `parallelize` (`pixi run -e bench mojo run -D
   ASSERT=none -I . benchmarks/parallel_for.mojo`).
 - molina comes from Mojo Forge (`https://forge.mojolang.org`): a release,
-  with a lower bound in `pixi.toml` and the version in use in
+  with bounds in `pixi.toml` and the version in use in
   `pixi.lock`. The package holds molina's sources, installed in the
-  environment, so it needs no `-I`, and any Mojo from 1.3 on compiles
+  environment, so it needs no `-I`, and Mojo 1.3 and 1.4 compile
   them. To change molina: release it (its
   `docs/publishing.md`), then `pixi update molina` here, and raise the
-  bound if MojoDEC needs the change. To work on both at once, set
+  lower bound if MojoDEC needs the change. To work on both at once, set
   `molina = { path = "../molina" }` (pixi 0.84 or newer, `pixi
   self-update`) and don't commit it.
+- `.github/workflows/test.yml` runs the tests on GitHub, for each push to
+  `master` and each pull request; the job `nightly` runs them every Monday
+  with the newest Mojo nightly. It splits the files over four jobs.
 - `-D ASSERT=none` removes `debug_assert` bounds checks. `mojo run`/`build`
   accept it (the `*-release` tasks pass it via `MOJO_FLAGS`); `mojo
   precompile` does not, so it applies only to code compiled from source.

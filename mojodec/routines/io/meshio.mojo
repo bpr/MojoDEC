@@ -84,7 +84,7 @@ def write_mesh(
     """
     var dir = _dirname(path)
     var filename = _basename(path)
-    var base = String(filename.split(".")[0])
+    var base = String(List(filename.split("."))[0])
     var xml = String('<?xml version="1.0" ?>\n<mesh type="simplicial_mesh">\n')
     var keys: List[String] = ["vertices", "elements"]
     for key in keys:

@@ -195,7 +195,7 @@ def _check_csr(path: String, A: CSRMatrix) raises:
     var k = 0
     while lines[k].startswith("#"):
         k += 1
-    var head = lines[k].split()
+    var head = List(lines[k].split())
     if atol(head[0]) != A.nrows or atol(head[1]) != A.ncols:
         raise Error(t"{path}: wrong shape")
     if atol(head[2]) != A.nnz():
@@ -206,7 +206,7 @@ def _check_csr(path: String, A: CSRMatrix) raises:
         values.append(atof(lines[k + 1 + v]))
     var first = k + 1 + nv
     for i in range(A.nrows):
-        var w = lines[first + i].split()
+        var w = List(lines[first + i].split())
         if len(w) != 2 * (A.indptr[i + 1] - A.indptr[i]):
             raise Error(t"{path}: row {i} differs")
         for q in range(A.indptr[i], A.indptr[i + 1]):
@@ -225,7 +225,7 @@ def main() raises:
     var out = String(args[1])
     var total = 0
     for spec in materialize[SPECS]():
-        var parts = spec.split()
+        var parts = List(spec.split())
         var kind = String(parts[0])
         var dims_text = String(parts[1])
         var dims = List[Int]()

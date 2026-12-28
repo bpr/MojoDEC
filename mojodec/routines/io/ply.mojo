@@ -285,7 +285,7 @@ struct _Header(Movable):
         var format = String()
         self.elements = List[_Element]()
         for line in text.splitlines():
-            var words = line.split()
+            var words = List(line.split())
             if len(words) == 0:
                 continue
             var key = words[0]

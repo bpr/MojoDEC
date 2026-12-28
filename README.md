@@ -76,7 +76,7 @@ def main() raises:
 
 ## Getting started
 
-MojoDEC needs Linux on x86-64 and Mojo 1.3 or newer. To use it in a
+MojoDEC needs Linux on x86-64 and Mojo 1.3 or 1.4. To use it in a
 [pixi](https://pixi.sh) project, add
 [Mojo Forge](https://prefix.dev/channels/mojo-forge) to the channels in
 `pixi.toml`, and then mojodec:

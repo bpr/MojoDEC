@@ -157,9 +157,9 @@ def test_cubes() raises:
     assert_true('NumberOfPoints="6" NumberOfCells="2"' in xml)
     assert_equal(block(xml, "types"), "8\n8")
     # pixel corners in x-fastest order, as indices into rcc.vertices
-    var conn = block(xml, "connectivity").split("\n")
+    var conn = List(block(xml, "connectivity").split("\n"))
     for c in range(2):
-        var ids = conn[c].strip().split(" ")
+        var ids = List(conn[c].strip().split(" "))
         var corner = List[List[Float64]]()
         for ref s in ids:
             var v = atol(s)

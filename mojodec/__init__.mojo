@@ -38,7 +38,7 @@ Layout
   do not plot never touch Python.
 """
 
-comptime __version__: String = "0.2.0"
+comptime __version__: String = "0.2.1"
 """The MojoDEC version."""
 
 from molina.sparse import COOEntries, CSRMatrix
