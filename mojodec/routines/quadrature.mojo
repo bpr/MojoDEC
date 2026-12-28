@@ -34,6 +34,7 @@ var per_edge = integrate_simplices(sc, 1, 3, f) # one integral per edge
 ```
 """
 
+from mojodec.core.errors import DecError
 from mojodec.core.simplicial_complex import SimplicialComplex
 from mojodec.core.utils import (
     RealArray,
@@ -115,7 +116,7 @@ struct QuadratureRule(Copyable, Movable, Sized):
 
     def integrate[
         F: def(List[Float64]) raises -> Float64
-    ](self, vertices: RealArray, f: F) raises -> Float64:
+    ](self, vertices: RealArray, f: F) raises DecError -> Float64:
         """The integral of `f` over one simplex, by this rule.
 
         Parameters:
@@ -130,27 +131,36 @@ struct QuadratureRule(Copyable, Movable, Sized):
             `vol * sum_q w_q f(x_q)` with the unsigned volume.
 
         Raises:
-            Error: If `vertices` does not have `n + 1` rows, `points` does not
-                have one row of `n + 1` coordinates per weight, or `f` raises.
+            DecError: If `vertices` does not have `n + 1` rows, `points` does
+                not have one row of `n + 1` coordinates per weight, or `f`
+                raises.
         """
         if vertices.ndim != 2 or rows_of(vertices) != self.dim + 1:
-            raise Error(
-                t"QuadratureRule.integrate: expected {self.dim + 1} vertices of"
-                t" a {self.dim}-simplex"
+            raise DecError(
+                .shape,
+                (
+                    t"QuadratureRule.integrate: expected"
+                    t" {self.dim + 1} vertices of a {self.dim}-simplex"
+                ),
             )
         var x = List[Float64](length=cols_of(vertices), fill=0.0)
         return unsigned_volume(vertices) * self._sum(vertices, f, x)
 
     def _sum[
         F: def(List[Float64]) raises -> Float64
-    ](self, vertices: RealArray, f: F, mut x: List[Float64]) raises -> Float64:
+    ](
+        self, vertices: RealArray, f: F, mut x: List[Float64]
+    ) raises DecError -> Float64:
         """`sum_q w_q f(x_q)` on a simplex (shape checked by the caller)."""
         var n1 = self.dim + 1
         var N = len(x)
         if self.points.size != self.weights.size * n1:
-            raise Error(
-                t"QuadratureRule: {self.points.size} coordinates for"
-                t" {self.weights.size} nodes on a {self.dim}-simplex"
+            raise DecError(
+                .shape,
+                (
+                    t"QuadratureRule: {self.points.size} coordinates for"
+                    t" {self.weights.size} nodes on a {self.dim}-simplex"
+                ),
             )
         var s: Float64 = 0
         # SAFETY: `points` was just checked to have a row of `dim + 1`
@@ -164,11 +174,16 @@ struct QuadratureRule(Copyable, Movable, Sized):
                         vertices, j, c
                     )
                 x[c] = v
-            s += self.weights.unsafe_get(q) * f(x)
+            var value: Float64
+            try:
+                value = f(x)
+            except e:
+                raise DecError(.external, e)
+            s += self.weights.unsafe_get(q) * value
         return s
 
 
-def grundmann_moeller(n: Int, degree: Int) raises -> QuadratureRule:
+def grundmann_moeller(n: Int, degree: Int) raises DecError -> QuadratureRule:
     """The Grundmann–Möller rule on the n-simplex exact to `degree`.
 
     The rules exist for odd degrees; an even `degree` gets the next odd one
@@ -187,14 +202,17 @@ def grundmann_moeller(n: Int, degree: Int) raises -> QuadratureRule:
         The rule, with weights summing to 1.
 
     Raises:
-        Error: If `n` is negative or `degree` is outside `0..MAX_DEGREE`.
+        DecError: If `n` is negative or `degree` is outside `0..MAX_DEGREE`.
     """
     if n < 0:
-        raise Error(t"grundmann_moeller: n = {n} is negative")
+        raise DecError(.value, t"grundmann_moeller: n = {n} is negative")
     if degree < 0 or degree > MAX_DEGREE:
-        raise Error(
-            t"grundmann_moeller: degree {degree} is outside 0..{MAX_DEGREE}"
-            t" (higher degrees lose accuracy to cancellation)"
+        raise DecError(
+            .value,
+            (
+                t"grundmann_moeller: degree {degree} is outside 0..{MAX_DEGREE}"
+                t" (higher degrees lose accuracy to cancellation)"
+            ),
         )
     var s = degree // 2
     var d = 2 * s + 1
@@ -224,7 +242,9 @@ def grundmann_moeller(n: Int, degree: Int) raises -> QuadratureRule:
 
 def integrate_simplices[
     F: def(List[Float64]) raises -> Float64
-](sc: SimplicialComplex, k: Int, degree: Int, f: F) raises -> RealArray:
+](
+    sc: SimplicialComplex, k: Int, degree: Int, f: F
+) raises DecError -> RealArray:
     """The integral of `f` over each k-simplex of a complex.
 
     With the unsigned volumes: the integrals of a density, not of a
@@ -253,13 +273,16 @@ def integrate_simplices[
         One integral per k-simplex, in the order of `sc[k]`.
 
     Raises:
-        Error: If `k` or `degree` is out of range, `sc` was built without
+        DecError: If `k` or `degree` is out of range, `sc` was built without
             geometry, or `f` raises.
     """
     if k < 0 or k > sc.complex_dimension():
-        raise Error(
-            t"integrate_simplices: k = {k} is outside"
-            t" 0..{sc.complex_dimension()}"
+        raise DecError(
+            .index,
+            (
+                t"integrate_simplices: k = {k} is outside"
+                t" 0..{sc.complex_dimension()}"
+            ),
         )
     var rule = grundmann_moeller(k, degree)
     ref level = sc[k]
@@ -267,8 +290,9 @@ def integrate_simplices[
     var N = cols_of(V)
     var m = level.num_simplices
     if level.primal_volume.size != m:
-        raise Error(
-            "integrate_simplices: the complex was built without geometry"
+        raise DecError(
+            .geometry,
+            "integrate_simplices: the complex was built without geometry",
         )
     var out = real_vector(m)
     var verts = real_array(k + 1, N)

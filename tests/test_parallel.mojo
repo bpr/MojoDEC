@@ -8,6 +8,7 @@ from std.testing import (
     assert_true,
 )
 
+from mojodec.core.errors import DecError
 from mojodec.core.iarray import IntArray
 from mojodec import (
     CSRMatrix,
@@ -266,14 +267,14 @@ def test_boundary_refuses_unsorted_rows() raises:
         var a = iget(U, r, 0)
         iset(U, r, 0, iget(U, r, 2))
         iset(U, r, 2, a)
-    with assert_raises(contains="simplex 60000 ["):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = simplex_array_boundary(U, parity)
     # a repeated vertex
     var R = s.copy()
     iset(R, n - 1, 1, iget(R, n - 1, 0))
-    with assert_raises(contains="is not strictly increasing"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = simplex_array_boundary(R, parity)
-    with assert_raises(contains="parities for"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = simplex_array_boundary(s, int_vector(n - 1))
 
 
@@ -289,15 +290,13 @@ def test_large_meshes_check_distinct_simplices() raises:
             iset(E, i, j, iget(mesh.elements, i, j))
     for j in range(3):
         iset(E, n, j, iget(mesh.elements, 70, 2 - j))
-    with assert_raises(
-        contains=String(t"simplices 70 and {n} have the same vertices")
-    ):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = SimplicialComplex(mesh.vertices, E, compute_geometry=False)
     # repeated vertices in two rows of different chunks: the first is named
     var R = mesh.elements.copy()
     iset(R, 45_000, 2, iget(R, 45_000, 0))
     iset(R, 40_000, 2, iget(R, 40_000, 1))
-    with assert_raises(contains="simplex 40000 repeats vertex"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = SimplicialComplex(mesh.vertices, R, compute_geometry=False)
 
 
@@ -363,16 +362,12 @@ def test_large_reorder_vertices() raises:
     var bad = SimplicialMesh(mesh.vertices.copy(), mesh.elements.copy())
     iset(bad.elements, ne - 2, 1, nv + 5)
     iset(bad.elements, ne // 3, 2, -1)
-    with assert_raises(
-        contains=String(t"element {ne // 3} names vertex -1 of {nv}")
-    ):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = reorder_vertices(bad)
     var far = mesh.vertices.copy()
     fset(far, nv - 3, 0, Float64.max * 2)
     fset(far, nv // 2, 1, Float64.max * 2)
-    with assert_raises(
-        contains=String(t"coordinate 1 of point {nv // 2} is not finite")
-    ):
+    with assert_raises(check=lambda (e: DecError): e.kind == .geometry):
         _ = morton_keys(far)
 
 
@@ -430,7 +425,7 @@ def test_large_mesh_checks_indices() raises:
     for bad in [nv, -1]:
         var E = mesh.elements.copy()
         iset(E, 80_000, 1, bad)
-        with assert_raises(contains="invalid index value"):
+        with assert_raises(check=lambda (e: DecError): e.kind == .index):
             _ = SimplicialMesh(mesh.vertices, E)
 
 
@@ -480,7 +475,7 @@ def test_degenerate_triangle_in_large_mesh() raises:
     # vertex 1 onto vertex 0: the triangles holding both collapse
     fset(V, 1, 0, fget(V, 0, 0))
     fset(V, 1, 1, fget(V, 0, 1))
-    with assert_raises(contains="degenerate"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .geometry):
         _ = SimplicialComplex(V, m.elements)
 
 

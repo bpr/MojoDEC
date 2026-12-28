@@ -15,6 +15,7 @@ whose solves take and give cochains. The untyped `SparseLDLT`,
 from std.math import isfinite, sqrt
 
 from molina.operator import LinearOperator, Preconditioner
+from mojodec.core.errors import DecError
 from mojodec.core.simplicial_complex import SimplicialComplex
 from molina.sparse import CSRMatrix
 from mojodec.core.typed import MatrixOp, TypedCochain
@@ -48,20 +49,27 @@ from molina.sparse_ldlt import (
 
 def _same_complex(
     op: Optional[SimplicialComplex], b: SimplicialComplex, who: String
-) raises:
+) raises DecError:
     if case .some(complex) = op:
         if not complex.is_same(b):
-            raise Error(t"{who}.solve: b is on a different complex")
+            raise DecError(
+                .mismatch, t"{who}.solve: b is on a different complex"
+            )
 
 
-def _columns_of(vs: List[RealArray], n: Int, who: String) raises -> RealArray:
+def _columns_of(
+    vs: List[RealArray], n: Int, who: String
+) raises DecError -> RealArray:
     """The vectors as the columns of an `n x m` array."""
     var B = real_array(n, len(vs))
     for c in range(len(vs)):
         if vs[c].size != n:
-            raise Error(
-                t"{who}.solve: right-hand side {c} has length {vs[c].size}, not"
-                t" {n}"
+            raise DecError(
+                .shape,
+                (
+                    t"{who}.solve: right-hand side {c} has length {vs[c].size},"
+                    t" not {n}"
+                ),
             )
         # SAFETY: `vs[c]` has length `n`, checked above.
         for i in range(n):
@@ -69,7 +77,9 @@ def _columns_of(vs: List[RealArray], n: Int, who: String) raises -> RealArray:
     return B^
 
 
-def _column(X: RealArray, c: Int, lo: Int, hi: Int) raises -> RealArray:
+def _column(
+    X: RealArray, c: Int, lo: Int, hi: Int
+) raises DecError -> RealArray:
     """Rows `lo..hi` of column `c` of `X`."""
     var x = real_vector(hi - lo)
     # SAFETY: `x` has `hi - lo` entries.
@@ -85,7 +95,7 @@ def _typed_solve_many[
     complex: Optional[SimplicialComplex],
     bs: List[TypedCochain[n, out_k, out_primal]],
     who: String,
-) raises -> List[TypedCochain[n, in_k, in_primal]]:
+) raises DecError -> List[TypedCochain[n, in_k, in_primal]]:
     """`factor.solve` of the cochains as one `n x m` block."""
     var vs = List[RealArray](capacity=len(bs))
     for c in range(len(bs)):
@@ -146,7 +156,7 @@ struct TypedSparseLDLT[
         regularization: Float64 = 0,
         refinement_steps: Int = 1,
         layout: FactorLayout = FactorLayout.auto,
-    ) raises:
+    ) raises DecError:
         """Factor `A`; the options are `SparseLDLT`'s.
 
         Args:
@@ -159,7 +169,7 @@ struct TypedSparseLDLT[
             layout: Simplicial or supernodal `L`, or `auto` to choose.
 
         Raises:
-            Error: As `SparseLDLT`.
+            DecError: As `SparseLDLT`.
         """
         comptime assert (
             Self.out_k == Self.n - Self.in_k
@@ -178,7 +188,7 @@ struct TypedSparseLDLT[
 
     def solve(
         self, b: TypedCochain[Self.n, Self.out_k, Self.out_primal]
-    ) raises -> TypedCochain[Self.n, Self.in_k, Self.in_primal]:
+    ) raises DecError -> TypedCochain[Self.n, Self.in_k, Self.in_primal]:
         """Solve `A x = b`.
 
         Args:
@@ -188,7 +198,7 @@ struct TypedSparseLDLT[
             `x`, of `A`'s input kind.
 
         Raises:
-            Error: If `b` is on another complex than `A`.
+            DecError: If `b` is on another complex than `A`.
         """
         _same_complex(self.complex, b.complex, "TypedSparseLDLT")
         return TypedCochain[Self.n, Self.in_k, Self.in_primal](
@@ -197,7 +207,7 @@ struct TypedSparseLDLT[
 
     def solve(
         self, bs: List[TypedCochain[Self.n, Self.out_k, Self.out_primal]]
-    ) raises -> List[TypedCochain[Self.n, Self.in_k, Self.in_primal]]:
+    ) raises DecError -> List[TypedCochain[Self.n, Self.in_k, Self.in_primal]]:
         """Solve `A x = b` for every cochain of `bs` at once, as
         `SparseLDLT.solve` of an `n x m` array: each block of `L` read once
         for all of them, each result `solve(bs[c])` bit for bit.
@@ -209,7 +219,7 @@ struct TypedSparseLDLT[
             The solutions, of `A`'s input kind, in the same order.
 
         Raises:
-            Error: If a cochain is on another complex than `A`.
+            DecError: If a cochain is on another complex than `A`.
         """
         return _typed_solve_many[
             Self.n, Self.in_k, Self.in_primal, Self.out_k, Self.out_primal
@@ -267,7 +277,7 @@ struct TypedSparseCholesky[
         *,
         perm: Optional[List[Int]] = None,
         layout: FactorLayout = FactorLayout.auto,
-    ) raises:
+    ) raises DecError:
         """Factor `A`.
 
         Args:
@@ -278,7 +288,7 @@ struct TypedSparseCholesky[
             layout: Simplicial or supernodal `L`, or `auto` to choose.
 
         Raises:
-            Error: As `SparseCholesky`.
+            DecError: As `SparseCholesky`.
         """
         comptime assert (
             Self.out_k == Self.n - Self.in_k
@@ -289,7 +299,7 @@ struct TypedSparseCholesky[
 
     def solve(
         self, b: TypedCochain[Self.n, Self.out_k, Self.out_primal]
-    ) raises -> TypedCochain[Self.n, Self.in_k, Self.in_primal]:
+    ) raises DecError -> TypedCochain[Self.n, Self.in_k, Self.in_primal]:
         """Solve `A x = b`.
 
         Args:
@@ -299,7 +309,7 @@ struct TypedSparseCholesky[
             `x`, of `A`'s input kind.
 
         Raises:
-            Error: If `b` is on another complex than `A`.
+            DecError: If `b` is on another complex than `A`.
         """
         _same_complex(self.complex, b.complex, "TypedSparseCholesky")
         return TypedCochain[Self.n, Self.in_k, Self.in_primal](
@@ -308,7 +318,7 @@ struct TypedSparseCholesky[
 
     def solve(
         self, bs: List[TypedCochain[Self.n, Self.out_k, Self.out_primal]]
-    ) raises -> List[TypedCochain[Self.n, Self.in_k, Self.in_primal]]:
+    ) raises DecError -> List[TypedCochain[Self.n, Self.in_k, Self.in_primal]]:
         """Solve `A x = b` for every cochain of `bs` at once, as
         `SparseLDLT.solve` of an `n x m` array: each block of `L` read once
         for all of them, each result `solve(bs[c])` bit for bit.
@@ -320,7 +330,7 @@ struct TypedSparseCholesky[
             The solutions, of `A`'s input kind, in the same order.
 
         Raises:
-            Error: If a cochain is on another complex than `A`.
+            DecError: If a cochain is on another complex than `A`.
         """
         return _typed_solve_many[
             Self.n, Self.in_k, Self.in_primal, Self.out_k, Self.out_primal
@@ -389,7 +399,7 @@ struct BlockSparseLDLT[
         regularization: Float64 = 0,
         refinement_steps: Int = 1,
         layout: FactorLayout = FactorLayout.auto,
-    ) raises:
+    ) raises DecError:
         """Assemble and factor `A`; the options are `SparseLDLT`'s.
 
         Args:
@@ -401,7 +411,7 @@ struct BlockSparseLDLT[
             layout: Simplicial or supernodal `L`, or `auto` to choose.
 
         Raises:
-            Error: As `SparseLDLT`.
+            DecError: As `SparseLDLT`.
         """
         comptime assert (
             Self.out1_k == Self.n - Self.in1_k
@@ -428,7 +438,7 @@ struct BlockSparseLDLT[
         b: CochainPair[
             Self.n, Self.out1_k, Self.out1_p, Self.out2_k, Self.out2_p
         ],
-    ) raises -> CochainPair[
+    ) raises DecError -> CochainPair[
         Self.n, Self.in1_k, Self.in1_p, Self.in2_k, Self.in2_p
     ]:
         """Solve `A x = b`.
@@ -440,7 +450,7 @@ struct BlockSparseLDLT[
             The unknowns, of `A`'s input kinds.
 
         Raises:
-            Error: If `b` is on another complex than `A`.
+            DecError: If `b` is on another complex than `A`.
         """
         var complex = b.first.complex
         _same_complex(self.complex, complex, "BlockSparseLDLT")
@@ -466,7 +476,7 @@ struct BlockSparseLDLT[
                 Self.n, Self.out1_k, Self.out1_p, Self.out2_k, Self.out2_p
             ]
         ],
-    ) raises -> List[
+    ) raises DecError -> List[
         CochainPair[Self.n, Self.in1_k, Self.in1_p, Self.in2_k, Self.in2_p]
     ]:
         """Solve `A x = b` for every pair of `bs` at once, as
@@ -480,7 +490,7 @@ struct BlockSparseLDLT[
             The unknowns, of `A`'s input kinds, in the same order.
 
         Raises:
-            Error: If a pair is on another complex than `A`.
+            DecError: If a pair is on another complex than `A`.
         """
         var vs = List[RealArray](capacity=len(bs))
         for c in range(len(bs)):

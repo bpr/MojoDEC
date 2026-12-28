@@ -17,6 +17,7 @@ from mojodec.core.cell_set import (
     cells_once_in_rows,
 )
 from mojodec.core.chain_complex import ChainComplex
+from mojodec.core.errors import DecError
 from mojodec.core.mesh import RegularCubeMesh
 from molina.sparse import CSRMatrix
 from mojodec.core.subset import Subset
@@ -100,14 +101,14 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
     var vertices: RealArray
     """Grid coordinates of the vertices (the 0-cube corners)."""
 
-    def __init__(out self, mesh: RegularCubeMesh) raises:
+    def __init__(out self, mesh: RegularCubeMesh) raises DecError:
         """The complex of `mesh`'s cubes and all their faces.
 
         Args:
             mesh: The cube mesh; its top cubes are the bitmap's set cells.
 
         Raises:
-            Error: Never in practice; the cube array helpers raise only on
+            DecError: Never in practice; the cube array helpers raise only on
                 malformed arrays.
         """
         self.mesh = mesh.copy()
@@ -141,7 +142,7 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
 
     def __getitem__(
         self, k: Int
-    ) raises -> ref[
+    ) raises DecError -> ref[
         List[CubeLevel]._InteriorOrigin[origin_of(self.levels)]
     ] CubeLevel:
         """The level of k-cubes.
@@ -153,10 +154,12 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             A reference to `levels[k]`.
 
         Raises:
-            Error: If `k` is out of range.
+            DecError: If `k` is out of range.
         """
         if k < 0 or k >= len(self.levels):
-            raise Error("RegularCubeComplex: level index out of range")
+            raise DecError(
+                .index, "RegularCubeComplex: level index out of range"
+            )
         # SAFETY: `k` was checked against the length of `levels`, and the
         # reference has the origin of the list's elements.
         return self.levels.unsafe_ptr().unsafe_offset(k)[]
@@ -185,7 +188,7 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
         """
         return self.mesh.dimension()
 
-    def star(self, cells: CellSet) raises -> CellSet:
+    def star(self, cells: CellSet) raises DecError -> CellSet:
         """Every cell that has a cell of `cells` as a face, `cells` included.
 
         See `mojodec.routines.topology` for the definitions.
@@ -197,11 +200,11 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             The star.
 
         Raises:
-            Error: If `cells` does not belong to this complex.
+            DecError: If `cells` does not belong to this complex.
         """
         return star_of(self, cells)
 
-    def closure(self, cells: CellSet) raises -> CellSet:
+    def closure(self, cells: CellSet) raises DecError -> CellSet:
         """Every face of every cell of `cells`: the subcomplex they generate.
 
         Args:
@@ -211,11 +214,11 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             The closure.
 
         Raises:
-            Error: If `cells` does not belong to this complex.
+            DecError: If `cells` does not belong to this complex.
         """
         return closure_of(self, cells)
 
-    def link(self, cells: CellSet) raises -> CellSet:
+    def link(self, cells: CellSet) raises DecError -> CellSet:
         """The closure of the star minus the star of the closure of `cells`.
 
         Args:
@@ -225,11 +228,11 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             The link.
 
         Raises:
-            Error: If `cells` does not belong to this complex.
+            DecError: If `cells` does not belong to this complex.
         """
         return link_of(self, cells)
 
-    def boundary(self, cells: CellSet) raises -> CellSet:
+    def boundary(self, cells: CellSet) raises DecError -> CellSet:
         """The closure of the faces bounding exactly one top cell of `cells`.
 
         Args:
@@ -239,12 +242,12 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             The boundary, a closed set.
 
         Raises:
-            Error: If `cells` does not belong to this complex or is not pure (a
-                lower cell is not a face of a top cell).
+            DecError: If `cells` does not belong to this complex or is not pure
+                (a lower cell is not a face of a top cell).
         """
         return boundary_of(self, cells)
 
-    def interior(self, cells: CellSet) raises -> CellSet:
+    def interior(self, cells: CellSet) raises DecError -> CellSet:
         """The closure of `cells` minus its boundary.
 
         Args:
@@ -254,11 +257,11 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             The interior.
 
         Raises:
-            Error: If `cells` does not belong to this complex or is not pure.
+            DecError: If `cells` does not belong to this complex or is not pure.
         """
         return interior_of(self, cells)
 
-    def boundary_cells(self) raises -> CellSet:
+    def boundary_cells(self) raises DecError -> CellSet:
         """The boundary of the whole complex: the faces bounding exactly one
         top cell, and their faces.
 
@@ -268,22 +271,22 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             The boundary cells.
 
         Raises:
-            Error: If the complex's operators are inconsistent.
+            DecError: If the complex's operators are inconsistent.
         """
         return boundary_of(self)
 
-    def interior_cells(self) raises -> CellSet:
+    def interior_cells(self) raises DecError -> CellSet:
         """The cells not on the boundary of the whole complex.
 
         Returns:
             The interior cells.
 
         Raises:
-            Error: If the complex's operators are inconsistent.
+            DecError: If the complex's operators are inconsistent.
         """
         return interior_of(self)
 
-    def num_cells(self, k: Int) raises -> Int:
+    def num_cells(self, k: Int) raises DecError -> Int:
         """The number of k-cells.
 
         Args:
@@ -293,11 +296,11 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             The cell count.
 
         Raises:
-            Error: If `k` is outside `0..n`.
+            DecError: If `k` is outside `0..n`.
         """
         return self[k].num_cubes()
 
-    def faces_of(self, cells: Subset) raises -> Subset:
+    def faces_of(self, cells: Subset) raises DecError -> Subset:
         """The (k-1)-cells that are faces of some k-cell of `cells`.
 
         Args:
@@ -307,14 +310,14 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             Primal (k-1)-cells.
 
         Raises:
-            Error: If k = 0 or `cells` does not fit the complex.
+            DecError: If k = 0 or `cells` does not fit the complex.
         """
         var k = cells.dim
         if k < 1:
-            raise Error("faces_of: 0-cells have no faces")
+            raise DecError(.index, "faces_of: 0-cells have no faces")
         return cells_in_rows(self[k - 1].d, cells, k - 1)
 
-    def cofaces_of(self, cells: Subset) raises -> Subset:
+    def cofaces_of(self, cells: Subset) raises DecError -> Subset:
         """The (k+1)-cells that have some k-cell of `cells` as a face.
 
         Args:
@@ -324,14 +327,14 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             Primal (k+1)-cells.
 
         Raises:
-            Error: If k = n or `cells` does not fit the complex.
+            DecError: If k = n or `cells` does not fit the complex.
         """
         var k = cells.dim
         if k >= self.complex_dimension():
-            raise Error("cofaces_of: n-cells have no cofaces")
+            raise DecError(.index, "cofaces_of: n-cells have no cofaces")
         return cells_in_rows(self[k + 1].boundary, cells, k + 1)
 
-    def boundary_faces_of(self, cells: Subset) raises -> Subset:
+    def boundary_faces_of(self, cells: Subset) raises DecError -> Subset:
         """The (k-1)-cells that are faces of exactly one k-cell of `cells`.
 
         Args:
@@ -341,11 +344,11 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             Primal (k-1)-cells.
 
         Raises:
-            Error: If k = 0 or `cells` does not fit the complex.
+            DecError: If k = 0 or `cells` does not fit the complex.
         """
         var k = cells.dim
         if k < 1:
-            raise Error("boundary_faces_of: 0-cells have no faces")
+            raise DecError(.index, "boundary_faces_of: 0-cells have no faces")
         return cells_once_in_rows(self[k - 1].d, cells, k - 1)
 
     def euler_characteristic(self) -> Int:
@@ -360,7 +363,7 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             chi += -n if k % 2 == 1 else n
         return chi
 
-    def betti_numbers(self) raises -> List[Int]:
+    def betti_numbers(self) raises DecError -> List[Int]:
         """The Betti numbers over the rationals; see
         `mojodec.routines.homology`.
 
@@ -369,11 +372,11 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             loops, enclosed voids, and so on.
 
         Raises:
-            Error: Never in practice.
+            DecError: Never in practice.
         """
         return _betti_numbers(self.chain_complex())
 
-    def betti_numbers(self, cells: CellSet) raises -> List[Int]:
+    def betti_numbers(self, cells: CellSet) raises DecError -> List[Int]:
         """The Betti numbers of a subcomplex, such as a link.
 
         Args:
@@ -383,11 +386,12 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             `b_0, ..., b_n` of the subcomplex.
 
         Raises:
-            Error: If `cells` does not belong to the complex or is not closed.
+            DecError: If `cells` does not belong to the complex or is not
+                closed.
         """
         return _betti_numbers(self.chain_complex(), cells)
 
-    def relative_betti_numbers(self) raises -> List[Int]:
+    def relative_betti_numbers(self) raises DecError -> List[Int]:
         """The Betti numbers relative to the boundary, `b_k(K, ∂K)`.
 
         Count the harmonic forms that vanish on the boundary; for an
@@ -397,13 +401,13 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             `b_0, ..., b_n` of the pair (complex, `boundary_cells()`).
 
         Raises:
-            Error: Never in practice.
+            DecError: Never in practice.
         """
         return _relative_betti_numbers(
             self.chain_complex(), self.boundary_cells()
         )
 
-    def relative_betti_numbers(self, sub: CellSet) raises -> List[Int]:
+    def relative_betti_numbers(self, sub: CellSet) raises DecError -> List[Int]:
         """The Betti numbers of the pair (complex, `sub`).
 
         Args:
@@ -413,11 +417,11 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             `b_0, ..., b_n` of the pair.
 
         Raises:
-            Error: If `sub` does not belong to the complex or is not closed.
+            DecError: If `sub` does not belong to the complex or is not closed.
         """
         return _relative_betti_numbers(self.chain_complex(), sub)
 
-    def non_manifold_cells(self) raises -> CellSet:
+    def non_manifold_cells(self) raises DecError -> CellSet:
         """The cells around which the complex is not a homology manifold;
         see `mojodec.routines.homology.non_manifold_cells`.
 
@@ -426,11 +430,11 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             homology manifold.
 
         Raises:
-            Error: Never in practice.
+            DecError: Never in practice.
         """
         return _non_manifold_cells(self.chain_complex())
 
-    def is_homology_manifold(self) raises -> Bool:
+    def is_homology_manifold(self) raises DecError -> Bool:
         """Whether every cell's link has the homology of a sphere (inside)
         or of a point (on the boundary).
 
@@ -438,11 +442,11 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             True if `non_manifold_cells()` is empty.
 
         Raises:
-            Error: Never in practice.
+            DecError: Never in practice.
         """
         return self.non_manifold_cells().is_empty()
 
-    def chain_complex(self) raises -> ChainComplex:
+    def chain_complex(self) raises DecError -> ChainComplex:
         """The boundary and coboundary operators of every level, copied.
 
         `self[k].boundary` and `self[k].d` give them without copying.
@@ -452,7 +456,7 @@ struct RegularCubeComplex(CellComplex, Copyable, Movable, Sized, Writable):
             `coboundary(k)` = `self[k].d`.
 
         Raises:
-            Error: Never in practice; the levels' operators chain.
+            DecError: Never in practice; the levels' operators chain.
         """
         var n = self.complex_dimension()
         var bs = List[CSRMatrix](capacity=n)

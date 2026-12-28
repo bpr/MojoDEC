@@ -18,7 +18,9 @@ from mojodec import (
     refinement_hierarchy,
     whitney_innerproduct,
 )
+from molina.errors import LinalgError
 from molina.sparse import CSRMatrix
+from mojodec.core.errors import DecError
 from mojodec.core.utils import dot, probe_vector, real_vector
 from mojodec.routines.refinement import Refinement
 
@@ -174,26 +176,26 @@ def test_errors() raises:
     var h = refinement_hierarchy(SimplicialComplex(kuhn_grid([2, 2])), 2)
     ref sc = h[1].fine
     var A = _riesz(sc, 1, 1.0)
-    with assert_raises(contains="the hierarchy is empty"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = GeometricMultigrid(A, List[Refinement](), 1)
-    with assert_raises(contains="k = 3 for dimension 2"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = GeometricMultigrid(A, _prefix(h, 2), 3)
-    with assert_raises(contains="free 0-simplices"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = GeometricMultigrid(A, _prefix(h, 2), 0)
     var other = refinement_hierarchy(SimplicialComplex(kuhn_grid([2, 2])), 1)
     var broken = _prefix(h, 1)
     broken.append(
         Refinement(other[0].coarse, other[0].fine, other[0].parent.copy())
     )
-    with assert_raises(contains="does not refine refinement 0"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = GeometricMultigrid(A, broken, 1)
-    with assert_raises(contains="not positive definite on the star"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .not_definite):
         _ = GeometricMultigrid(A * -1.0, _prefix(h, 2), 1)
-    with assert_raises(contains="refinements must be positive"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = refinement_hierarchy(sc, 0)
     var mg = GeometricMultigrid(A, _prefix(h, 2), 1)
     var y = real_vector(2)
-    with assert_raises(contains="vectors of length 2 and 2"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         mg.apply_into(real_vector(2), y)
 
 

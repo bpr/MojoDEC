@@ -10,6 +10,7 @@ from std.testing import (
 
 from std.memory import bitcast
 
+from mojodec.core.errors import DecError
 from mojodec.core.iarray import IArray
 from mojodec.core.simplex import Simplex
 from mojodec.core.simplicial_complex import SimplicialComplex
@@ -60,14 +61,14 @@ def test_read_mesh_fields() raises:
             "<mesh>\n  <vertices/>\n  <elements>\n"
             "    <file name='cube.elements'/>\n  </elements>\n</mesh>\n"
         )
-    with assert_raises(contains="missing <file> node for vertices"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .format):
         _ = read_mesh("/tmp/mojodec_bad_mesh.xml")
     with open("/tmp/mojodec_bad_mesh.xml", "w") as f:
         f.write(
             "<mesh>\n  <vertices>\n  </vertices>\n  <elements>\n"
             "    <file name='cube.elements'/>\n  </elements>\n</mesh>\n"
         )
-    with assert_raises(contains="missing <file> node for vertices"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .format):
         _ = read_mesh("/tmp/mojodec_bad_mesh.xml")
     # `name` is matched as a whole attribute, not the end of `filename`
     with open("/tmp/mojodec_bad_mesh.xml", "w") as f:
@@ -76,7 +77,7 @@ def test_read_mesh_fields() raises:
             "  </vertices>\n  <elements>\n    <file name='nope.e'/>\n"
             "  </elements>\n</mesh>\n"
         )
-    with assert_raises(contains="nope.v"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .file):
         _ = read_mesh("/tmp/mojodec_bad_mesh.xml")
 
 
@@ -212,7 +213,7 @@ def test_truncated_files() raises:
             bytes = f.read_bytes()
         with open(TMP, "w") as f:
             f.write_bytes(Span(bytes)[: len(bytes) - 8])
-        with assert_raises():
+        with assert_raises(check=lambda (e: DecError): e.kind == .format):
             _ = read_array(TMP)
     # a header claiming far more data than the file holds
     with open(TMP, "w") as f:
@@ -220,7 +221,7 @@ def test_truncated_files() raises:
             "5\ntype=ndarray\nformat=binary\ndtype=float64\nrank=2\n",
             "dims=100000000,100000000\n",
         )
-    with assert_raises(contains="too little data"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .format):
         _ = read_array(TMP)
 
 
@@ -338,7 +339,7 @@ def test_scan_numbers_match_atof() raises:
         assert_equal(ri.int_(), v)
     for bad in ["5e", "1.5x", "-", "12abc"]:
         var rb = ByteReader(List[Byte](String(bad).as_bytes()), "test")
-        with assert_raises(contains="not a"):
+        with assert_raises(check=lambda (e: DecError): e.kind == .format):
             _ = rb.float_() if bad != "12abc" else Float64(rb.int_())
 
 
@@ -445,14 +446,14 @@ def test_hostile_dims_and_narrow_types() raises:
             "5\ntype=ndarray\nformat=binary\ndtype=float64\nrank=3\n",
             "dims=4294967296,4294967296,1\n",
         )
-    with assert_raises(contains="too little data"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .format):
         _ = read_array(TMP)
     with open(TMP, "w") as f:
         f.write(
             "5\ntype=ndarray\nformat=binary\ndtype=float64\nrank=2\n",
             "dims=-1,2\n",
         )
-    with assert_raises(contains="negative dims"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .format):
         _ = read_array(TMP)
     # a float32 that Mojo prints with a digit too few
     var A = IArray[.float32].zeros(1, 1)
@@ -496,17 +497,17 @@ def test_sparse_dims_are_bounded() raises:
 
     with open(TMP, "w") as f:
         f.write(coo("100000000000000,3"))
-    with assert_raises(contains="raise max_dim"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .format):
         _ = read_sparse(TMP)
     with open(TMP, "w") as f:
         f.write(coo("2,-3"))
-    with assert_raises(contains="outside 0.."):
+    with assert_raises(check=lambda (e: DecError): e.kind == .format):
         _ = read_sparse(TMP)
     with open(TMP, "w") as f:
         f.write(coo("2,3"))
     var A = read_sparse(TMP)
     assert_equal(A.nrows, 2)
-    with assert_raises(contains="raise max_dim"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .format):
         _ = read_sparse(TMP, max_dim=2)
 
 
@@ -531,16 +532,16 @@ def test_readers_refuse_invalid_utf8() raises:
     var bad: List[Byte] = [0xFF, 0xC3, 0x80, 0xFE]
     var path = "/tmp/mojodec_invalid_utf8.dat"
     _write_with_bytes(path, "1\n", bad, "=3\n")
-    with assert_raises():
+    with assert_raises(check=lambda (e: DecError): e.kind == .format):
         _ = read_array(path)
     _write_with_bytes(path, "2\nformat=ascii\n", bad, "\n")
-    with assert_raises():
+    with assert_raises(check=lambda (e: DecError): e.kind == .format):
         _ = read_array(path)
     var gmsh = "/tmp/mojodec_invalid_utf8.msh"
     _write_with_bytes(
         gmsh, "$MeshFormat\n4.1 0 8\n$EndMeshFormat\n$Nodes\n1 ", bad, " 1 1\n"
     )
-    with assert_raises():
+    with assert_raises(check=lambda (e: DecError): e.kind == .format):
         _ = read_gmsh(gmsh)
     _write_with_bytes(
         gmsh,
@@ -548,13 +549,13 @@ def test_readers_refuse_invalid_utf8() raises:
         bad,
         '"\n$EndPhysicalNames\n',
     )
-    with assert_raises(contains="not valid UTF-8"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .format):
         _ = read_gmsh(gmsh)
     var ply = "/tmp/mojodec_invalid_utf8.ply"
     _write_with_bytes(
         ply, "ply\nformat ascii 1.0\nelement ", bad, " 3\nend_header\n"
     )
-    with assert_raises():
+    with assert_raises(check=lambda (e: DecError): e.kind == .format):
         _ = read_ply(ply)
 
 
@@ -562,23 +563,23 @@ def test_binary_into_checks_the_range() raises:
     var out = IArray[.int32].zeros(4)
     var bytes = List[Byte](length=16, fill=0)
     var r = ByteReader(bytes^, "test")
-    with assert_raises(contains="too small"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .format):
         r.binary_into(out, -1, 2)
-    with assert_raises(contains="too small"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .format):
         r.binary_into(out, 0, -1)
-    with assert_raises(contains="too small"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .format):
         r.binary_into(out, 2, 3)
     var reals = real_vector(2)
-    with assert_raises(contains="too small"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .format):
         r.binary_into(reals, 1, -1)
     r.binary_into(out, 0, 4)
-    with assert_raises(contains="ends early"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .format):
         r.binary_into(out, 0, 1)
 
 
 def test_rank_0_arrays() raises:
     var a = IArray[.int32](List[Int](), values=[7])
-    with assert_raises(contains="rank 1 or 2"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         write_array("build/rank0.arr", a, format=.BASIC)
 
 

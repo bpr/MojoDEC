@@ -142,6 +142,7 @@ than PyDEC's `pydec/pydec/<subpackage>` nesting.
 | `molina.real_array` — `RealArray`; `molina.utils` | NumPy's `float64` arrays |
 | `mojodec/core/iarray.mojo` — `IArray`, `IntArray` | NumPy's integer (and other dtype) arrays |
 | `mojodec/core/utils.mojo` | array helpers |
+| `mojodec/core/errors.mojo` — `DecError`, `DecErrorKind` | Python exceptions |
 | `mojodec/routines/simplex_array.mojo`, `cube_array.mojo` | `dec/simplex_array.py`, `dec/cube_array.py` |
 | `mojodec/routines/geometry.mojo` | `math/volume.py`, `math/circumcenter.py`, `barycentric_gradients` |
 | `mojodec/routines/combinatorial.mojo` | `math/combinatorial.py`, `math/parity.py` |
@@ -591,6 +592,22 @@ the published mathematics:
   both to be primal or both dual, and `c[s]` requires a simplex of the
   cochain's own dimension (k, or n-k for a dual cochain); both raise
   otherwise.
+- **One error type.** What raises, raises a `DecError`: a `message`, which
+  printing it shows, and a `kind` (`shape`, `index`, `mismatch`,
+  `topology`, `geometry`, `file`, ...; see `DecErrorKind`) to handle some
+  failures and not others. A function with plain `raises` can call
+  MojoDEC as it is. A `TypedComplexVisitor`'s `visit` is declared
+  `raises DecError`.
+
+  ```mojo
+  def build(mesh: SimplicialMesh) raises DecError -> Optional[SimplicialComplex]:
+      try:
+          return SimplicialComplex(mesh)
+      except e:
+          if e.kind == .topology:   # not orientable, or not a pseudomanifold
+              return None
+          raise e^
+  ```
 - **Eager geometry.** PyDEC computes circumcenters, volumes, and Hodge stars
   lazily via `__getattr__`. `SimplicialComplex` computes them at
   construction; pass `compute_geometry=False` to skip that, e.g. for

@@ -30,6 +30,7 @@ var p = basis.periods(H[0])             # [1, 0, 0, ...]
 
 from mojodec.core.cell_set import CellSet
 from mojodec.core.cochain import Cochain
+from mojodec.core.errors import DecError
 from mojodec.core.primality import Primality
 from mojodec.core.simplicial_complex import SimplicialComplex
 from molina.sparse import CSRMatrix
@@ -90,7 +91,7 @@ struct CohomologyBasis(Movable, Sized):
         """
         return len(self.cocycles)
 
-    def periods(self, c: Cochain) raises -> List[Float64]:
+    def periods(self, c: Cochain) raises DecError -> List[Float64]:
         """The integrals of a k-cochain over the basis cycles.
 
         For a cocycle `c` they are its coordinates in cohomology:
@@ -104,14 +105,18 @@ struct CohomologyBasis(Movable, Sized):
             `<c, cycles[j]>` for each j.
 
         Raises:
-            Error: If `c` is not a primal k-cochain of the right size.
+            DecError: If `c` is not a primal k-cochain of the right size.
         """
         if c.k != self.k or c.primality() != Primality.PRIMAL:
-            raise Error(t"periods: expected a primal {self.k}-cochain")
+            raise DecError(
+                .mismatch, t"periods: expected a primal {self.k}-cochain"
+            )
         var out = List[Float64](capacity=len(self.cycles))
         for ref z in self.cycles:
             if z.size != c.v.size:
-                raise Error("periods: the cochain has the wrong size")
+                raise DecError(
+                    .shape, "periods: the cochain has the wrong size"
+                )
             var s: Float64 = 0
             # SAFETY: `c.v` has the size of `z`, checked above.
             for i in range(z.size):
@@ -144,7 +149,7 @@ def _unit(i: Int) -> _Sparse:
 
 def _minus_multiple(
     a: _Sparse, c: Int, b: _Sparse, who: String
-) raises -> _Sparse:
+) raises DecError -> _Sparse:
     """`a - c b`, dropping zeros."""
     var out = _Sparse()
     var i = 0
@@ -167,13 +172,17 @@ def _minus_multiple(
             j += 1
         if v != 0:
             if abs(v) > _MAX_ENTRY:
-                raise Error(t"{who}: integer elimination entries overflowed")
+                raise DecError(
+                    .topology, t"{who}: integer elimination entries overflowed"
+                )
             out.idx.append(r)
             out.val.append(v)
     return out^
 
 
-def _row(A: CSRMatrix, i: Int, drop: List[Bool], who: String) raises -> _Sparse:
+def _row(
+    A: CSRMatrix, i: Int, drop: List[Bool], who: String
+) raises DecError -> _Sparse:
     """Row i of an integer matrix, sorted by column, without the columns
     `drop` marks (none if it is empty)."""
     var out = _Sparse()
@@ -183,7 +192,7 @@ def _row(A: CSRMatrix, i: Int, drop: List[Bool], who: String) raises -> _Sparse:
         var x = A.data[t]
         var v = Int(x)
         if Float64(v) != x:
-            raise Error(t"{who}: the entry {x} is not an integer")
+            raise DecError(.value, t"{who}: the entry {x} is not an integer")
         if v == 0:
             continue
         # insertion: the rows of d have a few entries each
@@ -219,7 +228,7 @@ def _reduce(
     nrows: Int,
     want: List[Bool],
     who: String,
-) raises -> _Reduction:
+) raises DecError -> _Reduction:
     """Column-reduce an integer matrix by exact integer operations.
 
     Each column in turn has its lowest entry cancelled by an earlier
@@ -246,9 +255,12 @@ def _reduce(
             var a = col.val[len(col) - 1]
             var b = R[j].val[len(R[j]) - 1]
             if a % b != 0:
-                raise Error(
-                    t"{who}: elimination needs the non-integer multiple {a}/{b}"
-                    t" (torsion, or pivots other than +-1)"
+                raise DecError(
+                    .topology,
+                    (
+                        t"{who}: elimination needs the non-integer multiple"
+                        t" {a}/{b} (torsion, or pivots other than +-1)"
+                    ),
                 )
             var c = a // b
             col = _minus_multiple(col, c, R[j], who)
@@ -269,7 +281,9 @@ def _reduce(
     return out^
 
 
-def cohomology_basis(sc: SimplicialComplex, k: Int) raises -> CohomologyBasis:
+def cohomology_basis(
+    sc: SimplicialComplex, k: Int
+) raises DecError -> CohomologyBasis:
     """Integer cocycles spanning the k-th cohomology, and dual cycles.
 
     Two exact integer column reductions:
@@ -299,15 +313,15 @@ def cohomology_basis(sc: SimplicialComplex, k: Int) raises -> CohomologyBasis:
         The cocycles and cycles; `len` is the rational Betti number `b_k`.
 
     Raises:
-        Error: If `k` is outside `0..n`, or the elimination needs a fraction or
-            its entries exceed 2^40.
+        DecError: If `k` is outside `0..n`, or the elimination needs a fraction
+            or its entries exceed 2^40.
     """
     return _cohomology(sc, k, None, "cohomology_basis")
 
 
 def cohomology_basis(
     sc: SimplicialComplex, k: Int, relative_to: CellSet
-) raises -> CohomologyBasis:
+) raises DecError -> CohomologyBasis:
     """Integer cocycles spanning the k-th cohomology relative to a
     subcomplex, and dual relative cycles.
 
@@ -334,33 +348,36 @@ def cohomology_basis(
         The relative cocycles and cycles; `len` is `b_k(K, L)`.
 
     Raises:
-        Error: If `k` is outside `0..n`, `relative_to` does not belong to `sc`
-            or is not closed, or as the absolute overload.
+        DecError: If `k` is outside `0..n`, `relative_to` does not belong to
+            `sc` or is not closed, or as the absolute overload.
     """
     _require_subcomplex(sc, relative_to, "cohomology_basis")
     return _cohomology(sc, k, relative_to.copy(), "cohomology_basis")
 
 
-def _check_degree(sc: SimplicialComplex, k: Int, who: String) raises:
+def _check_degree(sc: SimplicialComplex, k: Int, who: String) raises DecError:
     var n = sc.complex_dimension()
     if k < 0 or k > n:
-        raise Error(t"{who}: k = {k} is outside 0..{n}")
+        raise DecError(.index, t"{who}: k = {k} is outside 0..{n}")
 
 
 def _require_subcomplex(
     sc: SimplicialComplex, cells: CellSet, who: String
-) raises:
+) raises DecError:
     cells.check_complex(sc)
     if closure_of(sc, cells) != cells:
-        raise Error(
-            t"{who}: the cells are not a subcomplex (a face of a cell is"
-            t" missing)"
+        raise DecError(
+            .topology,
+            (
+                t"{who}: the cells are not a subcomplex (a face of a cell is"
+                t" missing)"
+            ),
         )
 
 
 def _outside(
     sc: SimplicialComplex, k: Int, sub: Optional[CellSet]
-) raises -> List[Bool]:
+) raises DecError -> List[Bool]:
     """Which k-simplices are in the subcomplex (empty if there is none)."""
     guard case .some(ref cells) = sub else:
         return List[Bool]()
@@ -371,7 +388,7 @@ def _outside(
 
 def _cohomology(
     sc: SimplicialComplex, k: Int, sub: Optional[CellSet], who: String
-) raises -> CohomologyBasis:
+) raises DecError -> CohomologyBasis:
     """The two reductions, on the cells outside `sub`."""
     _check_degree(sc, k, who)
     var n = sc.complex_dimension()
@@ -441,7 +458,7 @@ def _cohomology(
 
 def harmonic_basis(
     sc: SimplicialComplex, k: Int, rtol: Float64 = 1e-12
-) raises -> List[Cochain]:
+) raises DecError -> List[Cochain]:
     """A basis of the harmonic k-cochains in the diagonal Hodge star.
 
     Each `h_i` is the harmonic representative of a `cohomology_basis`
@@ -457,7 +474,7 @@ def harmonic_basis(
         `b_k` primal k-cochains.
 
     Raises:
-        Error: As `cohomology_basis`, if a diagonal entry of `d^T star d` is
+        DecError: As `cohomology_basis`, if a diagonal entry of `d^T star d` is
             zero, or if MINRES does not converge.
     """
     _check_degree(sc, k, "harmonic_basis")
@@ -466,7 +483,7 @@ def harmonic_basis(
 
 def harmonic_basis(
     sc: SimplicialComplex, k: Int, M: CSRMatrix, rtol: Float64 = 1e-12
-) raises -> List[Cochain]:
+) raises DecError -> List[Cochain]:
     """A basis of the harmonic k-cochains in the inner product `M`.
 
     For each cocycle `z` of `cohomology_basis(sc, k)`, solve the singular
@@ -488,7 +505,7 @@ def harmonic_basis(
         `b_k` primal k-cochains.
 
     Raises:
-        Error: As `cohomology_basis`, if `M` is not `N_k x N_k` or a diagonal
+        DecError: As `cohomology_basis`, if `M` is not `N_k x N_k` or a diagonal
             entry of `d^T M d` is zero, or if MINRES does not converge.
     """
     return _harmonic(sc, k, M, None, rtol)
@@ -499,7 +516,7 @@ def harmonic_basis(
     k: Int,
     relative_to: CellSet,
     rtol: Float64 = 1e-12,
-) raises -> List[Cochain]:
+) raises DecError -> List[Cochain]:
     """Harmonic k-cochains vanishing on a subcomplex, in the Hodge star.
 
     Relative to the boundary these are the harmonic forms with Dirichlet
@@ -517,7 +534,7 @@ def harmonic_basis(
         `b_k(K, L)` primal k-cochains.
 
     Raises:
-        Error: As `cohomology_basis` with `relative_to`, or as the absolute
+        DecError: As `cohomology_basis` with `relative_to`, or as the absolute
             overload.
     """
     _check_degree(sc, k, "harmonic_basis")
@@ -531,7 +548,7 @@ def harmonic_basis(
     M: CSRMatrix,
     relative_to: CellSet,
     rtol: Float64 = 1e-12,
-) raises -> List[Cochain]:
+) raises DecError -> List[Cochain]:
     """Harmonic k-cochains vanishing on a subcomplex, in the inner
     product `M`.
 
@@ -555,7 +572,7 @@ def harmonic_basis(
         `b_k(K, L)` primal k-cochains.
 
     Raises:
-        Error: As `cohomology_basis` with `relative_to`, if `M` is not `N_k x
+        DecError: As `cohomology_basis` with `relative_to`, if `M` is not `N_k x
             N_k`, or as the absolute overload.
     """
     _require_subcomplex(sc, relative_to, "harmonic_basis")
@@ -568,12 +585,12 @@ def _harmonic(
     M: CSRMatrix,
     sub: Optional[CellSet],
     rtol: Float64,
-) raises -> List[Cochain]:
+) raises DecError -> List[Cochain]:
     """`h = z - d p` for each cocycle, with `p` off the subcomplex."""
     var basis = _cohomology(sc, k, sub, "harmonic_basis")
     var m = sc[k].num_simplices
     if M.nrows != m or M.ncols != m:
-        raise Error(t"harmonic_basis: M is not {m} x {m} (N_{k})")
+        raise DecError(.shape, t"harmonic_basis: M is not {m} x {m} (N_{k})")
     if k == 0 or len(basis) == 0:
         return basis.cocycles.copy()
     var below = _outside(sc, k - 1, sub)
@@ -592,9 +609,12 @@ def _harmonic(
     for ref z in basis.cocycles:
         var res = minres(K, Dt @ (M @ z.v), M=P, rtol=rtol)
         if not res.converged():
-            raise Error(
-                t"harmonic_basis: MINRES stopped ({res.stop}) at residual"
-                t" {res.residual_norm}"
+            raise DecError(
+                .not_converged,
+                (
+                    t"harmonic_basis: MINRES stopped ({res.stop}) at residual"
+                    t" {res.residual_norm}"
+                ),
             )
         var dp = D @ res^.take_x()
         var h = z.v.copy()
@@ -607,7 +627,7 @@ def _harmonic(
 
 def harmonic_basis[
     n: Int, //, k: Int
-](tc: TypedComplex[n], rtol: Float64 = 1e-12) raises -> List[
+](tc: TypedComplex[n], rtol: Float64 = 1e-12) raises DecError -> List[
     TypedCochain[n, k, PRIMAL]
 ]:
     """The star-harmonic basis as typed cochains; see the untyped overload.
@@ -624,7 +644,7 @@ def harmonic_basis[
         `b_k` harmonic primal k-cochains.
 
     Raises:
-        Error: As the untyped overload.
+        DecError: As the untyped overload.
     """
     comptime assert 0 <= k and k <= n, "harmonic_basis: k must be in 0..n"
     return _typed[n, k](tc.sc, harmonic_basis(tc.sc, k, rtol))
@@ -636,7 +656,7 @@ def harmonic_basis[
     tc: TypedComplex[n],
     M: MatrixOp[n, k, PRIMAL, n - k, DUAL],
     rtol: Float64 = 1e-12,
-) raises -> List[TypedCochain[n, k, PRIMAL]]:
+) raises DecError -> List[TypedCochain[n, k, PRIMAL]]:
     """The harmonic basis in a typed mass matrix, such as
     `whitney_innerproduct[k](tc)`; see the untyped overload.
 
@@ -654,11 +674,14 @@ def harmonic_basis[
         `b_k` harmonic primal k-cochains.
 
     Raises:
-        Error: If `M` was built on another complex, or as the untyped overload.
+        DecError: If `M` was built on another complex, or as the untyped
+            overload.
     """
     if case .some(complex) = M.complex:
         if not complex.is_same(tc.sc):
-            raise Error("harmonic_basis: M is on a different complex")
+            raise DecError(
+                .mismatch, "harmonic_basis: M is on a different complex"
+            )
     return _typed[n, k](tc.sc, harmonic_basis(tc.sc, k, M.mat, rtol))
 
 
@@ -666,7 +689,7 @@ def harmonic_basis[
     n: Int, //, k: Int
 ](
     tc: TypedComplex[n], relative_to: CellSet, rtol: Float64 = 1e-12
-) raises -> List[TypedCochain[n, k, PRIMAL]]:
+) raises DecError -> List[TypedCochain[n, k, PRIMAL]]:
     """The star-harmonic basis relative to a subcomplex as typed cochains;
     see the untyped overload.
 
@@ -683,7 +706,7 @@ def harmonic_basis[
         `b_k(K, L)` harmonic primal k-cochains vanishing on the subcomplex.
 
     Raises:
-        Error: As the untyped overload.
+        DecError: As the untyped overload.
     """
     comptime assert 0 <= k and k <= n, "harmonic_basis: k must be in 0..n"
     return _typed[n, k](tc.sc, harmonic_basis(tc.sc, k, relative_to, rtol))
@@ -696,7 +719,7 @@ def harmonic_basis[
     M: MatrixOp[n, k, PRIMAL, n - k, DUAL],
     relative_to: CellSet,
     rtol: Float64 = 1e-12,
-) raises -> List[TypedCochain[n, k, PRIMAL]]:
+) raises DecError -> List[TypedCochain[n, k, PRIMAL]]:
     """The harmonic basis in a typed mass matrix, relative to a
     subcomplex; see the untyped overload.
 
@@ -714,11 +737,14 @@ def harmonic_basis[
         `b_k(K, L)` harmonic primal k-cochains vanishing on the subcomplex.
 
     Raises:
-        Error: If `M` was built on another complex, or as the untyped overload.
+        DecError: If `M` was built on another complex, or as the untyped
+            overload.
     """
     if case .some(complex) = M.complex:
         if not complex.is_same(tc.sc):
-            raise Error("harmonic_basis: M is on a different complex")
+            raise DecError(
+                .mismatch, "harmonic_basis: M is on a different complex"
+            )
     return _typed[n, k](
         tc.sc, harmonic_basis(tc.sc, k, M.mat, relative_to, rtol)
     )

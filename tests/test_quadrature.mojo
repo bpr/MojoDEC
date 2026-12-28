@@ -15,6 +15,7 @@ from mojodec import (
     integrate_simplices,
     kuhn_grid,
 )
+from mojodec.core.errors import DecError
 from mojodec.core.utils import fget, fset, real_array, real_vector
 
 comptime _EPS = 2.220446049250313e-16
@@ -159,8 +160,22 @@ def test_integrate_on_a_simplex() raises:
     assert_almost_equal(
         grundmann_moeller(2, 1).integrate(tri, scaled), 0.5, atol=1e-16, rtol=0
     )
-    with assert_raises(contains="expected 3 vertices"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = r.integrate(real_array(4, 2), _x2y)
+
+
+def test_integrand_raises() raises:
+    """What the caller's function raises comes back as `external`."""
+
+    def refuse(x: List[Float64]) raises -> Float64:
+        raise Error("not here")
+
+    var sc = SimplicialComplex(kuhn_grid([2, 2]))
+    with assert_raises(
+        check=lambda (e: DecError): e.kind == .external
+        and e.message == "not here"
+    ):
+        _ = integrate_simplices(sc, 2, 1, refuse)
 
 
 def _xyz(x: List[Float64]) -> Float64:
@@ -197,21 +212,21 @@ def test_integrate_simplices() raises:
 
 
 def test_errors() raises:
-    with assert_raises(contains="negative"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = grundmann_moeller(-1, 3)
-    with assert_raises(contains="outside 0..21"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = grundmann_moeller(2, 22)
-    with assert_raises(contains="outside 0..21"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = grundmann_moeller(2, -1)
     var sc = SimplicialComplex(kuhn_grid([2, 2]))
-    with assert_raises(contains="k = 3 is outside 0..2"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = integrate_simplices(sc, 3, 1, _one)
     var bare = SimplicialComplex(kuhn_grid([2, 2]), compute_geometry=False)
-    with assert_raises(contains="without geometry"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .geometry):
         _ = integrate_simplices(bare, 2, 1, _one)
     # three weights, but coordinates for two nodes
     var rule = QuadratureRule(2, 1, real_array(2, 3), real_vector(3))
-    with assert_raises(contains="6 coordinates for 3 nodes"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = rule.integrate(real_array(3, 2), _one)
 
 

@@ -9,6 +9,7 @@ from std.testing import (
 )
 
 
+from mojodec.core.errors import DecError
 from mojodec.core.iarray import IntArray
 from mojodec.core.utils import int_array_from_string
 from mojodec.core.simplex import Simplex
@@ -18,11 +19,11 @@ from mojodec.core.utils import real_array_from_string
 from molina.real_array import RealArray
 
 
-def I(s: String) raises -> IntArray:
+def I(s: String) raises DecError -> IntArray:
     return int_array_from_string(s)
 
 
-def R(s: String) raises -> RealArray:
+def R(s: String) raises DecError -> RealArray:
     return real_array_from_string(s)
 
 
@@ -34,11 +35,11 @@ def test_duplicate_and_repeated_vertices_raise() raises:
     # once accepted silently: [[0,1,2],[0,1,2]] had an empty boundary and
     # doubled dual volumes
     var V = R("[[0,0],[1,0],[0,1],[1,1]]")
-    with assert_raises(contains="have the same vertices"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = SimplicialComplex(V, I("[[0,1,2],[1,3,2],[2,0,1]]"))
-    with assert_raises(contains="repeats vertex 1"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = SimplicialComplex(V, I("[[0,1,1]]"), compute_geometry=False)
-    with assert_raises(contains="have the same vertices"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = SimplicialComplex(R("[[0],[1]]"), I("[[0,1],[1,0]]"))
 
 
@@ -276,17 +277,17 @@ def test_geometry_steps_need_the_ones_before() raises:
     var V = real_array_from_string("[[0,0],[1,0],[1,1],[0,1]]")
     var S = int_array_from_string("[[0,1,3],[1,2,3]]")
     var sc = SimplicialComplex(V, S, compute_geometry=False)
-    with assert_raises(contains="circumcenters of the 0-simplices"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .geometry):
         sc.compute_dual_volume()
-    with assert_raises(contains="circumcenters of the 0-simplices"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .geometry):
         _ = sc.dual_edge_piece_values()
-    with assert_raises(contains="volumes of the 0-simplices"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .geometry):
         sc.construct_hodge()
     # one step at a time, in order, gives what the constructor computes
     for k in range(len(sc)):
         sc.compute_circumcenters(k)
     sc.compute_dual_volume()
-    with assert_raises(contains="volumes of the 0-simplices"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .geometry):
         sc.construct_hodge()
     for k in range(len(sc)):
         sc.compute_primal_volume(k)

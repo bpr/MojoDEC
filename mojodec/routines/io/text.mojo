@@ -12,11 +12,12 @@ comment, so the space-padded tables shipped with PyDEC's examples read.
 
 
 from molina.real_array import RealArray
+from mojodec.core.errors import DecError
 from mojodec.core.iarray import IArray
 from mojodec.core.utils import real_array_from_iarray
 
 
-def loadtxt(path: String) raises -> RealArray:
+def loadtxt(path: String) raises DecError -> RealArray:
     """Read a whitespace-separated table of reals: `loadtxt[dtype]` with
     `Float64`, as a `RealArray`.
 
@@ -27,12 +28,12 @@ def loadtxt(path: String) raises -> RealArray:
         A `rows x cols` array, or a vector when there is one column.
 
     Raises:
-        Error: As `loadtxt[dtype]`.
+        DecError: As `loadtxt[dtype]`.
     """
     return real_array_from_iarray(loadtxt[.float64](path))
 
 
-def loadtxt[dtype: DType](path: String) raises -> IArray[dtype]:
+def loadtxt[dtype: DType](path: String) raises DecError -> IArray[dtype]:
     """Read a whitespace-separated table into a 2-D `IArray` (1-D for
     one column); `loadtxt(path)`, without a `dtype`, gives a `RealArray`.
 
@@ -50,7 +51,7 @@ def loadtxt[dtype: DType](path: String) raises -> IArray[dtype]:
         column.
 
     Raises:
-        Error: If the file cannot be opened, a token is not a number, or rows
+        DecError: If the file cannot be opened, a token is not a number, or rows
             have different numbers of columns.
     """
     var text: String
@@ -71,12 +72,14 @@ def loadtxt[dtype: DType](path: String) raises -> IArray[dtype]:
             comptime if dtype.is_integral():
                 ints.append(_parse_int(tok))
             else:
-                values.append(atof(tok))
+                values.append(_parse_real(tok))
             n += 1
         if n == 0:
             continue
         if cols >= 0 and n != cols:
-            raise Error(t"loadtxt: row {rows} has {n} columns, expected {cols}")
+            raise DecError(
+                .format, t"loadtxt: row {rows} has {n} columns, expected {cols}"
+            )
         cols = n
         rows += 1
     var shape: List[Int] = [rows, cols]
@@ -94,9 +97,17 @@ def loadtxt[dtype: DType](path: String) raises -> IArray[dtype]:
     return out^
 
 
-def _parse_int(tok: StringSpan) raises -> Int:
+def _parse_int(tok: StringSpan) raises DecError -> Int:
     """An integer token exactly, or a real one (`3.0`, `1e3`) truncated."""
     try:
         return atol(tok)
     except:
-        return Int(atof(tok))
+        return Int(_parse_real(tok))
+
+
+def _parse_real(tok: StringSpan) raises DecError -> Float64:
+    """A real token."""
+    try:
+        return atof(tok)
+    except e:
+        raise DecError(.format, t"loadtxt: {e}")

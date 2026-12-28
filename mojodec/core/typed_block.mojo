@@ -32,7 +32,9 @@ var y = A @ CochainPair(flux, pressure)
 optionally with some unknowns of each kind given.
 """
 
+from molina.errors import LinalgError
 from molina.operator import LinearOperator
+from mojodec.core.errors import DecError
 from mojodec.core.simplicial_complex import SimplicialComplex
 from molina.sparse import CSRMatrix
 from mojodec.core.typed import MatrixOp, TypedCochain
@@ -55,13 +57,13 @@ def _add_product(
 
 def _same_complex(
     a: Optional[SimplicialComplex], b: Optional[SimplicialComplex]
-) raises -> Optional[SimplicialComplex]:
+) raises DecError -> Optional[SimplicialComplex]:
     """The complex of a block built from operators on `a` and `b`."""
     guard case .some(ref x) = a else:
         return b
     if case .some(ref y) = b:
         if not x.is_same(y):
-            raise Error("BlockOp: blocks on different complexes")
+            raise DecError(.mismatch, "BlockOp: blocks on different complexes")
     return a
 
 
@@ -88,7 +90,7 @@ struct CochainPair[n: Int, k1: Int, p1: Bool, k2: Int, p2: Bool](
         out self,
         var first: TypedCochain[Self.n, Self.k1, Self.p1],
         var second: TypedCochain[Self.n, Self.k2, Self.p2],
-    ) raises:
+    ) raises DecError:
         """Pair two cochains.
 
         Args:
@@ -96,21 +98,23 @@ struct CochainPair[n: Int, k1: Int, p1: Bool, k2: Int, p2: Bool](
             second: The second cochain, on the same complex.
 
         Raises:
-            Error: If they live on different complexes.
+            DecError: If they live on different complexes.
         """
         if not first.complex.is_same(second.complex):
-            raise Error("CochainPair: cochains on different complexes")
+            raise DecError(
+                .mismatch, "CochainPair: cochains on different complexes"
+            )
         self.first = first^
         self.second = second^
 
-    def stacked(self) raises -> RealArray:
+    def stacked(self) raises DecError -> RealArray:
         """The values of both cochains in one vector, first then second.
 
         Returns:
             A vector of `len(first) + len(second)` values.
 
         Raises:
-            Error: Only if allocating the vector fails.
+            DecError: Only if allocating the vector fails.
         """
         var n1 = len(self.first)
         var n2 = len(self.second)
@@ -123,7 +127,7 @@ struct CochainPair[n: Int, k1: Int, p1: Bool, k2: Int, p2: Bool](
             v.unsafe_set(n1 + i, self.second[i])
         return v^
 
-    def __add__(self, other: Self) raises -> Self:
+    def __add__(self, other: Self) raises DecError -> Self:
         """The sum, cochain by cochain.
 
         Args:
@@ -133,11 +137,11 @@ struct CochainPair[n: Int, k1: Int, p1: Bool, k2: Int, p2: Bool](
             `self + other`.
 
         Raises:
-            Error: If `other` lives on another complex.
+            DecError: If `other` lives on another complex.
         """
         return Self(self.first + other.first, self.second + other.second)
 
-    def __sub__(self, other: Self) raises -> Self:
+    def __sub__(self, other: Self) raises DecError -> Self:
         """The difference, cochain by cochain.
 
         Args:
@@ -147,7 +151,7 @@ struct CochainPair[n: Int, k1: Int, p1: Bool, k2: Int, p2: Bool](
             `self - other`.
 
         Raises:
-            Error: If `other` lives on another complex.
+            DecError: If `other` lives on another complex.
         """
         return Self(self.first - other.first, self.second - other.second)
 
@@ -207,7 +211,7 @@ struct BlockOp[
         a12: MatrixOp[Self.n, Self.in2_k, Self.in2_p, Self.out1_k, Self.out1_p],
         a21: MatrixOp[Self.n, Self.in1_k, Self.in1_p, Self.out2_k, Self.out2_p],
         a22: MatrixOp[Self.n, Self.in2_k, Self.in2_p, Self.out2_k, Self.out2_p],
-    ) raises:
+    ) raises DecError:
         """The block operator `[[a11, a12], [a21, a22]]`. A zero block is
         `tc.zero[...]()`.
 
@@ -218,9 +222,9 @@ struct BlockOp[
             a22: Second unknown to second equation.
 
         Raises:
-            Error: If the blocks are on different complexes, or their shapes do
-                not line up (blocks in a row with as many rows, in a column with
-                as many columns).
+            DecError: If the blocks are on different complexes, or their shapes
+                do not line up (blocks in a row with as many rows, in a column
+                with as many columns).
         """
         if (
             a11.mat.nrows != a12.mat.nrows
@@ -228,7 +232,7 @@ struct BlockOp[
             or a11.mat.ncols != a21.mat.ncols
             or a12.mat.ncols != a22.mat.ncols
         ):
-            raise Error("BlockOp: block shapes do not line up")
+            raise DecError(.shape, "BlockOp: block shapes do not line up")
         self.complex = _same_complex(
             _same_complex(a11.complex, a12.complex),
             _same_complex(a21.complex, a22.complex),
@@ -270,7 +274,7 @@ struct BlockOp[
         """
         return self.num_unknowns()
 
-    def apply_into(self, x: RealArray, mut y: RealArray) raises:
+    def apply_into(self, x: RealArray, mut y: RealArray) raises LinalgError:
         """The operator applied to stacked unknowns, block by block.
 
         Args:
@@ -279,10 +283,10 @@ struct BlockOp[
             y: The equations stacked, overwritten.
 
         Raises:
-            Error: If a length does not match.
+            LinalgError: If a length does not match.
         """
         if x.size != self.num_unknowns() or y.size != self.num_equations():
-            raise Error("BlockOp.apply_into: dimension mismatch")
+            raise LinalgError(.shape, "BlockOp.apply_into: dimension mismatch")
         var c1 = self.a11.mat.ncols
         var r1 = self.a11.mat.nrows
         # SAFETY: `i` runs over `y.size`.
@@ -293,7 +297,7 @@ struct BlockOp[
         _add_product(self.a21.mat, x, 0, y, r1)
         _add_product(self.a22.mat, x, c1, y, r1)
 
-    def to_csr(self) raises -> CSRMatrix:
+    def to_csr(self) raises DecError -> CSRMatrix:
         """The whole operator as one sparse matrix, unknowns and equations
         each stacked first then second.
 
@@ -301,7 +305,8 @@ struct BlockOp[
             The assembled `CSRMatrix`.
 
         Raises:
-            Error: Only if the assembly fails, which the shape check rules out.
+            DecError: Only if the assembly fails, which the shape check rules
+                out.
         """
         var blocks = List[List[Optional[CSRMatrix]]]()
         blocks.append(
@@ -315,7 +320,7 @@ struct BlockOp[
     def __matmul__(
         self,
         x: CochainPair[Self.n, Self.in1_k, Self.in1_p, Self.in2_k, Self.in2_p],
-    ) raises -> CochainPair[
+    ) raises DecError -> CochainPair[
         Self.n, Self.out1_k, Self.out1_p, Self.out2_k, Self.out2_p
     ]:
         """Apply the operator to a pair of unknowns.
@@ -327,7 +332,7 @@ struct BlockOp[
             `(a11 x1 + a12 x2, a21 x1 + a22 x2)`.
 
         Raises:
-            Error: If `x` is on another complex than the operator, or has the
+            DecError: If `x` is on another complex than the operator, or has the
                 wrong sizes.
         """
         return CochainPair(

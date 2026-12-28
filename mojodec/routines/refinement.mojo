@@ -31,6 +31,7 @@ var fine_c = P1 @ c.v                # the same Whitney 1-form, finer
 ```
 """
 
+from mojodec.core.errors import DecError
 from mojodec.core.mesh import SimplicialMesh
 from mojodec.core.simplicial_complex import SimplexLevel, SimplicialComplex
 from molina.sparse import CSRMatrix
@@ -84,7 +85,7 @@ struct Refinement(Movable):
         self.fine = fine
         self.parent = parent^
 
-    def prolongation(self, k: Int) raises -> CSRMatrix:
+    def prolongation(self, k: Int) raises DecError -> CSRMatrix:
         """The prolongation of k-cochains, `P_k = R_fine W_coarse`.
 
         Entry `(tau, sigma)` is the integral of the coarse Whitney form
@@ -107,11 +108,11 @@ struct Refinement(Movable):
             midpoint two entries 1/2.
 
         Raises:
-            Error: If `k` is outside `0..n`.
+            DecError: If `k` is outside `0..n`.
         """
         var n = self.coarse.complex_dimension()
         if k < 0 or k > n:
-            raise Error(t"prolongation: k = {k} is outside 0..{n}")
+            raise DecError(.index, t"prolongation: k = {k} is outside 0..{n}")
         var tpl = _template(n)
         ref C = self.coarse[k]
         ref F = self.fine[k]
@@ -151,8 +152,9 @@ struct Refinement(Movable):
                             at -= 1
                     var tau = F.find_vertices(ids)
                     if tau < 0:
-                        raise Error(
-                            "prolongation: the fine complex lacks a face"
+                        raise DecError(
+                            .topology,
+                            "prolongation: the fine complex lacks a face",
                         )
                     if done[tau]:
                         continue
@@ -256,7 +258,7 @@ struct _Numbering(Movable):
     var vertex: List[Int]
     var edge: List[Int]
 
-    def __init__(out self, sc: SimplicialComplex) raises:
+    def __init__(out self, sc: SimplicialComplex) raises DecError:
         var nv = rows_of(sc.vertices())
         var n = sc.complex_dimension()
         var ne = sc[1].num_simplices if n >= 1 else 0
@@ -278,7 +280,7 @@ struct _Numbering(Movable):
 
 def _fine_vertex(
     coarse: SimplicialComplex, g: List[Int], code: Int, n: Int, num: _Numbering
-) raises -> Int:
+) raises DecError -> Int:
     """The fine vertex of a code on the element with sorted vertices `g`."""
     var i = code // (n + 1)
     var j = code % (n + 1)
@@ -286,7 +288,7 @@ def _fine_vertex(
         return num.vertex[g[i]]
     var e = coarse[1].find_vertices([g[i], g[j]])
     if e < 0:
-        raise Error("refine: an element's edge is missing")
+        raise DecError(.topology, "refine: an element's edge is missing")
     return num.edge[e]
 
 
@@ -348,7 +350,7 @@ def _det(A: List[Int], k: Int) -> Int:
     return det
 
 
-def refine(sc: SimplicialComplex) raises -> Refinement:
+def refine(sc: SimplicialComplex) raises DecError -> Refinement:
     """Split every element into `2^n` children (Freudenthal subdivision).
 
     The vertices of each child are vertices and edge midpoints of its
@@ -369,8 +371,8 @@ def refine(sc: SimplicialComplex) raises -> Refinement:
         The coarse and fine complexes and each fine element's parent.
 
     Raises:
-        Error: If the fine complex fails `SimplicialComplex`'s checks (it does
-            not for a valid coarse complex).
+        DecError: If the fine complex fails `SimplicialComplex`'s checks (it
+            does not for a valid coarse complex).
     """
     var n = sc.complex_dimension()
     var tpl = _template(n)

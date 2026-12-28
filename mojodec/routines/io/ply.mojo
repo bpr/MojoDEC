@@ -17,6 +17,7 @@ with more than three vertices are split into fans of triangles.
 """
 
 
+from mojodec.core.errors import DecError
 from mojodec.core.iarray import IArray
 from mojodec.core.mesh import SimplicialMesh
 from mojodec.core.utils import (
@@ -73,7 +74,7 @@ struct PlyFormat(Equatable, ImplicitlyCopyable, Writable):
         writer.write("ascii" if self == Self.ASCII else "binary_little_endian")
 
 
-def read_ply(path: String) raises -> SimplicialMesh:
+def read_ply(path: String) raises DecError -> SimplicialMesh:
     """Read a triangle mesh from a PLY file.
 
     The vertices have one column per coordinate property present, in the
@@ -92,9 +93,9 @@ def read_ply(path: String) raises -> SimplicialMesh:
         The mesh: vertices with 2 or 3 columns, and the faces as triangles.
 
     Raises:
-        Error: If the file cannot be opened; does not start with `ply` or has no
-            `end_header`; has a malformed header line, an unsupported format or
-            property type, a negative element count, a `property` line before
+        DecError: If the file cannot be opened; does not start with `ply` or has
+            no `end_header`; has a malformed header line, an unsupported format
+            or property type, a negative element count, a `property` line before
             any `element`, or truncated data; has no vertices, or vertices
             without `x` and `y`; has no `face` element, faces without a
             `vertex_indices` list, or a face with fewer than 3 vertices or an
@@ -119,9 +120,9 @@ def read_ply(path: String) raises -> SimplicialMesh:
                 for ref prop in element.properties:
                     _skip(reader, ascii, prop)
     if rows_of(vertices) == 0:
-        raise Error(t"read_ply: no vertex element in {path}")
+        raise DecError(.format, t"read_ply: no vertex element in {path}")
     if not have_faces:
-        raise Error(t"read_ply: no face element in {path}")
+        raise DecError(.format, t"read_ply: no face element in {path}")
     var elements = int_array(len(triangles) // 3, 3)
     var nv = rows_of(vertices)
     # SAFETY: `_read_faces` appends three indices per triangle, so `elements`
@@ -129,7 +130,7 @@ def read_ply(path: String) raises -> SimplicialMesh:
     for i in range(len(triangles)):
         var v = triangles.unsafe_get(i)
         if v < 0 or v >= nv:
-            raise Error("read_ply: face vertex index out of range")
+            raise DecError(.format, "read_ply: face vertex index out of range")
         elements.unsafe_set(i, Scalar[.int](v))
     return SimplicialMesh(vertices, elements)
 
@@ -139,7 +140,7 @@ def write_ply(
     vertices: RealArray,
     triangles: IntArray,
     format: PlyFormat = .ASCII,
-) raises:
+) raises DecError:
     """Write a triangle mesh as a PLY file.
 
     Coordinates are written as doubles; 2D vertices get `z = 0`, which
@@ -153,13 +154,13 @@ def write_ply(
         format: `ASCII` or `BINARY` (`binary_little_endian`).
 
     Raises:
-        Error: If `vertices` is not `N x 2` or `N x 3`, `triangles` is not `M x
-            3`, or the file cannot be written.
+        DecError: If `vertices` is not `N x 2` or `N x 3`, `triangles` is not `M
+            x 3`, or the file cannot be written.
     """
     if vertices.ndim != 2 or cols_of(vertices) < 2 or cols_of(vertices) > 3:
-        raise Error("write_ply: vertices must be N x 2 or N x 3")
+        raise DecError(.shape, "write_ply: vertices must be N x 2 or N x 3")
     if triangles.ndim != 2 or cols_of(triangles) != 3:
-        raise Error("write_ply: triangles must be N x 3")
+        raise DecError(.shape, "write_ply: triangles must be N x 3")
     var nv = rows_of(vertices)
     var nt = rows_of(triangles)
     var E = cols_of(vertices)
@@ -269,10 +270,10 @@ struct _Header(Movable):
     var elements: List[_Element]
     var data_start: Int
 
-    def __init__(out self, data: List[Byte]) raises:
+    def __init__(out self, data: List[Byte]) raises DecError:
         var end = _find(data, "end_header")
         if not _starts_with(data, "ply") or end < 0:
-            raise Error("read_ply: not a PLY file")
+            raise DecError(.format, "read_ply: not a PLY file")
         # the data starts after the end_header line's newline
         var start = end
         while start < len(data) and data[start] != Byte(ord("\n")):
@@ -295,18 +296,30 @@ struct _Header(Movable):
             if (
                 key == "format" or key == "element" or key == "property"
             ) and len(words) < need:
-                raise Error(t"read_ply: malformed header line [{line}]")
+                raise DecError(
+                    .format, t"read_ply: malformed header line [{line}]"
+                )
             match key:
                 case "format":
                     format = String(words[1])
                 case "element":
-                    var count = atol(words[2])
+                    var count: Int
+                    try:
+                        count = atol(words[2])
+                    except:
+                        raise DecError(
+                            .format, t"read_ply: malformed header line [{line}]"
+                        )
                     if count < 0:
-                        raise Error("read_ply: negative element count")
+                        raise DecError(
+                            .format, "read_ply: negative element count"
+                        )
                     self.elements.append(_Element(String(words[1]), count))
                 case "property":
                     if len(self.elements) == 0:
-                        raise Error("read_ply: property before any element")
+                        raise DecError(
+                            .format, "read_ply: property before any element"
+                        )
                     if words[1] == "list":
                         self.elements[len(self.elements) - 1].properties.append(
                             _Property(
@@ -332,10 +345,12 @@ struct _Header(Movable):
             case "binary_big_endian":
                 self.format = _BIG_ENDIAN
             case _:
-                raise Error(t"read_ply: unsupported format [{format}]")
+                raise DecError(
+                    .format, t"read_ply: unsupported format [{format}]"
+                )
 
 
-def _type_code(t: String) raises -> Int:
+def _type_code(t: String) raises DecError -> Int:
     """The code of a PLY scalar type name."""
     match t:
         case "char" | "int8":
@@ -355,7 +370,7 @@ def _type_code(t: String) raises -> Int:
         case "double" | "float64":
             return _FLOAT64
         case _:
-            raise Error(t"read_ply: unknown property type [{t}]")
+            raise DecError(.format, t"read_ply: unknown property type [{t}]")
 
 
 def _type_size(t: Int) -> Int:
@@ -373,7 +388,7 @@ def _type_size(t: Int) -> Int:
 # ===----------------------------------------------------------------------=== #
 
 
-def _real(mut r: ByteReader, ascii: Bool, t: Int) raises -> Float64:
+def _real(mut r: ByteReader, ascii: Bool, t: Int) raises DecError -> Float64:
     """One scalar of type `t`."""
     if ascii:
         return r.float_()
@@ -384,7 +399,7 @@ def _real(mut r: ByteReader, ascii: Bool, t: Int) raises -> Float64:
     return Float64(_int(r, ascii, t))
 
 
-def _int(mut r: ByteReader, ascii: Bool, t: Int) raises -> Int:
+def _int(mut r: ByteReader, ascii: Bool, t: Int) raises DecError -> Int:
     """One scalar of integer type `t` (floats are truncated)."""
     if ascii:
         return Int(r.number[.int]())
@@ -403,7 +418,7 @@ def _int(mut r: ByteReader, ascii: Bool, t: Int) raises -> Int:
     return Int(_real(r, ascii, t))
 
 
-def _skip(mut r: ByteReader, ascii: Bool, prop: _Property) raises:
+def _skip(mut r: ByteReader, ascii: Bool, prop: _Property) raises DecError:
     """Move past one property's value, or all of a list's items."""
     var n = _int(r, ascii, prop.count_type) if prop.is_list else 1
     if ascii:
@@ -417,14 +432,16 @@ def _skip(mut r: ByteReader, ascii: Bool, prop: _Property) raises:
 
 def _read_vertices(
     mut r: ByteReader, ascii: Bool, element: _Element
-) raises -> RealArray:
+) raises DecError -> RealArray:
     var axes = List[Int]()  # property position of x, y, z
     for name in ["x", "y", "z"]:
         for i in range(len(element.properties)):
             if element.properties[i].name == name:
                 axes.append(i)
     if len(axes) < 2:
-        raise Error("read_ply: vertices need at least x and y properties")
+        raise DecError(
+            .format, "read_ply: vertices need at least x and y properties"
+        )
     var n = element.count
     var cols = len(axes)
     # a vertex takes at least one byte: check before allocating
@@ -473,7 +490,7 @@ def _read_faces(
     ascii: Bool,
     element: _Element,
     mut triangles: List[Int],
-) raises:
+) raises DecError:
     var index = -1
     for i in range(len(element.properties)):
         ref prop = element.properties[i]
@@ -482,7 +499,9 @@ def _read_faces(
         ):
             index = i
     if index < 0:
-        raise Error("read_ply: faces need a vertex_indices list property")
+        raise DecError(
+            .format, "read_ply: faces need a vertex_indices list property"
+        )
     r.require(element.count)
     triangles.reserve(len(triangles) + 3 * element.count)
     for _ in range(element.count):
@@ -493,7 +512,9 @@ def _read_faces(
                 continue
             var n = _int(r, ascii, prop.count_type)
             if n < 3:
-                raise Error("read_ply: a face has fewer than 3 vertices")
+                raise DecError(
+                    .format, "read_ply: a face has fewer than 3 vertices"
+                )
             # a fan of triangles around the first vertex
             var first = _int(r, ascii, prop.type)
             var prev = _int(r, ascii, prop.type)

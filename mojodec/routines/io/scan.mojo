@@ -17,6 +17,7 @@ from std.os import stat
 from std.sys import Endian, size_of
 
 
+from mojodec.core.errors import DecError
 from mojodec.core.iarray import IArray
 from molina.parallel import num_chunks, parallel_ranges
 from molina.real_array import RealArray
@@ -53,7 +54,9 @@ struct ByteReader(Movable):
         self.suffix = suffix
 
     @staticmethod
-    def open(path: String, context: String, suffix: String = "") raises -> Self:
+    def open(
+        path: String, context: String, suffix: String = ""
+    ) raises DecError -> Self:
         """A reader over the contents of a file.
 
         Args:
@@ -65,7 +68,7 @@ struct ByteReader(Movable):
             The reader, at offset 0.
 
         Raises:
-            Error: If the file cannot be read.
+            DecError: If the file cannot be read.
         """
         var data: List[Byte]
         with open(path, "r") as f:
@@ -78,7 +81,7 @@ struct ByteReader(Movable):
                 data.extend(Span(rest))
         return Self(data^, context, suffix)
 
-    def err(self, message: String) -> Error:
+    def err(self, message: String) -> DecError:
         """An error with this reader's context.
 
         Args:
@@ -87,7 +90,7 @@ struct ByteReader(Movable):
         Returns:
             `"<context>: <message><suffix>"`.
         """
-        return Error(t"{self.context}: {message}{self.suffix}")
+        return DecError(.format, t"{self.context}: {message}{self.suffix}")
 
     # ===------------------------------------------------------------------=== #
     # Text
@@ -161,19 +164,19 @@ struct ByteReader(Movable):
         # file bytes need not be UTF-8: invalid sequences become U+FFFD
         return String(from_utf8_lossy=Span(self.data)[start:end])
 
-    def token(mut self) raises -> String:
+    def token(mut self) raises DecError -> String:
         """The next whitespace-delimited token.
 
         Returns:
             The token.
 
         Raises:
-            Error: If only white space is left.
+            DecError: If only white space is left.
         """
         var r = self._token()
         return String(from_utf8_lossy=Span(self.data)[r[0] : r[1]])
 
-    def float_(mut self) raises -> Float64:
+    def float_(mut self) raises DecError -> Float64:
         """The next token, as a float.
 
         A decimal with a significand of at most 2^53 and a power of ten
@@ -186,7 +189,7 @@ struct ByteReader(Movable):
             The value.
 
         Raises:
-            Error: If only white space is left, or the token is not a number.
+            DecError: If only white space is left, or the token is not a number.
         """
         self.skip_space()
         var n = len(self.data)
@@ -204,14 +207,15 @@ struct ByteReader(Movable):
         except:
             raise self.err(String(t"not a number: {self._text(r[0], r[1])}"))
 
-    def int_(mut self) raises -> Int:
+    def int_(mut self) raises DecError -> Int:
         """The next token, as an integer.
 
         Returns:
             The value.
 
         Raises:
-            Error: If only white space is left, or the token is not an integer.
+            DecError: If only white space is left, or the token is not an
+                integer.
         """
         self.skip_space()
         var n = len(self.data)
@@ -230,7 +234,7 @@ struct ByteReader(Movable):
         except:
             raise self.err(String(t"not an integer: {self._text(r[0], r[1])}"))
 
-    def number[dtype: DType](mut self) raises -> Scalar[dtype]:
+    def number[dtype: DType](mut self) raises DecError -> Scalar[dtype]:
         """The next token, as a `dtype` value.
 
         For an integral `dtype`, a token written as an integer is parsed
@@ -243,7 +247,7 @@ struct ByteReader(Movable):
             The value.
 
         Raises:
-            Error: If only white space is left, or the token is not a number.
+            DecError: If only white space is left, or the token is not a number.
         """
         comptime if dtype.is_integral():
             var r = self._token()
@@ -307,7 +311,7 @@ struct ByteReader(Movable):
             i += 1
         return -v if negative else v
 
-    def _token(mut self) raises -> Tuple[Int, Int]:
+    def _token(mut self) raises DecError -> Tuple[Int, Int]:
         self.skip_space()
         var start = self.pos
         var p = self.data.unsafe_ptr()
@@ -327,7 +331,7 @@ struct ByteReader(Movable):
     # Binary
     # ===------------------------------------------------------------------=== #
 
-    def binary[dtype: DType](mut self) raises -> Scalar[dtype]:
+    def binary[dtype: DType](mut self) raises DecError -> Scalar[dtype]:
         """The next binary value, in the reader's byte order.
 
         Parameters:
@@ -337,7 +341,7 @@ struct ByteReader(Movable):
             The value.
 
         Raises:
-            Error: If fewer than `size_of[dtype]()` bytes are left.
+            DecError: If fewer than `size_of[dtype]()` bytes are left.
         """
         comptime size = size_of[dtype]()
         if self.pos + size > len(self.data):
@@ -357,7 +361,7 @@ struct ByteReader(Movable):
 
     def binary_into[
         dtype: DType
-    ](mut self, mut out: IArray[dtype], start: Int, count: Int) raises:
+    ](mut self, mut out: IArray[dtype], start: Int, count: Int) raises DecError:
         """Read `count` binary values into `out[start:start + count]` (flat
         indices).
 
@@ -370,8 +374,8 @@ struct ByteReader(Movable):
             count: The number of values.
 
         Raises:
-            Error: If fewer than `count` values are left, `out` is too small, or
-                `start` or `count` is negative.
+            DecError: If fewer than `count` values are left, `out` is too small,
+                or `start` or `count` is negative.
         """
         comptime size = size_of[dtype]()
         if start < 0 or count < 0 or count > out.size - start:
@@ -393,7 +397,7 @@ struct ByteReader(Movable):
 
     def binary_into(
         mut self, mut out: RealArray, start: Int, count: Int
-    ) raises:
+    ) raises DecError:
         """Read `count` binary `Float64` values into `out[start:start +
         count]` (flat indices).
 
@@ -403,8 +407,8 @@ struct ByteReader(Movable):
             count: The number of values.
 
         Raises:
-            Error: If fewer than `count` values are left, `out` is too small, or
-                `start` or `count` is negative.
+            DecError: If fewer than `count` values are left, `out` is too small,
+                or `start` or `count` is negative.
         """
         comptime size = size_of[DType.float64]()
         if start < 0 or count < 0 or count > out.size - start:
@@ -424,7 +428,7 @@ struct ByteReader(Movable):
             for i in range(start, start + count):
                 out.unsafe_set(i, _swap(out.unsafe_get(i)))
 
-    def require(self, count: Int) raises:
+    def require(self, count: Int) raises DecError:
         """Check that `count` more bytes are left, before allocating room
         for them.
 
@@ -432,13 +436,13 @@ struct ByteReader(Movable):
             count: The number of bytes.
 
         Raises:
-            Error: If fewer are left, or `count` is negative.
+            DecError: If fewer are left, or `count` is negative.
         """
         # pos + count could overflow for a count read from a file
         if count < 0 or count > len(self.data) - self.pos:
             raise self.err("file ends early")
 
-    def require_items(self, count: Int, size: Int) raises:
+    def require_items(self, count: Int, size: Int) raises DecError:
         """Check that `count` items of `size` bytes each are left, without
         computing `count * size`, which can overflow for a count read from
         a file.
@@ -448,19 +452,20 @@ struct ByteReader(Movable):
             size: The size of each, in bytes (positive).
 
         Raises:
-            Error: If fewer are left, or `count` is negative.
+            DecError: If fewer are left, or `count` is negative.
         """
         if count < 0 or count > (len(self.data) - self.pos) // size:
             raise self.err("file ends early")
 
-    def skip(mut self, count: Int) raises:
+    def skip(mut self, count: Int) raises DecError:
         """Move past `count` bytes.
 
         Args:
             count: The number of bytes.
 
         Raises:
-            Error: If fewer than `count` bytes are left, or `count` is negative.
+            DecError: If fewer than `count` bytes are left, or `count` is
+                negative.
         """
         self.require(count)
         self.pos += count
@@ -526,23 +531,23 @@ struct NumberTokens(Movable):
         return self.next >= len(self.values)
 
     @inline(.always)
-    def int_(mut self) raises -> Int:
+    def int_(mut self) raises DecError -> Int:
         """The next token, as an integer.
 
         Returns:
             The value.
 
         Raises:
-            Error: At the end, or if the token is not an integer.
+            DecError: At the end, or if the token is not an integer.
         """
         var t = self.next
         if t >= len(self.values):
-            raise Error("file ends early")
+            raise DecError(.format, "file ends early")
         self.next = t + 1
         # SAFETY: `t` is below the length of `values`, checked above, and
         # `kinds` has the same length (`parse_numbers` builds both).
         if self.kinds.unsafe_get(t) == _FLOAT:
-            raise Error("not an integer")
+            raise DecError(.format, "not an integer")
         # `-0` is stored as 0
         return Int(Int64(self.values.unsafe_get(t)))
 
@@ -567,7 +572,7 @@ struct NumberTokens(Movable):
 
     def ints(
         mut self, mut out: List[Int], rows: Int, skip: Int, keep: Int
-    ) raises:
+    ) raises DecError:
         """Read `rows` rows of `skip + keep` integers, appending the last
         `keep` of each row to `out`.
 
@@ -578,14 +583,14 @@ struct NumberTokens(Movable):
             keep: The integers to keep after them.
 
         Raises:
-            Error: If fewer tokens are left, or one is not an integer.
+            DecError: If fewer tokens are left, or one is not an integer.
         """
         var w = skip + keep
         if rows < 0 or rows > (len(self.values) - self.next) // max(w, 1):
-            raise Error("file ends early")
+            raise DecError(.format, "file ends early")
         var t0 = self.next
         if not self._ints_in(t0, t0 + rows * w):
-            raise Error("not an integer")
+            raise DecError(.format, "not an integer")
         # SAFETY: The check above bounds `t0 + rows * w` by the number of
         # tokens, and every `t + j` is below that.
         for r in range(rows):
@@ -594,7 +599,7 @@ struct NumberTokens(Movable):
                 out.append(Int(Int64(self.values.unsafe_get(t + j))))
         self.next = t0 + rows * w
 
-    def floats(mut self, mut out: List[Float64], count: Int) raises:
+    def floats(mut self, mut out: List[Float64], count: Int) raises DecError:
         """Read `count` numbers, appending them to `out` as floats.
 
         Args:
@@ -602,10 +607,10 @@ struct NumberTokens(Movable):
             count: The number of values.
 
         Raises:
-            Error: If fewer tokens are left.
+            DecError: If fewer tokens are left.
         """
         if count < 0 or count > len(self.values) - self.next:
-            raise Error("file ends early")
+            raise DecError(.format, "file ends early")
         # SAFETY: `next + count` is at most the length of `values` and `kinds`,
         # as checked above.
         for t in range(self.next, self.next + count):
@@ -617,18 +622,18 @@ struct NumberTokens(Movable):
         self.next += count
 
     @inline(.always)
-    def float_(mut self) raises -> Float64:
+    def float_(mut self) raises DecError -> Float64:
         """The next token, as a float.
 
         Returns:
             The value.
 
         Raises:
-            Error: At the end.
+            DecError: At the end.
         """
         var t = self.next
         if t >= len(self.values):
-            raise Error("file ends early")
+            raise DecError(.format, "file ends early")
         self.next = t + 1
         # SAFETY: `t` is below the length of `values`, checked above, and
         # `kinds` has the same length.

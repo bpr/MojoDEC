@@ -8,6 +8,7 @@ from std.testing import (
 )
 
 
+from mojodec.core.errors import DecError
 from mojodec.core.iarray import IntArray
 from mojodec.core.utils import int_array_from_string
 from mojodec.core.abstract_simplicial_complex import AbstractSimplicialComplex
@@ -180,9 +181,9 @@ def test_flat_surface_in_3d() raises:
 def test_needs_a_surface() raises:
     var torus = read_mesh("tests/meshes/torus_tet.xml")
     var sc = SimplicialComplex(torus.vertices, torus.elements)
-    with assert_raises(contains="2-complex"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = angle_defect(sc)
-    with assert_raises(contains="2-complex"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = mean_curvature_normal(sc)
 
 

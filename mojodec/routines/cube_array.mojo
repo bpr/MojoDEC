@@ -11,6 +11,7 @@ corner followed by the (increasing) axes it spans.
 """
 
 from molina.sparse import CSRMatrix
+from mojodec.core.errors import DecError
 from mojodec.routines.simplex_array import FacesAndBoundary
 from mojodec.core.utils import (
     IntArray,
@@ -25,7 +26,7 @@ from mojodec.core.utils import (
 
 def cube_array_search(
     k_face_array: IntArray, k_faces: IntArray
-) raises -> IntArray:
+) raises DecError -> IntArray:
     """Row indices in `k_face_array` of the cubes stored in the rows of
     `k_faces`.
 
@@ -43,13 +44,15 @@ def cube_array_search(
         `k_face_array`.
 
     Raises:
-        Error: If either array is not 2-D, their column counts differ, or a cube
-            of `k_faces` is not in `k_face_array`.
+        DecError: If either array is not 2-D, their column counts differ, or a
+            cube of `k_faces` is not in `k_face_array`.
     """
     if k_face_array.ndim != 2 or k_faces.ndim != 2:
-        raise Error("cube_array_search: expected rank 2 arrays")
+        raise DecError(.shape, "cube_array_search: expected rank 2 arrays")
     if cols_of(k_face_array) != cols_of(k_faces):
-        raise Error("cube_array_search: number of columns must agree")
+        raise DecError(
+            .shape, "cube_array_search: number of columns must agree"
+        )
     var c = cols_of(k_face_array)
     # mixed-radix code of each row, radix = column maximum + 1
     var radix = List[Int](length=c, fill=1)
@@ -69,15 +72,17 @@ def cube_array_search(
         for j in range(c):
             var x = Int(k_faces.unsafe_get(i * c + j))
             if x < 0 or x >= radix[j]:
-                raise Error("cube_array_search: cube not found")
+                raise DecError(.index, "cube_array_search: cube not found")
         var key = _code(k_faces, i, radix)
-        if key not in lookup:
-            raise Error("cube_array_search: cube not found")
-        out.unsafe_set(i, Scalar[.int](lookup[key]))
+        guard case .some(row) = lookup.get(key) else:
+            raise DecError(.index, "cube_array_search: cube not found")
+        out.unsafe_set(i, Scalar[.int](row))
     return out^
 
 
-def cube_array_boundary(cubes: IntArray, dim: Int) raises -> FacesAndBoundary:
+def cube_array_boundary(
+    cubes: IntArray, dim: Int
+) raises DecError -> FacesAndBoundary:
     """Faces and boundary operator of an array of `dim`-cubes in a regular grid.
 
     Each `dim`-cube has `2 * dim` faces: for its i-th axis, the face at its
@@ -93,15 +98,18 @@ def cube_array_boundary(cubes: IntArray, dim: Int) raises -> FacesAndBoundary:
         `num_faces x num_cubes` boundary matrix.
 
     Raises:
-        Error: If `cubes` is not 2-D, `dim` is not in `1..N`, or an axis is not
-            in `0..N-1`.
+        DecError: If `cubes` is not 2-D, `dim` is not in `1..N`, or an axis is
+            not in `0..N-1`.
     """
     if cubes.ndim != 2:
-        raise Error("cube_array_boundary: expected a rank 2 array")
+        raise DecError(.shape, "cube_array_boundary: expected a rank 2 array")
     if dim < 1 or 2 * dim > cols_of(cubes):
-        raise Error(
-            t"cube_array_boundary: rows of {cols_of(cubes)} entries do not hold"
-            t" {dim}-cubes"
+        raise DecError(
+            .shape,
+            (
+                t"cube_array_boundary: rows of {cols_of(cubes)} entries do not"
+                t" hold {dim}-cubes"
+            ),
         )
     var cube_dim = dim
     var width = cols_of(cubes)
@@ -117,9 +125,12 @@ def cube_array_boundary(cubes: IntArray, dim: Int) raises -> FacesAndBoundary:
         for j in range(top_dim, width):
             var axis = Int(cubes.unsafe_get(r * width + j))
             if axis < 0 or axis >= top_dim:
-                raise Error(
-                    t"cube_array_boundary: axis {axis} of cube {r} is outside"
-                    t" 0..{top_dim - 1}"
+                raise DecError(
+                    .index,
+                    (
+                        t"cube_array_boundary: axis {axis} of cube {r} is"
+                        t" outside 0..{top_dim - 1}"
+                    ),
                 )
     # SAFETY: `faces` has a row of `fw = width - 1` entries for each
     # `(i, side, r)`, and `cubes` has rows of `width`, whose last `dim` entries

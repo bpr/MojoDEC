@@ -14,6 +14,7 @@ entry.
 
 from std.hash import Hasher
 
+from mojodec.core.errors import DecError
 from mojodec.routines.combinatorial import relative_parity
 
 
@@ -25,7 +26,7 @@ struct Simplex(Copyable, Equatable, Hashable, Movable, Sized, Writable):
     var parity: Int
     """0 if the simplex has the orientation of `vertices`, 1 otherwise."""
 
-    def __init__(out self, s: List[Int], parity: Int = 0) raises:
+    def __init__(out self, s: List[Int], parity: Int = 0) raises DecError:
         """The simplex spanned by `s`, oriented as `s` is ordered.
 
         `parity` flips the orientation once more when it is 1.
@@ -35,7 +36,7 @@ struct Simplex(Copyable, Equatable, Hashable, Movable, Sized, Writable):
             parity: 1 to reverse the orientation of `s`, else 0.
 
         Raises:
-            Error: If `s` contains a repeated vertex.
+            DecError: If `s` contains a repeated vertex.
         """
         var sorted_s = s.copy()
         sort(sorted_s)
@@ -69,7 +70,7 @@ struct Simplex(Copyable, Equatable, Hashable, Movable, Sized, Writable):
         """
         return len(self.vertices) - 1
 
-    def boundary(self) raises -> List[Simplex]:
+    def boundary(self) raises DecError -> List[Simplex]:
         """The oriented faces in the boundary of this simplex.
 
         Face `n` omits vertex `n` and has parity `(parity + n) % 2`.
@@ -78,8 +79,8 @@ struct Simplex(Copyable, Equatable, Hashable, Movable, Sized, Writable):
             The `dimension() + 1` faces, face `n` omitting `vertices[n]`.
 
         Raises:
-            Error: Never in practice: the faces of a valid simplex have distinct
-                vertices.
+            DecError: Never in practice: the faces of a valid simplex have
+                distinct vertices.
         """
         var out = List[Simplex](capacity=len(self.vertices))
         for n in range(len(self.vertices)):

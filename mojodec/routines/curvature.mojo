@@ -28,6 +28,7 @@ well-centered, which makes the per-area quantities unreliable there; see
 from std.math import atan2, pi, sqrt
 from std.utils.numerics import nan
 
+from mojodec.core.errors import DecError
 from mojodec.core.simplicial_complex import SimplicialComplex
 from mojodec.core.utils import (
     RealArray,
@@ -41,7 +42,7 @@ from mojodec.core.utils import (
 )
 
 
-def angle_defect(sc: SimplicialComplex) raises -> RealArray:
+def angle_defect(sc: SimplicialComplex) raises DecError -> RealArray:
     """The angle defect at each vertex of a 2-complex.
 
     `2 pi` minus the vertex's triangle angles at interior vertices, `pi`
@@ -55,7 +56,7 @@ def angle_defect(sc: SimplicialComplex) raises -> RealArray:
         The defect at each vertex, in radians.
 
     Raises:
-        Error: If `sc` is not a 2-complex or was built without geometry.
+        DecError: If `sc` is not a 2-complex or was built without geometry.
     """
     _check_surface(sc, "angle_defect")
     ref V = sc.vertices()
@@ -106,7 +107,7 @@ def angle_defect(sc: SimplicialComplex) raises -> RealArray:
     return defect^
 
 
-def gaussian_curvature(sc: SimplicialComplex) raises -> RealArray:
+def gaussian_curvature(sc: SimplicialComplex) raises DecError -> RealArray:
     """The Gaussian curvature at each vertex: angle defect over dual area.
 
     A vertex with zero dual area gets an infinite or NaN value, and a
@@ -119,7 +120,7 @@ def gaussian_curvature(sc: SimplicialComplex) raises -> RealArray:
         The curvature at each vertex.
 
     Raises:
-        Error: If `sc` is not a 2-complex or was built without geometry.
+        DecError: If `sc` is not a 2-complex or was built without geometry.
     """
     var defect = angle_defect(sc)
     var K = real_vector(defect.size)
@@ -137,7 +138,7 @@ def gaussian_curvature(sc: SimplicialComplex) raises -> RealArray:
     return K^
 
 
-def mean_curvature_normal(sc: SimplicialComplex) raises -> RealArray:
+def mean_curvature_normal(sc: SimplicialComplex) raises DecError -> RealArray:
     """The mean curvature normal `H n` at each vertex, `num_vertices x E`.
 
     It does not depend on how the triangles are oriented. On a sphere of
@@ -154,7 +155,7 @@ def mean_curvature_normal(sc: SimplicialComplex) raises -> RealArray:
         dimension.
 
     Raises:
-        Error: If `sc` is not a 2-complex or was built without geometry.
+        DecError: If `sc` is not a 2-complex or was built without geometry.
     """
     _check_surface(sc, "mean_curvature_normal")
     var L = sc[0].star_inv @ sc[0].d.T() @ sc[1].star @ sc[0].d
@@ -181,7 +182,7 @@ def mean_curvature_normal(sc: SimplicialComplex) raises -> RealArray:
     return out^
 
 
-def mean_curvature(sc: SimplicialComplex) raises -> RealArray:
+def mean_curvature(sc: SimplicialComplex) raises DecError -> RealArray:
     """The unsigned mean curvature `|H n|` at each vertex.
 
     Args:
@@ -191,7 +192,7 @@ def mean_curvature(sc: SimplicialComplex) raises -> RealArray:
         The length of `mean_curvature_normal` at each vertex.
 
     Raises:
-        Error: If `sc` is not a 2-complex or was built without geometry.
+        DecError: If `sc` is not a 2-complex or was built without geometry.
     """
     var Hn = mean_curvature_normal(sc)
     var E = cols_of(Hn)
@@ -205,7 +206,7 @@ def mean_curvature(sc: SimplicialComplex) raises -> RealArray:
     return out^
 
 
-def _used_vertices(sc: SimplicialComplex) raises -> List[Bool]:
+def _used_vertices(sc: SimplicialComplex) raises DecError -> List[Bool]:
     var used = List[Bool](length=rows_of(sc.vertices()), fill=False)
     ref level = sc[0]
     for j in range(level.num_simplices):
@@ -213,8 +214,12 @@ def _used_vertices(sc: SimplicialComplex) raises -> List[Bool]:
     return used^
 
 
-def _check_surface(sc: SimplicialComplex, caller: String) raises:
+def _check_surface(sc: SimplicialComplex, caller: String) raises DecError:
     if sc.complex_dimension() != 2:
-        raise Error(t"{caller}: needs a 2-complex (a triangulated surface)")
+        raise DecError(
+            .mismatch, t"{caller}: needs a 2-complex (a triangulated surface)"
+        )
     if not sc.has_geometry():
-        raise Error(t"{caller}: the complex was built without geometry")
+        raise DecError(
+            .geometry, t"{caller}: the complex was built without geometry"
+        )

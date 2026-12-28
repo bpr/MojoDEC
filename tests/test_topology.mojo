@@ -7,6 +7,7 @@ from std.testing import (
 )
 
 
+from mojodec.core.errors import DecError
 from mojodec.core.utils import int_array_from_string
 from mojodec.core.abstract_simplicial_complex import AbstractSimplicialComplex
 from mojodec.core.cell_set import CellComplex, CellSet
@@ -52,7 +53,9 @@ def triangle() raises -> SimplicialComplex:
     )
 
 
-def cells[C: CellComplex](cx: C, lists: List[List[Int]]) raises -> CellSet:
+def cells[
+    C: CellComplex
+](cx: C, lists: List[List[Int]]) raises DecError -> CellSet:
     return CellSet.from_lists(cx, lists)
 
 
@@ -136,9 +139,9 @@ def test_cell_set() raises:
     # levels are subsets, and can be changed in place
     a[2].add(0)
     assert_equal(a.dimension(), 2)
-    with assert_raises(contains="dimension 3 out of range"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = a[3]
-    with assert_raises(contains="does not fit"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = CellSet.from_subset(sc, Subset.from_indices(sc, 1, [0]).dual())
 
 
@@ -221,11 +224,11 @@ def test_chain_complex() raises:
         sc[0].num_simplices, [sc[1].boundary.copy(), sc[2].boundary.copy()]
     )
     assert_equal((again.coboundary(1) - sc[1].d).max_abs(), 0.0)
-    with assert_raises(contains="outside 1..2"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = cc.boundary(0)
-    with assert_raises(contains="outside 0..1"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = cc.coboundary(2)
-    with assert_raises(contains="B_2 has"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = ChainComplex(
             sc[0].num_simplices,
             [sc[1].boundary.copy(), sc[1].boundary.copy()],
@@ -233,9 +236,9 @@ def test_chain_complex() raises:
     # the boundary of a boundary must vanish
     var bad = sc[2].boundary.copy()
     bad.data[0] = -bad.data[0]
-    with assert_raises(contains="B_1 B_2 is not zero"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .topology):
         _ = ChainComplex(sc[0].num_simplices, [sc[1].boundary.copy(), bad^])
-    with assert_raises(contains="d_1 is not B_2^T"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = ChainComplex(
             sc[0].num_simplices,
             [sc[1].boundary.copy(), sc[2].boundary.copy()],
@@ -344,20 +347,20 @@ def test_cube_boundary() raises:
 
 def test_errors() raises:
     var sc = triangle()
-    with assert_raises(contains="not in the complex"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = sc.star(Simplex([0, 3]))
-    with assert_raises(contains="wrong dimension"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = sc.link(Simplex([0, 1, 2, 3]))
-    with assert_raises(contains="no 1-cell with index 7"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = cells(sc, [[], [7]])
-    with assert_raises(contains="dimensions given"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = cells(sc, [[0], [], [], [0]])
-    with assert_raises(contains="not pure: 0-cell 2"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .topology):
         _ = sc.boundary(cells(sc, [[2], [0]]))
     # a cell set of another complex
     var vt = simplicial_grid_2d(2)
     var grid = SimplicialComplex(vt)
-    with assert_raises(contains="count differs"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = sc.star(cells(grid, [[0]]))
 
 
@@ -420,7 +423,7 @@ def test_orient_coherently() raises:
     meshes.append(read_mesh("tests/meshes/torus_tet.xml"))
     for ref mesh in meshes:
         var flipped = flip_every_third(mesh)
-        with assert_raises(contains="orient_coherently(mesh) reorients"):
+        with assert_raises(check=lambda (e: DecError): e.kind == .topology):
             _ = SimplicialComplex(flipped)
         # connected, element 0 kept: exactly the flipped elements reverse
         var signs = signs_of(flipped.elements)
@@ -446,7 +449,7 @@ def test_orientation_of_pieces() raises:
     _ = SimplicialComplex(SimplicialMesh(V, S), compute_geometry=False)
     # the second pair with one triangle reversed
     var T = int_array_from_string("[[0,1,2],[2,3,4],[5,6,7],[5,6,4]]")
-    with assert_raises(contains="elements 2 and 3 induce the same"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .topology):
         _ = SimplicialComplex(SimplicialMesh(V, T), compute_geometry=False)
     var signs = signs_of(T)
     assert_equal(signs[0], 1)
@@ -464,9 +467,9 @@ def test_moebius_band_is_rejected() raises:
     var S = int_array_from_string("[[0,1,2],[1,2,3],[2,3,4],[3,4,0],[4,0,1]]")
     var mesh = SimplicialMesh(V, S)
     assert_false(Bool(coherent_orientation(S)))
-    with assert_raises(contains="not orientable"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .topology):
         _ = SimplicialComplex(mesh, compute_geometry=False)
-    with assert_raises(contains="not orientable"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .topology):
         _ = orient_coherently(mesh)
 
 
@@ -474,19 +477,19 @@ def test_non_pseudomanifold_is_rejected() raises:
     # three triangles on one edge
     var V = real_array(5, 3)
     var S = int_array_from_string("[[0,1,2],[1,0,3],[0,1,4]]")
-    with assert_raises(contains="the face [0, 1] is shared by 3 elements"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .topology):
         _ = SimplicialComplex(SimplicialMesh(V, S), compute_geometry=False)
-    with assert_raises(contains="not a pseudomanifold"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .topology):
         _ = coherent_orientation(S)
-    with assert_raises(contains="not a pseudomanifold"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .topology):
         _ = orient_coherently(SimplicialMesh(V, S))
     # three edges at a vertex
     var E = int_array_from_string("[[0,1],[0,2],[0,3]]")
-    with assert_raises(contains="the face [0] is shared by 3"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .topology):
         _ = SimplicialComplex(SimplicialMesh(V, E), compute_geometry=False)
     # a path of edges must run head to tail
     var path = int_array_from_string("[[0,1],[2,1],[2,3]]")
-    with assert_raises(contains="orient_coherently"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .topology):
         _ = SimplicialComplex(SimplicialMesh(V, path), compute_geometry=False)
     var fixed = orient_coherently(SimplicialMesh(V, path))
     _ = SimplicialComplex(fixed, compute_geometry=False)

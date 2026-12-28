@@ -8,6 +8,7 @@ from std.testing import (
 )
 
 
+from mojodec.core.errors import DecError
 from mojodec.core.utils import int_array_from_string
 from molina.diagonal import DiagonalOperator
 from mojodec.core.mesh import SimplicialMesh
@@ -32,7 +33,7 @@ from mojodec.core.utils import RealArray, fget
 from mojodec.core.utils import real_array_from_string
 
 
-def oscillator(dt: Float64) raises -> Leapfrog:
+def oscillator(dt: Float64) raises DecError -> Leapfrog:
     # 2 q' = p, 3 p' = -q: frequency 1/sqrt(6)
     return Leapfrog(
         DiagonalOperator([2.0]),
@@ -70,18 +71,18 @@ def test_oscillator() raises:
 
 
 def test_invalid_schemes() raises:
-    with assert_raises(contains="not below the stability limit"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = oscillator(5.0)
-    with assert_raises(contains="dt must be positive"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = oscillator(0.0)
-    with assert_raises(contains="masses must be positive"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .not_definite):
         _ = Leapfrog(
             DiagonalOperator([-2.0]),
             DiagonalOperator([3.0]),
             CSRMatrix.from_dense(real_array_from_string("[[1]]")),
             0.1,
         )
-    with assert_raises(contains="K is 1 x 2, expected 1 x 1"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = Leapfrog(
             DiagonalOperator([2.0]),
             DiagonalOperator([3.0]),
@@ -91,7 +92,7 @@ def test_invalid_schemes() raises:
     var lf = oscillator(0.1)
     var q = real_vector(2)
     var p = real_vector(1)
-    with assert_raises(contains="lengths"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         lf.step(q, p)
 
 
@@ -154,7 +155,7 @@ def test_maxwell_cavity_mode() raises:
     # tangential e stays zero on the boundary
     for i in boundary.indices():
         assert_equal(e[i], 0.0)
-    with assert_raises(contains="not below the stability limit"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = TypedLeapfrog(star1, star2, K, 1.01 * 2 / sqrt(lam_max))
 
 
@@ -201,7 +202,7 @@ def test_midpoint_maxwell_with_whitney_mass() raises:
     var star2 = sc[2].star.copy()
     var K = (sc[1].d.transpose() @ star2.to_csr()).select(inner, all)
     var Mq = whitney_innerproduct(sc, 1).select(inner, inner)
-    with assert_raises(contains="masses must be positive"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .not_definite):
         var star1 = List[Float64]()
         for i in inner:
             star1.append(sc[1].star.values[i])
@@ -362,7 +363,7 @@ def test_typed_implicit_schemes() raises:
     cn.step(u, steps=5)
     assert_true(cn.energy(u) < e0)
     var other = equilateral(2)
-    with assert_raises(contains="different complexes"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = TypedImplicitMidpoint(W1, other.star[2, PRIMAL](), K, 0.1)
 
 
@@ -402,20 +403,20 @@ def test_auto_factors_small_fill_and_iterates_on_large() raises:
 def test_invalid_implicit_schemes() raises:
     var K = CSRMatrix.from_dense(real_array_from_string("[[1]]"))
     var one = DiagonalOperator([1.0])
-    with assert_raises(contains="dt must be positive"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = ImplicitMidpoint(one, one, K, 0.0)
-    with assert_raises(contains="Mp[0] = -1.0"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .not_definite):
         _ = ImplicitMidpoint(one, DiagonalOperator([-1.0]), K, 0.1)
-    with assert_raises(contains="expected Mq square and K 1 x 2"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = ImplicitMidpoint(one, DiagonalOperator([1.0, 1.0]), K, 0.1)
     var skew = CSRMatrix.from_dense(real_array_from_string("[[2, 1], [0, 2]]"))
-    with assert_raises(contains="symmetric"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .not_symmetric):
         _ = CrankNicolson(skew, skew, 0.1)
-    with assert_raises(contains="same square size"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = CrankNicolson(one, skew, 0.1)
     var cn = CrankNicolson(one, K, 0.1)
     var u = real_vector(2)
-    with assert_raises(contains="wrong length"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         cn.step(u)
 
 

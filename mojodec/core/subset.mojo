@@ -28,6 +28,7 @@ var u = spsolve(A, f.v)
 from std.bit import count_trailing_zeros, pop_count
 
 from molina.index_set import IndexSet
+from mojodec.core.errors import DecError
 from mojodec.core.primality import Primality
 from mojodec.core.simplex import Simplex
 from mojodec.core.simplicial_complex import SimplicialComplex
@@ -82,7 +83,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
     @staticmethod
     def empty(
         sc: SimplicialComplex, dim: Int, primality: Primality = .PRIMAL
-    ) raises -> Self:
+    ) raises DecError -> Self:
         """The empty set of k-cells of `sc`.
 
         Args:
@@ -94,18 +95,18 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             A subset with no cells.
 
         Raises:
-            Error: If `dim` is outside `0..n`.
+            DecError: If `dim` is outside `0..n`.
         """
         var n = sc.complex_dimension()
         if dim < 0 or dim > n:
-            raise Error(t"Subset: invalid dimension ({dim})")
+            raise DecError(.index, t"Subset: invalid dimension ({dim})")
         var level = primality.level(n, dim)
         return Self(dim, n, primality, sc[level].num_simplices)
 
     @staticmethod
     def full(
         sc: SimplicialComplex, dim: Int, primality: Primality = .PRIMAL
-    ) raises -> Self:
+    ) raises DecError -> Self:
         """Every k-cell of `sc`.
 
         Args:
@@ -117,7 +118,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             A subset with every cell.
 
         Raises:
-            Error: If `dim` is outside `0..n`.
+            DecError: If `dim` is outside `0..n`.
         """
         return Self.empty(sc, dim, primality).complement()
 
@@ -127,7 +128,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
         dim: Int,
         indices: List[Int],
         primality: Primality = .PRIMAL,
-    ) raises -> Self:
+    ) raises DecError -> Self:
         """The k-cells with the given indices (repeats are allowed).
 
         Args:
@@ -140,7 +141,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             The subset of those cells.
 
         Raises:
-            Error: If `dim` is outside `0..n` or an index is out of range.
+            DecError: If `dim` is outside `0..n` or an index is out of range.
         """
         var out = Self.empty(sc, dim, primality)
         for i in indices:
@@ -153,7 +154,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
         dim: Int,
         mask: List[Bool],
         primality: Primality = .PRIMAL,
-    ) raises -> Self:
+    ) raises DecError -> Self:
         """The k-cells `i` with `mask[i]` true; `mask` has one entry per cell.
 
         Args:
@@ -166,11 +167,13 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             The subset of the cells marked true.
 
         Raises:
-            Error: If `dim` is outside `0..n` or `mask` has the wrong length.
+            DecError: If `dim` is outside `0..n` or `mask` has the wrong length.
         """
         var out = Self.empty(sc, dim, primality)
         if len(mask) != out.size:
-            raise Error("Subset.from_mask: mask length differs from cell count")
+            raise DecError(
+                .shape, "Subset.from_mask: mask length differs from cell count"
+            )
         for i in range(len(mask)):
             if mask[i]:
                 out._set(i)
@@ -179,7 +182,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
     @staticmethod
     def from_simplices(
         sc: SimplicialComplex, simplices: List[Simplex]
-    ) raises -> Self:
+    ) raises DecError -> Self:
         """The primal simplices given by their vertices.
 
         All must have the same dimension and be in `sc`; orientation is
@@ -193,17 +196,19 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             A primal subset of those simplices.
 
         Raises:
-            Error: If the list is empty, the dimensions are mixed or out of
+            DecError: If the list is empty, the dimensions are mixed or out of
                 range, or a simplex is not in `sc`.
         """
         if len(simplices) == 0:
-            raise Error("Subset.from_simplices: empty list")
+            raise DecError(.value, "Subset.from_simplices: empty list")
         var dim = len(simplices[0]) - 1
         var out = Self.empty(sc, dim)
         ref level = sc[dim]
         for ref s in simplices:
             if len(s) - 1 != dim:
-                raise Error("Subset.from_simplices: mixed dimensions")
+                raise DecError(
+                    .shape, "Subset.from_simplices: mixed dimensions"
+                )
             out._set(level.simplex_to_index(s))
         return out^
 
@@ -254,26 +259,26 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             return False
         return (self._words[i >> 6] >> UInt64(i & 63)) & 1 != 0
 
-    def add(mut self, i: Int) raises:
+    def add(mut self, i: Int) raises DecError:
         """Put cell `i` in the set.
 
         Args:
             i: A cell index.
 
         Raises:
-            Error: If `i` is outside `0..size-1`.
+            DecError: If `i` is outside `0..size-1`.
         """
         self._check_index(i)
         self._set(i)
 
-    def discard(mut self, i: Int) raises:
+    def discard(mut self, i: Int) raises DecError:
         """Take cell `i` out of the set, if present.
 
         Args:
             i: A cell index.
 
         Raises:
-            Error: If `i` is outside `0..size-1`.
+            DecError: If `i` is outside `0..size-1`.
         """
         self._check_index(i)
         self._words[i >> 6] &= ~(UInt64(1) << UInt64(i & 63))
@@ -343,7 +348,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
     # Set operations
     # ===------------------------------------------------------------------=== #
 
-    def union(self, other: Self) raises -> Self:
+    def union(self, other: Self) raises DecError -> Self:
         """The cells in either set.
 
         Args:
@@ -353,7 +358,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             A new subset.
 
         Raises:
-            Error: If `other` is of a different kind of cells.
+            DecError: If `other` is of a different kind of cells.
         """
         self._check_kind(other, "union")
         var out = self.copy()
@@ -361,7 +366,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             out._words[i] |= other._words[i]
         return out^
 
-    def intersection(self, other: Self) raises -> Self:
+    def intersection(self, other: Self) raises DecError -> Self:
         """The cells in both sets.
 
         Args:
@@ -371,7 +376,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             A new subset.
 
         Raises:
-            Error: If `other` is of a different kind of cells.
+            DecError: If `other` is of a different kind of cells.
         """
         self._check_kind(other, "intersection")
         var out = self.copy()
@@ -379,7 +384,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             out._words[i] &= other._words[i]
         return out^
 
-    def difference(self, other: Self) raises -> Self:
+    def difference(self, other: Self) raises DecError -> Self:
         """The cells in this set but not in `other`.
 
         Args:
@@ -389,7 +394,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             A new subset.
 
         Raises:
-            Error: If `other` is of a different kind of cells.
+            DecError: If `other` is of a different kind of cells.
         """
         self._check_kind(other, "difference")
         var out = self.copy()
@@ -409,7 +414,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
         out._clear_tail()
         return out^
 
-    def __or__(self, other: Self) raises -> Self:
+    def __or__(self, other: Self) raises DecError -> Self:
         """`self.union(other)`.
 
         Args:
@@ -419,11 +424,11 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             A new subset.
 
         Raises:
-            Error: If `other` is of a different kind of cells.
+            DecError: If `other` is of a different kind of cells.
         """
         return self.union(other)
 
-    def __and__(self, other: Self) raises -> Self:
+    def __and__(self, other: Self) raises DecError -> Self:
         """`self.intersection(other)`.
 
         Args:
@@ -433,11 +438,11 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             A new subset.
 
         Raises:
-            Error: If `other` is of a different kind of cells.
+            DecError: If `other` is of a different kind of cells.
         """
         return self.intersection(other)
 
-    def __sub__(self, other: Self) raises -> Self:
+    def __sub__(self, other: Self) raises DecError -> Self:
         """`self.difference(other)`.
 
         Args:
@@ -447,7 +452,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             A new subset.
 
         Raises:
-            Error: If `other` is of a different kind of cells.
+            DecError: If `other` is of a different kind of cells.
         """
         return self.difference(other)
 
@@ -475,7 +480,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
     # Topology
     # ===------------------------------------------------------------------=== #
 
-    def boundary(self, sc: SimplicialComplex) raises -> Self:
+    def boundary(self, sc: SimplicialComplex) raises DecError -> Self:
         """The (k-1)-cells on the boundary of some cell of the set.
 
         For dual cells this is the dual of the primal coboundary, so dual
@@ -489,14 +494,14 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             A subset of (k-1)-cells of the same kind.
 
         Raises:
-            Error: If the subset does not belong to `sc`, or k = 0.
+            DecError: If the subset does not belong to `sc`, or k = 0.
         """
         self._check_complex(sc)
         if self.dim == 0:
-            raise Error("Subset.boundary: 0-cells have no boundary")
+            raise DecError(.index, "Subset.boundary: 0-cells have no boundary")
         return self._neighbors(sc, self.dim - 1, self._step(-1))
 
-    def coboundary(self, sc: SimplicialComplex) raises -> Self:
+    def coboundary(self, sc: SimplicialComplex) raises DecError -> Self:
         """The (k+1)-cells with some cell of the set on their boundary.
 
         Args:
@@ -506,14 +511,16 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             A subset of (k+1)-cells of the same kind.
 
         Raises:
-            Error: If the subset does not belong to `sc`, or k = n.
+            DecError: If the subset does not belong to `sc`, or k = n.
         """
         self._check_complex(sc)
         if self.dim == self.n:
-            raise Error("Subset.coboundary: n-cells have no coboundary")
+            raise DecError(
+                .index, "Subset.coboundary: n-cells have no coboundary"
+            )
         return self._neighbors(sc, self.dim + 1, self._step(1))
 
-    def inner_coboundary(self, sc: SimplicialComplex) raises -> Self:
+    def inner_coboundary(self, sc: SimplicialComplex) raises DecError -> Self:
         """The (k+1)-cells with every cell of their boundary in the set.
 
         Unlike `coboundary`, `inner_coboundary(sc).boundary(sc)` stays inside
@@ -526,7 +533,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             A subset of (k+1)-cells of the same kind.
 
         Raises:
-            Error: If the subset does not belong to `sc`, or k = n.
+            DecError: If the subset does not belong to `sc`, or k = n.
         """
         var cob = self.coboundary(sc)
         var level = self._level() + self._step(1)
@@ -538,7 +545,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             _keep_rows_within(sc[level + 1].boundary, self, cob)
         return cob^
 
-    def manifold_boundary(self, sc: SimplicialComplex) raises -> Self:
+    def manifold_boundary(self, sc: SimplicialComplex) raises DecError -> Self:
         """For a set of primal n-simplices, the (n-1)-faces bounding exactly
         one of them: the boundary of the region as a manifold.
 
@@ -551,13 +558,14 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             A primal subset of (n-1)-simplices.
 
         Raises:
-            Error: If the subset does not belong to `sc`, is not of primal
+            DecError: If the subset does not belong to `sc`, is not of primal
                 n-simplices, or n = 0.
         """
         self._check_complex(sc)
         if self._primality.is_dual() or self.dim != self.n or self.n == 0:
-            raise Error(
-                "Subset.manifold_boundary: needs primal n-simplices, n > 0"
+            raise DecError(
+                .value,
+                "Subset.manifold_boundary: needs primal n-simplices, n > 0",
             )
         var out = Self(
             self.n - 1, self.n, Primality.PRIMAL, sc[self.n - 1].num_simplices
@@ -573,7 +581,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
                 out._set(f)
         return out^
 
-    def simplices(self, sc: SimplicialComplex) raises -> List[Simplex]:
+    def simplices(self, sc: SimplicialComplex) raises DecError -> List[Simplex]:
         """The primal simplices of the set, or for dual cells the primal
         simplices they are dual to, in index order.
 
@@ -584,7 +592,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             The simplices, with sorted vertices and parity 0.
 
         Raises:
-            Error: If the subset does not belong to `sc`.
+            DecError: If the subset does not belong to `sc`.
         """
         self._check_complex(sc)
         ref level = sc[self._level()]
@@ -607,7 +615,7 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
 
     def _neighbors(
         self, sc: SimplicialComplex, dim: Int, step: Int
-    ) raises -> Self:
+    ) raises DecError -> Self:
         """The cells one primal level `step` away from some cell of the set."""
         var level = self._level()
         var out = Self(
@@ -629,9 +637,11 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
         if r != 0:
             self._words[len(self._words) - 1] &= (UInt64(1) << UInt64(r)) - 1
 
-    def _check_index(self, i: Int) raises:
+    def _check_index(self, i: Int) raises DecError:
         if i < 0 or i >= self.size:
-            raise Error(t"Subset: index {i} out of range 0..{self.size}")
+            raise DecError(
+                .index, t"Subset: index {i} out of range 0..{self.size}"
+            )
 
     def _same_kind(self, other: Self) -> Bool:
         return (
@@ -641,16 +651,18 @@ struct Subset(Copyable, Equatable, IndexSet, Movable, Sized, Writable):
             and self.size == other.size
         )
 
-    def _check_kind(self, other: Self, what: String) raises:
+    def _check_kind(self, other: Self, what: String) raises DecError:
         if not self._same_kind(other):
-            raise Error(t"Subset.{what}: different kinds of cells")
+            raise DecError(
+                .mismatch, t"Subset.{what}: different kinds of cells"
+            )
 
-    def _check_complex(self, sc: SimplicialComplex) raises:
+    def _check_complex(self, sc: SimplicialComplex) raises DecError:
         if (
             sc.complex_dimension() != self.n
             or sc[self._level()].num_simplices != self.size
         ):
-            raise Error("Subset: does not belong to this complex")
+            raise DecError(.mismatch, "Subset: does not belong to this complex")
 
 
 def _gather_rows(A: CSRMatrix, rows: Subset, mut out: Subset):

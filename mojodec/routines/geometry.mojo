@@ -13,6 +13,7 @@ and `pydec.math.circumcenter`. A simplex is given as an `(M+1) x N`
 
 from std.math import sqrt
 
+from mojodec.core.errors import DecError
 from mojodec.core.utils import (
     RealArray,
     cols_of,
@@ -26,7 +27,7 @@ from mojodec.core.utils import (
 from molina import dense
 
 
-def unsigned_volume(pts: RealArray) raises -> Float64:
+def unsigned_volume(pts: RealArray) raises DecError -> Float64:
     """Unsigned volume of an M-simplex embedded in N-space (M <= N).
 
     Zero-dimensional simplices (points) have unit volume.
@@ -49,12 +50,12 @@ def unsigned_volume(pts: RealArray) raises -> Float64:
         `sqrt(eps)` in the volume).
 
     Raises:
-        Error: If `M < 0` or `M > N`.
+        DecError: If `M < 0` or `M > N`.
     """
     var M = rows_of(pts) - 1
     var N = cols_of(pts)
     if M < 0 or M > N:
-        raise Error("unsigned_volume: array has invalid shape")
+        raise DecError(.shape, "unsigned_volume: array has invalid shape")
     if M == 0:
         return 1.0
     var A = _edge_vectors(pts)
@@ -67,7 +68,7 @@ def unsigned_volume(pts: RealArray) raises -> Float64:
     return parallelotope_volume(a, M, N) / factorial(M)
 
 
-def signed_volume(pts: RealArray) raises -> Float64:
+def signed_volume(pts: RealArray) raises DecError -> Float64:
     """Signed volume of an M-simplex embedded in M-space.
 
     ```mojo
@@ -81,16 +82,16 @@ def signed_volume(pts: RealArray) raises -> Float64:
         The volume, positive when the vertices are positively oriented.
 
     Raises:
-        Error: If `pts` is not `(M+1) x M`.
+        DecError: If `pts` is not `(M+1) x M`.
     """
     var M = rows_of(pts) - 1
     var N = cols_of(pts)
     if M != N:
-        raise Error("signed_volume: array has invalid shape")
+        raise DecError(.shape, "signed_volume: array has invalid shape")
     return _det(_edge_vectors(pts)) / factorial(M)
 
 
-def circumcenter_barycentric(pts: RealArray) raises -> RealArray:
+def circumcenter_barycentric(pts: RealArray) raises DecError -> RealArray:
     """Barycentric coordinates of the circumcenter of a simplex.
 
     `pts` is `N x K` with `1 <= N <= K + 1`; the result has length `N`.
@@ -107,12 +108,13 @@ def circumcenter_barycentric(pts: RealArray) raises -> RealArray:
         The `N` barycentric coordinates, summing to 1.
 
     Raises:
-        Error: If `N > K + 1`, or the simplex is degenerate (singular system).
+        DecError: If `N > K + 1`, or the simplex is degenerate (singular
+            system).
     """
     var rows = rows_of(pts)
     var cols = cols_of(pts)
     if rows > cols + 1:
-        raise Error("circumcenter_barycentric: too many points")
+        raise DecError(.shape, "circumcenter_barycentric: too many points")
     # [[2 P P^T, 1], [1^T, 0]] [x; mu] = [|p_i|^2; 1], with P the positions
     # relative to the first vertex: the barycentric solution is the same,
     # and the system stays well conditioned far from the origin
@@ -163,7 +165,7 @@ struct Circumsphere(Copyable, Movable):
         self.radius = radius
 
 
-def circumcenter(pts: RealArray) raises -> Circumsphere:
+def circumcenter(pts: RealArray) raises DecError -> Circumsphere:
     """Circumcenter and circumradius of a simplex.
 
     ```mojo
@@ -178,7 +180,7 @@ def circumcenter(pts: RealArray) raises -> Circumsphere:
         The circumcenter (length `K`) and the circumradius.
 
     Raises:
-        Error: If `N > K + 1`, or the simplex is degenerate.
+        DecError: If `N > K + 1`, or the simplex is degenerate.
     """
     var bary = circumcenter_barycentric(pts)
     var rows = rows_of(pts)
@@ -201,7 +203,9 @@ def circumcenter(pts: RealArray) raises -> Circumsphere:
     return Circumsphere(center^, sqrt(r2))
 
 
-def is_wellcentered(pts: RealArray, tol: Float64 = 1e-8) raises -> Bool:
+def is_wellcentered(
+    pts: RealArray, tol: Float64 = 1e-8
+) raises DecError -> Bool:
     """Whether the circumcenter lies strictly inside the simplex.
 
     Args:
@@ -213,7 +217,7 @@ def is_wellcentered(pts: RealArray, tol: Float64 = 1e-8) raises -> Bool:
         True if the simplex is well-centered.
 
     Raises:
-        Error: If `N > K + 1`, or the simplex is degenerate.
+        DecError: If `N > K + 1`, or the simplex is degenerate.
     """
     var bary = circumcenter_barycentric(pts)
     # SAFETY: `i` runs over `bary.size`.
@@ -223,7 +227,7 @@ def is_wellcentered(pts: RealArray, tol: Float64 = 1e-8) raises -> Bool:
     return True
 
 
-def barycentric_gradients(pts: RealArray) raises -> RealArray:
+def barycentric_gradients(pts: RealArray) raises DecError -> RealArray:
     """Gradients of the barycentric basis functions over a simplex.
 
     For an M-simplex in N-space returns an `(M+1) x N` array whose row `i`
@@ -236,12 +240,14 @@ def barycentric_gradients(pts: RealArray) raises -> RealArray:
         The `(M+1) x N` gradients, tangent to the simplex.
 
     Raises:
-        Error: If the simplex is degenerate.
+        DecError: If the simplex is degenerate.
     """
     var M = rows_of(pts) - 1
     var N = cols_of(pts)
     if M > N:
-        raise Error("barycentric_gradients: more vertices than dimensions + 1")
+        raise DecError(
+            .shape, "barycentric_gradients: more vertices than dimensions + 1"
+        )
     var V = _edge_vectors(pts)
     # grads[1:] = (V V^T)^-1 V, by QR rather than the Gram matrix, which
     # squares the conditioning of a thin simplex
@@ -251,7 +257,9 @@ def barycentric_gradients(pts: RealArray) raises -> RealArray:
         G.append(V.unsafe_get(i))
     var work = List[Float64]()
     if not dual_basis(G, M, N, work):
-        raise Error("barycentric_gradients: the simplex is degenerate")
+        raise DecError(
+            .geometry, "barycentric_gradients: the simplex is degenerate"
+        )
     var out = real_array(M + 1, N)
     # SAFETY: `out` has `M + 1` rows of `N` entries.
     for k in range(N):
@@ -264,7 +272,7 @@ def barycentric_gradients(pts: RealArray) raises -> RealArray:
     return out^
 
 
-def _edge_vectors(pts: RealArray) raises -> RealArray:
+def _edge_vectors(pts: RealArray) raises DecError -> RealArray:
     """The `M x N` array `pts[1:] - pts[0]`."""
     var M = rows_of(pts) - 1
     var N = cols_of(pts)
@@ -278,9 +286,9 @@ def _edge_vectors(pts: RealArray) raises -> RealArray:
     return A^
 
 
-def _det(A: RealArray) raises -> Float64:
+def _det(A: RealArray) raises DecError -> Float64:
     return dense.det(A)
 
 
-def _solve(A: RealArray, B: RealArray) raises -> RealArray:
+def _solve(A: RealArray, B: RealArray) raises DecError -> RealArray:
     return dense.solve(A, B)

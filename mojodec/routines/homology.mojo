@@ -35,13 +35,14 @@ from std.math import floor
 from mojodec.core.cell_set import CellSet
 from mojodec.core.chain_complex import ChainComplex
 from molina.sparse import CSRMatrix
+from mojodec.core.errors import DecError
 from mojodec.routines.topology import boundary_of, closure_of, link_of
 
 comptime _PRIME = 1073741789
 """The modulus of the elimination: the largest prime below 2^30."""
 
 
-def betti_numbers(cc: ChainComplex) raises -> List[Int]:
+def betti_numbers(cc: ChainComplex) raises DecError -> List[Int]:
     """The Betti numbers of a complex, over the rationals.
 
     Args:
@@ -51,7 +52,7 @@ def betti_numbers(cc: ChainComplex) raises -> List[Int]:
         `b_0, ..., b_n`; their alternating sum is the Euler characteristic.
 
     Raises:
-        Error: If an operator entry is not an integer.
+        DecError: If an operator entry is not an integer.
     """
     var keep = List[List[Bool]]()
     for k in range(cc.complex_dimension() + 1):
@@ -59,7 +60,9 @@ def betti_numbers(cc: ChainComplex) raises -> List[Int]:
     return _betti(cc, keep)
 
 
-def betti_numbers(cc: ChainComplex, cells: CellSet) raises -> List[Int]:
+def betti_numbers(
+    cc: ChainComplex, cells: CellSet
+) raises DecError -> List[Int]:
     """The Betti numbers of a subcomplex.
 
     Args:
@@ -71,7 +74,7 @@ def betti_numbers(cc: ChainComplex, cells: CellSet) raises -> List[Int]:
         `b_0, ..., b_n` of the subcomplex, n the dimension of `cc`.
 
     Raises:
-        Error: If `cells` does not belong to `cc` or is not closed, or an
+        DecError: If `cells` does not belong to `cc` or is not closed, or an
             operator entry is not an integer.
     """
     _require_subcomplex(cc, cells, "betti_numbers")
@@ -81,7 +84,9 @@ def betti_numbers(cc: ChainComplex, cells: CellSet) raises -> List[Int]:
     return _betti(cc, keep)
 
 
-def relative_betti_numbers(cc: ChainComplex, sub: CellSet) raises -> List[Int]:
+def relative_betti_numbers(
+    cc: ChainComplex, sub: CellSet
+) raises DecError -> List[Int]:
     """The Betti numbers of the pair `(cc, sub)`, over the rationals.
 
     The homology of the cells of `cc` not in `sub`, with chains on `sub`
@@ -96,8 +101,8 @@ def relative_betti_numbers(cc: ChainComplex, sub: CellSet) raises -> List[Int]:
         `b_0, ..., b_n` of the pair.
 
     Raises:
-        Error: If `sub` does not belong to `cc` or is not closed, or an operator
-            entry is not an integer.
+        DecError: If `sub` does not belong to `cc` or is not closed, or an
+            operator entry is not an integer.
     """
     _require_subcomplex(cc, sub, "relative_betti_numbers")
     var keep = List[List[Bool]]()
@@ -109,7 +114,7 @@ def relative_betti_numbers(cc: ChainComplex, sub: CellSet) raises -> List[Int]:
     return _betti(cc, keep)
 
 
-def non_manifold_cells(cc: ChainComplex) raises -> CellSet:
+def non_manifold_cells(cc: ChainComplex) raises DecError -> CellSet:
     """The cells around which a complex is not a homology manifold.
 
     A complex of dimension n is a homology n-manifold, possibly with
@@ -129,7 +134,7 @@ def non_manifold_cells(cc: ChainComplex) raises -> CellSet:
         lower-dimensional piece. Empty for a homology manifold.
 
     Raises:
-        Error: If an operator entry is not an integer.
+        DecError: If an operator entry is not an integer.
     """
     var n = cc.complex_dimension()
     var out = CellSet.empty(cc)
@@ -161,16 +166,23 @@ def non_manifold_cells(cc: ChainComplex) raises -> CellSet:
     return out^
 
 
-def _require_subcomplex(cc: ChainComplex, cells: CellSet, who: String) raises:
+def _require_subcomplex(
+    cc: ChainComplex, cells: CellSet, who: String
+) raises DecError:
     cells.check_complex(cc)
     if closure_of(cc, cells) != cells:
-        raise Error(
-            t"{who}: the cells are not a subcomplex (a face of a cell is"
-            t" missing)"
+        raise DecError(
+            .topology,
+            (
+                t"{who}: the cells are not a subcomplex (a face of a cell is"
+                t" missing)"
+            ),
         )
 
 
-def _betti(cc: ChainComplex, keep: List[List[Bool]]) raises -> List[Int]:
+def _betti(
+    cc: ChainComplex, keep: List[List[Bool]]
+) raises DecError -> List[Int]:
     """Betti numbers of the chain complex restricted to the kept cells."""
     var cells = List[List[Int]]()
     var row_id = List[List[Int]]()
@@ -186,7 +198,7 @@ def _betti(cc: ChainComplex, keep: List[List[Bool]]) raises -> List[Int]:
 
 def _betti_of(
     cc: ChainComplex, cells: List[List[Int]], mut row_id: List[List[Int]]
-) raises -> List[Int]:
+) raises DecError -> List[Int]:
     """Betti numbers of the chain complex restricted to `cells` (indices
     per dimension), touching only those cells.
 
@@ -213,7 +225,7 @@ def _betti_of(
 
 def _rank_mod_p(
     d: CSRMatrix, cells: List[Int], face_id: List[Int], num_faces: Int
-) raises -> Int:
+) raises DecError -> Int:
     """Rank modulo `_PRIME` of `B = d^T` on the given cells (columns of B)
     and the faces with `face_id >= 0` (rows of B, renumbered by it).
 
@@ -238,8 +250,12 @@ def _rank_mod_p(
                 continue
             var x = d.data[q]
             if x != floor(x) or abs(x) >= Float64(p):
-                raise Error(
-                    t"betti_numbers: boundary entries must be integers, got {x}"
+                raise DecError(
+                    .value,
+                    (
+                        t"betti_numbers: boundary entries must be integers,"
+                        t" got {x}"
+                    ),
                 )
             var v = Int(x) % p
             if v < 0:

@@ -11,6 +11,7 @@ an integer value, by default its row index.
 """
 
 from std.math import sqrt
+from mojodec.core.errors import DecError
 from mojodec.core.utils import RealArray, cols_of, rows_of
 
 
@@ -38,21 +39,23 @@ struct KDTree(Copyable, Movable, Writable):
     var _right: List[Int]
     var _root: Int
 
-    def __init__(out self, points: RealArray) raises:
+    def __init__(out self, points: RealArray) raises DecError:
         """A tree over the rows of `points`, valued by row index.
 
         Args:
             points: `N x k` point coordinates.
 
         Raises:
-            Error: If the points have no coordinates.
+            DecError: If the points have no coordinates.
         """
         var values = List[Int](capacity=rows_of(points))
         for i in range(rows_of(points)):
             values.append(i)
         self = Self(points, values)
 
-    def __init__(out self, points: RealArray, values: List[Int]) raises:
+    def __init__(
+        out self, points: RealArray, values: List[Int]
+    ) raises DecError:
         """A tree over the rows of `points`, with one value per point.
 
         Args:
@@ -60,13 +63,17 @@ struct KDTree(Copyable, Movable, Writable):
             values: `N` values, returned by queries in place of row indices.
 
         Raises:
-            Error: If `values` does not have one entry per row of `points`, or
-                the points have no coordinates.
+            DecError: If `values` does not have one entry per row of `points`,
+                or the points have no coordinates.
         """
         if len(values) != rows_of(points):
-            raise Error("KDTree: points and values must have the same lengths")
+            raise DecError(
+                .shape, "KDTree: points and values must have the same lengths"
+            )
         if cols_of(points) == 0 and rows_of(points) > 0:
-            raise Error("KDTree: points need at least one coordinate")
+            raise DecError(
+                .value, "KDTree: points need at least one coordinate"
+            )
         self.k = cols_of(points)
         self.num_points = rows_of(points)
         self._points = List[List[Float64]](capacity=self.num_points)
@@ -89,7 +96,7 @@ struct KDTree(Copyable, Movable, Writable):
 
     def nearest(
         self, point: List[Float64], max_dist: Float64 = Float64.max
-    ) raises -> Optional[Int]:
+    ) raises DecError -> Optional[Int]:
         """The value of the nearest point, or `None` if none is within
         `max_dist`.
 
@@ -101,7 +108,7 @@ struct KDTree(Copyable, Movable, Writable):
             The nearest point's value, or `None`.
 
         Raises:
-            Error: If `point` does not have `k` coordinates.
+            DecError: If `point` does not have `k` coordinates.
         """
         var x = self.nearest_n(point, 1, max_dist)
         if len(x) == 0:
@@ -110,7 +117,7 @@ struct KDTree(Copyable, Movable, Writable):
 
     def in_sphere(
         self, point: List[Float64], radius: Float64, max_points: Int = Int.max
-    ) raises -> List[Int]:
+    ) raises DecError -> List[Int]:
         """Values of all points strictly closer than `radius`, nearest first.
 
         Args:
@@ -122,13 +129,13 @@ struct KDTree(Copyable, Movable, Writable):
             The values of the points in the sphere, nearest first.
 
         Raises:
-            Error: If `point` does not have `k` coordinates.
+            DecError: If `point` does not have `k` coordinates.
         """
         return self.nearest_n(point, max_points, radius)
 
     def nearest_n(
         self, point: List[Float64], n: Int, max_dist: Float64 = Float64.max
-    ) raises -> List[Int]:
+    ) raises DecError -> List[Int]:
         """Values of the (at most) `n` nearest points within `max_dist`, nearest
         first.
 
@@ -141,12 +148,15 @@ struct KDTree(Copyable, Movable, Writable):
             Up to `n` values, nearest first.
 
         Raises:
-            Error: If `point` does not have `k` coordinates.
+            DecError: If `point` does not have `k` coordinates.
         """
         if len(point) != self.k:
-            raise Error(
-                t"KDTree: query point has {len(point)} coordinates, the tree's"
-                t" points {self.k}"
+            raise DecError(
+                .shape,
+                (
+                    t"KDTree: query point has {len(point)} coordinates, the"
+                    t" tree's points {self.k}"
+                ),
             )
         var dists = List[Float64]()
         var ids = List[Int]()

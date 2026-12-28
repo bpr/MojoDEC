@@ -17,6 +17,7 @@ from mojodec import (
     refine,
     whitney_innerproduct,
 )
+from mojodec.core.errors import DecError
 from mojodec.core.mesh import SimplicialMesh
 from molina.sparse import CSRMatrix
 from mojodec.core.utils import (
@@ -214,9 +215,9 @@ def test_prolongation_reproduces_constant_forms() raises:
 
 def test_errors() raises:
     var r = refine(SimplicialComplex(kuhn_grid([2, 2])))
-    with assert_raises(contains="outside 0..2"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = r.prolongation(3)
-    with assert_raises(contains="outside 0..2"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = r.prolongation(-1)
 
 

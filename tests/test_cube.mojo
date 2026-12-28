@@ -1,6 +1,7 @@
 from std.testing import TestSuite, assert_equal, assert_raises
 
 
+from mojodec.core.errors import DecError
 from mojodec.core.utils import int_array_from_string
 from mojodec.core.mesh import RegularCubeMesh
 from mojodec.core.regular_cube_complex import RegularCubeComplex
@@ -10,7 +11,7 @@ from mojodec.routines.cube_array import cube_array_boundary, cube_array_search
 from mojodec.core.utils import real_array_from_string
 
 
-def I(s: String) raises -> IntArray:
+def I(s: String) raises DecError -> IntArray:
     return int_array_from_string(s)
 
 
@@ -96,15 +97,15 @@ def test_complex_exactness() raises:
 
 
 def test_boundary_checks_the_cubes() raises:
-    with assert_raises(contains="axis 1000 of cube 1"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = cube_array_boundary(I("[[0,0],[1,1000]]"), 1)
-    with assert_raises(contains="axis -1 of cube 0"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = cube_array_boundary(I("[[0,0,0,-1]]"), 2)
-    with assert_raises(contains="do not hold 2-cubes"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = cube_array_boundary(I("[[0,0,1]]"), 2)
-    with assert_raises(contains="do not hold 0-cubes"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = cube_array_boundary(I("[[0,0]]"), 0)
-    with assert_raises(contains="rank 2"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = cube_array_boundary(IntArray.zeros(4), 1)
 
 

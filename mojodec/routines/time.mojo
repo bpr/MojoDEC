@@ -48,6 +48,7 @@ from std.math import isfinite, sqrt
 
 from molina.diagonal import DiagonalOperator
 from molina.operator import LinearOperator
+from mojodec.core.errors import DecError
 from mojodec.core.simplicial_complex import SimplicialComplex
 from molina.sparse import CSRMatrix
 from mojodec.core.typed import DiagonalOp, MatrixOp, TypedCochain
@@ -85,7 +86,7 @@ struct Leapfrog(Movable):
         Mp: DiagonalOperator,
         K: CSRMatrix,
         dt: Float64,
-    ) raises:
+    ) raises DecError:
         """The scheme for `Mq q' = K p`, `Mp p' = -K^T q` with step `dt`.
 
         Args:
@@ -95,20 +96,21 @@ struct Leapfrog(Movable):
             dt: The time step, positive and below the stability limit.
 
         Raises:
-            Error: If the shapes do not match, a mass entry is not positive and
-                finite, or `dt` is not positive or not below the stability limit
-                (the message gives the limit).
+            DecError: If the shapes do not match, a mass entry is not positive
+                and finite, or `dt` is not positive or not below the stability
+                limit (the message gives the limit).
         """
         var nq = len(Mq)
         var np = len(Mp)
         if K.nrows != nq or K.ncols != np:
-            raise Error(
-                t"Leapfrog: K is {K.nrows} x {K.ncols}, expected {nq} x {np}"
+            raise DecError(
+                .shape,
+                t"Leapfrog: K is {K.nrows} x {K.ncols}, expected {nq} x {np}",
             )
         _require_positive(Mq, "Mq")
         _require_positive(Mp, "Mp")
         if not (dt > 0) or not isfinite(dt):
-            raise Error(t"Leapfrog: dt must be positive, got {dt}")
+            raise DecError(.value, t"Leapfrog: dt must be positive, got {dt}")
         self.dt = dt
         self._A = Mq.inverse() @ K
         self._B = Mp.inverse() @ K.transpose() * -1.0
@@ -121,14 +123,17 @@ struct Leapfrog(Movable):
         if lam > 0:
             self.max_stable_dt = 2 / sqrt(lam)
         if not dt < self.max_stable_dt:
-            raise Error(
-                t"Leapfrog: dt = {dt} is not below the stability limit"
-                t" {self.max_stable_dt}"
+            raise DecError(
+                .value,
+                (
+                    t"Leapfrog: dt = {dt} is not below the stability limit"
+                    t" {self.max_stable_dt}"
+                ),
             )
 
     def step(
         mut self, mut q: RealArray, mut p: RealArray, steps: Int = 1
-    ) raises:
+    ) raises DecError:
         """Advance `q` and `p` in place.
 
         Args:
@@ -137,12 +142,14 @@ struct Leapfrog(Movable):
             steps: The number of steps of `dt`.
 
         Raises:
-            Error: If a field has the wrong length or `steps` is negative.
+            DecError: If a field has the wrong length or `steps` is negative.
         """
         if q.size != self._tq.size or p.size != self._tp.size:
-            raise Error("Leapfrog.step: field lengths do not match the masses")
+            raise DecError(
+                .shape, "Leapfrog.step: field lengths do not match the masses"
+            )
         if steps < 0:
-            raise Error("Leapfrog.step: steps must not be negative")
+            raise DecError(.value, "Leapfrog.step: steps must not be negative")
         var h = 0.5 * self.dt
         for _ in range(steps):
             self._B.matvec_into(q, self._tp)
@@ -152,7 +159,7 @@ struct Leapfrog(Movable):
             self._B.matvec_into(q, self._tp)
             axpy(h, self._tp, p)
 
-    def energy(self, q: RealArray, p: RealArray) raises -> Float64:
+    def energy(self, q: RealArray, p: RealArray) raises DecError -> Float64:
         """The staggered energy, which `step` conserves to rounding.
 
         Args:
@@ -163,7 +170,7 @@ struct Leapfrog(Movable):
             `1/2 q^T Mq q + 1/2 p^T Mp p - dt^2/8 (K^T q)^T Mp^-1 (K^T q)`.
 
         Raises:
-            Error: If a field has the wrong length.
+            DecError: If a field has the wrong length.
         """
         var bq = self._B @ q  # -Mp^-1 K^T q
         return (
@@ -172,7 +179,7 @@ struct Leapfrog(Movable):
             - self.dt * self.dt / 8 * self._mp.inner_product(bq, bq)
         )
 
-    def _max_eigenvalue(mut self) raises -> Float64:
+    def _max_eigenvalue(mut self) raises DecError -> Float64:
         """Largest eigenvalue of `-A B = Mq^-1 K Mp^-1 K^T`, self-adjoint in
         the `Mq` inner product, by power iteration with Rayleigh quotients.
         """
@@ -231,7 +238,7 @@ struct TypedLeapfrog[n: Int, kq: Int, pq: Bool, kp: Int, pp: Bool](Movable):
         Mp: DiagonalOp[Self.n, Self.kp, Self.pp, op, opp],
         K: MatrixOp[Self.n, Self.kp, Self.pp, oq, opq],
         dt: Float64,
-    ) raises:
+    ) raises DecError:
         """The scheme for `Mq q' = K p`, `Mp p' = -K^T q`.
 
         Parameters:
@@ -247,7 +254,7 @@ struct TypedLeapfrog[n: Int, kq: Int, pq: Bool, kp: Int, pp: Bool](Movable):
             dt: The time step.
 
         Raises:
-            Error: If the operators are on different complexes, or as
+            DecError: If the operators are on different complexes, or as
                 `Leapfrog`.
         """
         comptime assert oq == Self.n - Self.kq and opq == (
@@ -263,8 +270,9 @@ struct TypedLeapfrog[n: Int, kq: Int, pq: Bool, kp: Int, pp: Bool](Movable):
                 continue
             if case .some(other) = c:
                 if not other.is_same(shared):
-                    raise Error(
-                        "TypedLeapfrog: operators on different complexes"
+                    raise DecError(
+                        .mismatch,
+                        "TypedLeapfrog: operators on different complexes",
                     )
         self.core = Leapfrog(Mq.diag, Mp.diag, K.mat, dt)
         self.complex = complex^
@@ -274,7 +282,7 @@ struct TypedLeapfrog[n: Int, kq: Int, pq: Bool, kp: Int, pp: Bool](Movable):
         mut q: TypedCochain[Self.n, Self.kq, Self.pq],
         mut p: TypedCochain[Self.n, Self.kp, Self.pp],
         steps: Int = 1,
-    ) raises:
+    ) raises DecError:
         """Advance `q` and `p` in place.
 
         Args:
@@ -283,7 +291,7 @@ struct TypedLeapfrog[n: Int, kq: Int, pq: Bool, kp: Int, pp: Bool](Movable):
             steps: The number of steps of `dt`.
 
         Raises:
-            Error: If a field is on another complex than the operators, or as
+            DecError: If a field is on another complex than the operators, or as
                 `Leapfrog.step`.
         """
         self._check(q.complex)
@@ -294,7 +302,7 @@ struct TypedLeapfrog[n: Int, kq: Int, pq: Bool, kp: Int, pp: Bool](Movable):
         self,
         q: TypedCochain[Self.n, Self.kq, Self.pq],
         p: TypedCochain[Self.n, Self.kp, Self.pp],
-    ) raises -> Float64:
+    ) raises DecError -> Float64:
         """The staggered energy, which `step` conserves to rounding.
 
         Args:
@@ -305,7 +313,7 @@ struct TypedLeapfrog[n: Int, kq: Int, pq: Bool, kp: Int, pp: Bool](Movable):
             See `Leapfrog.energy`.
 
         Raises:
-            Error: If a field is on another complex than the operators.
+            DecError: If a field is on another complex than the operators.
         """
         self._check(q.complex)
         self._check(p.complex)
@@ -327,21 +335,27 @@ struct TypedLeapfrog[n: Int, kq: Int, pq: Bool, kp: Int, pp: Bool](Movable):
         """
         return self.core.max_stable_dt
 
-    def _check(self, c: SimplicialComplex) raises:
+    def _check(self, c: SimplicialComplex) raises DecError:
         if case .some(complex) = self.complex:
             if not complex.is_same(c):
-                raise Error("TypedLeapfrog: field on another complex")
+                raise DecError(
+                    .mismatch, "TypedLeapfrog: field on another complex"
+                )
 
 
 def _require_positive(
     M: DiagonalOperator, name: String, who: String = "Leapfrog"
-) raises:
+) raises DecError:
     for i in range(len(M)):
         var m = M.values[i]
         if not (m > 0) or not isfinite(m):
-            raise Error(
-                t"{who}: {name}[{i}] = {m}; masses must be positive (a Hodge"
-                t" star on a mesh that is not well-centered can be negative)"
+            raise DecError(
+                .not_definite,
+                (
+                    t"{who}: {name}[{i}] = {m}; masses must be positive (a"
+                    t" Hodge star on a mesh that is not well-centered can be"
+                    t" negative)"
+                ),
             )
 
 
@@ -420,7 +434,7 @@ comptime _FACTOR_FILL = 24
 
 def _factor_if_small(
     S: CSRMatrix, solver: StepSolver
-) raises -> Optional[SparseCholesky]:
+) raises DecError -> Optional[SparseCholesky]:
     """The factor of `S` for `CHOLESKY`, and for `AUTO` when its fill is
     at most `_FACTOR_FILL nnz(S)`; `None` for CG."""
     if solver == StepSolver.CG:
@@ -458,7 +472,7 @@ struct _Guess(Movable):
         self._y = List[RealArray]()
         self._Sy = List[RealArray]()
 
-    def for_rhs(self, b: RealArray) raises -> Optional[RealArray]:
+    def for_rhs(self, b: RealArray) raises DecError -> Optional[RealArray]:
         """The guess for `S x = b`; `None` (zero) before the first solve."""
         if len(self._y) == 0:
             return None
@@ -467,7 +481,7 @@ struct _Guess(Movable):
             axpy(dot(y, b), y, x)
         return x^
 
-    def keep[Op: LinearOperator](mut self, S: Op, x: RealArray) raises:
+    def keep[Op: LinearOperator](mut self, S: Op, x: RealArray) raises DecError:
         """Add the solution `x` to the basis."""
         if len(self._y) == _GUESS_HISTORY:
             self._y.clear()
@@ -557,7 +571,7 @@ struct ImplicitMidpoint(Movable):
         rtol: Float64 = 1e-12,
         *,
         solver: StepSolver = StepSolver.AUTO,
-    ) raises:
+    ) raises DecError:
         """The scheme with step `dt`.
 
         Args:
@@ -570,22 +584,28 @@ struct ImplicitMidpoint(Movable):
                 small), `StepSolver.CHOLESKY`, or `StepSolver.CG`.
 
         Raises:
-            Error: If the shapes do not match, an entry of `Mp` is not positive
-                and finite, `Mq` is not symmetric (or, factored, not positive
-                definite), or `dt` or `rtol` is not positive.
+            DecError: If the shapes do not match, an entry of `Mp` is not
+                positive and finite, `Mq` is not symmetric (or, factored, not
+                positive definite), or `dt` or `rtol` is not positive.
         """
         var nq = Mq.nrows
         var np = len(Mp)
         if Mq.ncols != nq or K.nrows != nq or K.ncols != np:
-            raise Error(
-                t"ImplicitMidpoint: Mq is {Mq.nrows} x {Mq.ncols} and K"
-                t" {K.nrows} x {K.ncols}; expected Mq square and K {nq} x {np}"
+            raise DecError(
+                .shape,
+                (
+                    t"ImplicitMidpoint: Mq is {Mq.nrows} x {Mq.ncols} and K"
+                    t" {K.nrows} x {K.ncols}; expected Mq square and K {nq} x"
+                    t" {np}"
+                ),
             )
         _require_positive(Mp, "Mp", "ImplicitMidpoint")
         if not (dt > 0) or not isfinite(dt):
-            raise Error(t"ImplicitMidpoint: dt must be positive, got {dt}")
+            raise DecError(
+                .value, t"ImplicitMidpoint: dt must be positive, got {dt}"
+            )
         if not (rtol > 0):
-            raise Error("ImplicitMidpoint: rtol must be positive")
+            raise DecError(.value, "ImplicitMidpoint: rtol must be positive")
         self.dt = dt
         self.rtol = rtol
         self.last_iterations = 0
@@ -613,7 +633,7 @@ struct ImplicitMidpoint(Movable):
         rtol: Float64 = 1e-12,
         *,
         solver: StepSolver = StepSolver.AUTO,
-    ) raises:
+    ) raises DecError:
         """The scheme with a diagonal `Mq`, such as a Hodge star.
 
         Args:
@@ -626,15 +646,15 @@ struct ImplicitMidpoint(Movable):
                 small), `StepSolver.CHOLESKY`, or `StepSolver.CG`.
 
         Raises:
-            Error: As the overload with a general `Mq`, or if an entry of `Mq`
-                is not positive and finite.
+            DecError: As the overload with a general `Mq`, or if an entry of
+                `Mq` is not positive and finite.
         """
         _require_positive(Mq, "Mq", "ImplicitMidpoint")
         self = Self(Mq.to_csr(), Mp, K, dt, rtol, solver=solver)
 
     def step(
         mut self, mut q: RealArray, mut p: RealArray, steps: Int = 1
-    ) raises:
+    ) raises DecError:
         """Advance `q` and `p` in place.
 
         Args:
@@ -643,15 +663,18 @@ struct ImplicitMidpoint(Movable):
             steps: The number of steps of `dt`.
 
         Raises:
-            Error: If a field has the wrong length, `steps` is negative, or CG
-                does not converge.
+            DecError: If a field has the wrong length, `steps` is negative, or
+                CG does not converge.
         """
         if q.size != self._mq.nrows or p.size != len(self._mp):
-            raise Error(
-                "ImplicitMidpoint.step: field lengths do not match the masses"
+            raise DecError(
+                .shape,
+                "ImplicitMidpoint.step: field lengths do not match the masses",
             )
         if steps < 0:
-            raise Error("ImplicitMidpoint.step: steps must not be negative")
+            raise DecError(
+                .value, "ImplicitMidpoint.step: steps must not be negative"
+            )
         var h = 0.5 * self.dt
         for _ in range(steps):
             # S (qm - q) = h K (p - h B q)
@@ -668,7 +691,7 @@ struct ImplicitMidpoint(Movable):
             axpy(1.0, dq, q)  # q1 = qm + dq
             axpy(-self.dt, bq, p)
 
-    def _solve(mut self, rhs: RealArray) raises -> RealArray:
+    def _solve(mut self, rhs: RealArray) raises DecError -> RealArray:
         """`S^-1 rhs`, by the factor or by CG from Fischer's guess."""
         if case .some(ref factor) = self._F:
             return factor.solve(rhs)
@@ -680,16 +703,19 @@ struct ImplicitMidpoint(Movable):
             x0=self._guess.for_rhs(rhs),
         )
         if not res.converged():
-            raise Error(
-                t"ImplicitMidpoint.step: CG stopped ({res.stop}) at residual"
-                t" {res.residual_norm}"
+            raise DecError(
+                .not_converged,
+                (
+                    t"ImplicitMidpoint.step: CG stopped ({res.stop}) at"
+                    t" residual {res.residual_norm}"
+                ),
             )
         self.last_iterations = res.iterations
         var dq = res^.take_x()
         self._guess.keep(self._S, dq)
         return dq^
 
-    def energy(self, q: RealArray, p: RealArray) raises -> Float64:
+    def energy(self, q: RealArray, p: RealArray) raises DecError -> Float64:
         """The energy, which `step` conserves.
 
         Args:
@@ -700,7 +726,7 @@ struct ImplicitMidpoint(Movable):
             `1/2 q^T Mq q + 1/2 p^T Mp p`.
 
         Raises:
-            Error: If a field has the wrong length.
+            DecError: If a field has the wrong length.
         """
         return 0.5 * dot(q, self._mq @ q) + 0.5 * self._mp.inner_product(p, p)
 
@@ -752,7 +778,7 @@ struct CrankNicolson(Movable):
         rtol: Float64 = 1e-12,
         *,
         solver: StepSolver = StepSolver.AUTO,
-    ) raises:
+    ) raises DecError:
         """The scheme with step `dt`.
 
         Args:
@@ -764,20 +790,25 @@ struct CrankNicolson(Movable):
                 small), `StepSolver.CHOLESKY`, or `StepSolver.CG`.
 
         Raises:
-            Error: If the shapes do not match, `M + dt/2 K` is not symmetric or
-                has a zero diagonal entry (or, factored, is not positive
+            DecError: If the shapes do not match, `M + dt/2 K` is not symmetric
+                or has a zero diagonal entry (or, factored, is not positive
                 definite), or `dt` or `rtol` is not positive.
         """
         var n = M.nrows
         if M.ncols != n or K.nrows != n or K.ncols != n:
-            raise Error(
-                t"CrankNicolson: M is {M.nrows} x {M.ncols} and K {K.nrows} x"
-                t" {K.ncols}; both must be the same square size"
+            raise DecError(
+                .shape,
+                (
+                    t"CrankNicolson: M is {M.nrows} x {M.ncols} and K"
+                    t" {K.nrows} x {K.ncols}; both must be the same square size"
+                ),
             )
         if not (dt > 0) or not isfinite(dt):
-            raise Error(t"CrankNicolson: dt must be positive, got {dt}")
+            raise DecError(
+                .value, t"CrankNicolson: dt must be positive, got {dt}"
+            )
         if not (rtol > 0):
-            raise Error("CrankNicolson: rtol must be positive")
+            raise DecError(.value, "CrankNicolson: rtol must be positive")
         self.dt = dt
         self.rtol = rtol
         self.last_iterations = 0
@@ -801,7 +832,7 @@ struct CrankNicolson(Movable):
         rtol: Float64 = 1e-12,
         *,
         solver: StepSolver = StepSolver.AUTO,
-    ) raises:
+    ) raises DecError:
         """The scheme with a diagonal mass, such as a Hodge star.
 
         Args:
@@ -813,13 +844,13 @@ struct CrankNicolson(Movable):
                 small), `StepSolver.CHOLESKY`, or `StepSolver.CG`.
 
         Raises:
-            Error: As the overload with a general `M`, or if an entry of `M` is
-                not positive and finite.
+            DecError: As the overload with a general `M`, or if an entry of `M`
+                is not positive and finite.
         """
         _require_positive(M, "M", "CrankNicolson")
         self = Self(M.to_csr(), K, dt, rtol, solver=solver)
 
-    def step(mut self, mut u: RealArray, steps: Int = 1) raises:
+    def step(mut self, mut u: RealArray, steps: Int = 1) raises DecError:
         """Advance `u` in place, without a source.
 
         Args:
@@ -827,12 +858,14 @@ struct CrankNicolson(Movable):
             steps: The number of steps of `dt`.
 
         Raises:
-            Error: If `u` has the wrong length, `steps` is negative, or CG does
-                not converge.
+            DecError: If `u` has the wrong length, `steps` is negative, or CG
+                does not converge.
         """
         self._steps(u, None, steps)
 
-    def step(mut self, mut u: RealArray, f: RealArray, steps: Int = 1) raises:
+    def step(
+        mut self, mut u: RealArray, f: RealArray, steps: Int = 1
+    ) raises DecError:
         """Advance `u` in place with a constant source `f`.
 
         Args:
@@ -842,20 +875,22 @@ struct CrankNicolson(Movable):
             steps: The number of steps of `dt`.
 
         Raises:
-            Error: If `u` or `f` has the wrong length, `steps` is negative, or
-                CG does not converge.
+            DecError: If `u` or `f` has the wrong length, `steps` is negative,
+                or CG does not converge.
         """
         if f.size != self._M.nrows:
-            raise Error("CrankNicolson.step: f has the wrong length")
+            raise DecError(.shape, "CrankNicolson.step: f has the wrong length")
         self._steps(u, f.copy(), steps)
 
     def _steps(
         mut self, mut u: RealArray, f: Optional[RealArray], steps: Int
-    ) raises:
+    ) raises DecError:
         if u.size != self._M.nrows:
-            raise Error("CrankNicolson.step: u has the wrong length")
+            raise DecError(.shape, "CrankNicolson.step: u has the wrong length")
         if steps < 0:
-            raise Error("CrankNicolson.step: steps must not be negative")
+            raise DecError(
+                .value, "CrankNicolson.step: steps must not be negative"
+            )
         for _ in range(steps):
             # (M + dt/2 K) (u1 - u0) = dt (f - K u0)
             var rhs = self._K @ u
@@ -877,16 +912,19 @@ struct CrankNicolson(Movable):
                 x0=self._guess.for_rhs(rhs),
             )
             if not res.converged():
-                raise Error(
-                    t"CrankNicolson.step: CG stopped ({res.stop}) at residual"
-                    t" {res.residual_norm}"
+                raise DecError(
+                    .not_converged,
+                    (
+                        t"CrankNicolson.step: CG stopped ({res.stop}) at"
+                        t" residual {res.residual_norm}"
+                    ),
                 )
             self.last_iterations = res.iterations
             var du = res^.take_x()
             self._guess.keep(self._A, du)
             axpy(1.0, du, u)
 
-    def energy(self, u: RealArray) raises -> Float64:
+    def energy(self, u: RealArray) raises DecError -> Float64:
         """`1/2 u^T M u`, which never increases without a source.
 
         Args:
@@ -896,14 +934,14 @@ struct CrankNicolson(Movable):
             Half the squared `M` norm.
 
         Raises:
-            Error: If `u` has the wrong length.
+            DecError: If `u` has the wrong length.
         """
         return 0.5 * dot(u, self._M @ u)
 
 
 def _join_complexes(
     ops: List[Optional[SimplicialComplex]], who: String
-) raises -> Optional[SimplicialComplex]:
+) raises DecError -> Optional[SimplicialComplex]:
     """The complex the operators share, if any carries one."""
     var complex = Optional[SimplicialComplex](None)
     for ref c in ops:
@@ -912,16 +950,18 @@ def _join_complexes(
             continue
         if case .some(other) = c:
             if not other.is_same(shared):
-                raise Error(t"{who}: operators on different complexes")
+                raise DecError(
+                    .mismatch, t"{who}: operators on different complexes"
+                )
     return complex^
 
 
 def _check_field(
     complex: Optional[SimplicialComplex], c: SimplicialComplex, who: String
-) raises:
+) raises DecError:
     if case .some(shared) = complex:
         if not shared.is_same(c):
-            raise Error(t"{who}: field on another complex")
+            raise DecError(.mismatch, t"{who}: field on another complex")
 
 
 struct TypedImplicitMidpoint[n: Int, kq: Int, pq: Bool, kp: Int, pp: Bool](
@@ -954,7 +994,7 @@ struct TypedImplicitMidpoint[n: Int, kq: Int, pq: Bool, kp: Int, pp: Bool](
         rtol: Float64 = 1e-12,
         *,
         solver: StepSolver = StepSolver.AUTO,
-    ) raises:
+    ) raises DecError:
         """The scheme with a general mass for `q`, such as
         `whitney_innerproduct[kq](tc)`.
 
@@ -974,7 +1014,7 @@ struct TypedImplicitMidpoint[n: Int, kq: Int, pq: Bool, kp: Int, pp: Bool](
                 small), `StepSolver.CHOLESKY`, or `StepSolver.CG`.
 
         Raises:
-            Error: If the operators are on different complexes, or as
+            DecError: If the operators are on different complexes, or as
                 `ImplicitMidpoint`.
         """
         comptime assert oq == Self.n - Self.kq and opq == (
@@ -1001,7 +1041,7 @@ struct TypedImplicitMidpoint[n: Int, kq: Int, pq: Bool, kp: Int, pp: Bool](
         rtol: Float64 = 1e-12,
         *,
         solver: StepSolver = StepSolver.AUTO,
-    ) raises:
+    ) raises DecError:
         """The scheme with a diagonal mass for `q`, such as a Hodge star.
 
         Parameters:
@@ -1020,7 +1060,7 @@ struct TypedImplicitMidpoint[n: Int, kq: Int, pq: Bool, kp: Int, pp: Bool](
                 small), `StepSolver.CHOLESKY`, or `StepSolver.CG`.
 
         Raises:
-            Error: If the operators are on different complexes, or as
+            DecError: If the operators are on different complexes, or as
                 `ImplicitMidpoint`.
         """
         comptime assert oq == Self.n - Self.kq and opq == (
@@ -1041,7 +1081,7 @@ struct TypedImplicitMidpoint[n: Int, kq: Int, pq: Bool, kp: Int, pp: Bool](
         mut q: TypedCochain[Self.n, Self.kq, Self.pq],
         mut p: TypedCochain[Self.n, Self.kp, Self.pp],
         steps: Int = 1,
-    ) raises:
+    ) raises DecError:
         """Advance `q` and `p` in place.
 
         Args:
@@ -1050,7 +1090,7 @@ struct TypedImplicitMidpoint[n: Int, kq: Int, pq: Bool, kp: Int, pp: Bool](
             steps: The number of steps of `dt`.
 
         Raises:
-            Error: If a field is on another complex than the operators, or as
+            DecError: If a field is on another complex than the operators, or as
                 `ImplicitMidpoint.step`.
         """
         _check_field(self.complex, q.complex, "TypedImplicitMidpoint")
@@ -1061,7 +1101,7 @@ struct TypedImplicitMidpoint[n: Int, kq: Int, pq: Bool, kp: Int, pp: Bool](
         self,
         q: TypedCochain[Self.n, Self.kq, Self.pq],
         p: TypedCochain[Self.n, Self.kp, Self.pp],
-    ) raises -> Float64:
+    ) raises DecError -> Float64:
         """The energy, which `step` conserves.
 
         Args:
@@ -1072,7 +1112,7 @@ struct TypedImplicitMidpoint[n: Int, kq: Int, pq: Bool, kp: Int, pp: Bool](
             See `ImplicitMidpoint.energy`.
 
         Raises:
-            Error: If a field is on another complex than the operators.
+            DecError: If a field is on another complex than the operators.
         """
         _check_field(self.complex, q.complex, "TypedImplicitMidpoint")
         _check_field(self.complex, p.complex, "TypedImplicitMidpoint")
@@ -1107,7 +1147,7 @@ struct TypedCrankNicolson[n: Int, k: Int, primal: Bool](Movable):
         rtol: Float64 = 1e-12,
         *,
         solver: StepSolver = StepSolver.AUTO,
-    ) raises:
+    ) raises DecError:
         """The scheme with a general mass, such as
         `whitney_innerproduct[k](tc)`.
 
@@ -1120,7 +1160,7 @@ struct TypedCrankNicolson[n: Int, k: Int, primal: Bool](Movable):
                 small), `StepSolver.CHOLESKY`, or `StepSolver.CG`.
 
         Raises:
-            Error: If the operators are on different complexes, or as
+            DecError: If the operators are on different complexes, or as
                 `CrankNicolson`.
         """
         self.complex = _join_complexes(
@@ -1140,7 +1180,7 @@ struct TypedCrankNicolson[n: Int, k: Int, primal: Bool](Movable):
         rtol: Float64 = 1e-12,
         *,
         solver: StepSolver = StepSolver.AUTO,
-    ) raises:
+    ) raises DecError:
         """The scheme with a diagonal mass, such as a Hodge star.
 
         Args:
@@ -1152,7 +1192,7 @@ struct TypedCrankNicolson[n: Int, k: Int, primal: Bool](Movable):
                 small), `StepSolver.CHOLESKY`, or `StepSolver.CG`.
 
         Raises:
-            Error: If the operators are on different complexes, or as
+            DecError: If the operators are on different complexes, or as
                 `CrankNicolson`.
         """
         self.complex = _join_complexes(
@@ -1164,7 +1204,7 @@ struct TypedCrankNicolson[n: Int, k: Int, primal: Bool](Movable):
         mut self,
         mut u: TypedCochain[Self.n, Self.k, Self.primal],
         steps: Int = 1,
-    ) raises:
+    ) raises DecError:
         """Advance `u` in place, without a source.
 
         Args:
@@ -1172,7 +1212,7 @@ struct TypedCrankNicolson[n: Int, k: Int, primal: Bool](Movable):
             steps: The number of steps of `dt`.
 
         Raises:
-            Error: If `u` is on another complex than the operators, or as
+            DecError: If `u` is on another complex than the operators, or as
                 `CrankNicolson.step`.
         """
         _check_field(self.complex, u.complex, "TypedCrankNicolson")
@@ -1183,7 +1223,7 @@ struct TypedCrankNicolson[n: Int, k: Int, primal: Bool](Movable):
         mut u: TypedCochain[Self.n, Self.k, Self.primal],
         f: TypedCochain[Self.n, Self.n - Self.k, not Self.primal],
         steps: Int = 1,
-    ) raises:
+    ) raises DecError:
         """Advance `u` in place with a constant source.
 
         Args:
@@ -1192,7 +1232,7 @@ struct TypedCrankNicolson[n: Int, k: Int, primal: Bool](Movable):
             steps: The number of steps of `dt`.
 
         Raises:
-            Error: If a field is on another complex than the operators, or as
+            DecError: If a field is on another complex than the operators, or as
                 `CrankNicolson.step`.
         """
         _check_field(self.complex, u.complex, "TypedCrankNicolson")
@@ -1201,7 +1241,7 @@ struct TypedCrankNicolson[n: Int, k: Int, primal: Bool](Movable):
 
     def energy(
         self, u: TypedCochain[Self.n, Self.k, Self.primal]
-    ) raises -> Float64:
+    ) raises DecError -> Float64:
         """`1/2 u^T M u`; see `CrankNicolson.energy`.
 
         Args:
@@ -1211,7 +1251,7 @@ struct TypedCrankNicolson[n: Int, k: Int, primal: Bool](Movable):
             Half the squared `M` norm.
 
         Raises:
-            Error: If `u` is on another complex than the operators.
+            DecError: If `u` is on another complex than the operators.
         """
         _check_field(self.complex, u.complex, "TypedCrankNicolson")
         return self.core.energy(u.v)

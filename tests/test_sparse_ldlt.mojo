@@ -21,6 +21,7 @@ from mojodec import (
     kuhn_grid,
     whitney_innerproduct,
 )
+from mojodec.core.errors import DecError
 from mojodec.routines.linalg import eigh_generalized, spsolve
 
 
@@ -77,9 +78,9 @@ def test_typed_factorizations() raises:
             assert_almost_equal(e.unsafe_get(i), 0.0, atol=1e-11, rtol=0)
     # cochains from another complex are refused
     var other = TypedComplex[2](kuhn_grid([6, 5]))
-    with assert_raises(contains="TypedSparseCholesky.solve: b is on a"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = C.solve(other.cochain[2, DUAL]())
-    with assert_raises(contains="BlockSparseLDLT.solve: b is on a"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = F.solve(
             CochainPair(other.cochain[1, DUAL](), other.cochain[2, PRIMAL]())
         )
@@ -137,7 +138,7 @@ def test_typed_multiple_right_hand_sides() raises:
     var mixed = List[TypedCochain[2, 2, DUAL]]()
     mixed.append(fs[0].copy())
     mixed.append(other.cochain[2, DUAL]())
-    with assert_raises(contains="TypedSparseCholesky.solve: b is on a"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = C.solve(mixed)
 
 

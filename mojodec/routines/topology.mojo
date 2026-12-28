@@ -44,9 +44,10 @@ var same = link_of(sc, CellSet.from_indices(sc, 0, [v]))
 """
 
 from mojodec.core.cell_set import CellComplex, CellSet
+from mojodec.core.errors import DecError
 
 
-def star_of[C: CellComplex](cx: C, cells: CellSet) raises -> CellSet:
+def star_of[C: CellComplex](cx: C, cells: CellSet) raises DecError -> CellSet:
     """Every cell that has a cell of `cells` as a face, `cells` included.
 
     Parameters:
@@ -60,7 +61,7 @@ def star_of[C: CellComplex](cx: C, cells: CellSet) raises -> CellSet:
         The star.
 
     Raises:
-        Error: If `cells` does not belong to `cx`.
+        DecError: If `cells` does not belong to `cx`.
     """
     cells.check_complex(cx)
     var out = cells.copy()
@@ -70,7 +71,9 @@ def star_of[C: CellComplex](cx: C, cells: CellSet) raises -> CellSet:
     return out^
 
 
-def closure_of[C: CellComplex](cx: C, cells: CellSet) raises -> CellSet:
+def closure_of[
+    C: CellComplex
+](cx: C, cells: CellSet) raises DecError -> CellSet:
     """Every face of every cell of `cells`: the subcomplex they generate.
 
     Parameters:
@@ -84,7 +87,7 @@ def closure_of[C: CellComplex](cx: C, cells: CellSet) raises -> CellSet:
         The closure.
 
     Raises:
-        Error: If `cells` does not belong to `cx`.
+        DecError: If `cells` does not belong to `cx`.
     """
     cells.check_complex(cx)
     var out = cells.copy()
@@ -94,7 +97,7 @@ def closure_of[C: CellComplex](cx: C, cells: CellSet) raises -> CellSet:
     return out^
 
 
-def link_of[C: CellComplex](cx: C, cells: CellSet) raises -> CellSet:
+def link_of[C: CellComplex](cx: C, cells: CellSet) raises DecError -> CellSet:
     """`Cl(St(S)) - St(Cl(S))`: the faces around `cells` that do not touch them.
 
     Parameters:
@@ -108,14 +111,16 @@ def link_of[C: CellComplex](cx: C, cells: CellSet) raises -> CellSet:
         The link.
 
     Raises:
-        Error: If `cells` does not belong to `cx`.
+        DecError: If `cells` does not belong to `cx`.
     """
     return closure_of(cx, star_of(cx, cells)) - star_of(
         cx, closure_of(cx, cells)
     )
 
 
-def boundary_of[C: CellComplex](cx: C, cells: CellSet) raises -> CellSet:
+def boundary_of[
+    C: CellComplex
+](cx: C, cells: CellSet) raises DecError -> CellSet:
     """The closure of the (k-1)-faces that bound exactly one k-cell of `cells`.
 
     k is the highest dimension in `cells`, and every other cell must be a
@@ -133,7 +138,7 @@ def boundary_of[C: CellComplex](cx: C, cells: CellSet) raises -> CellSet:
         The boundary, a closed set.
 
     Raises:
-        Error: If `cells` does not belong to `cx` or is not pure.
+        DecError: If `cells` does not belong to `cx` or is not pure.
     """
     cells.check_complex(cx)
     var k = cells.dimension()
@@ -145,9 +150,12 @@ def boundary_of[C: CellComplex](cx: C, cells: CellSet) raises -> CellSet:
     for d in range(k):
         var stray = cells.levels[d] - spanned.levels[d]
         if not stray.is_empty():
-            raise Error(
-                t"boundary: the cells are not pure: {d}-cell"
-                t" {stray.indices()[0]} is not a face of a {k}-cell"
+            raise DecError(
+                .topology,
+                (
+                    t"boundary: the cells are not pure: {d}-cell"
+                    t" {stray.indices()[0]} is not a face of a {k}-cell"
+                ),
             )
     if k == 0:
         return faces^
@@ -155,7 +163,7 @@ def boundary_of[C: CellComplex](cx: C, cells: CellSet) raises -> CellSet:
     return closure_of(cx, faces)
 
 
-def boundary_of[C: CellComplex](cx: C) raises -> CellSet:
+def boundary_of[C: CellComplex](cx: C) raises DecError -> CellSet:
     """The boundary of the whole complex, a closed set.
 
     For a mesh of a manifold with boundary, its boundary mesh: the faces
@@ -171,12 +179,14 @@ def boundary_of[C: CellComplex](cx: C) raises -> CellSet:
         The boundary.
 
     Raises:
-        Error: Never in practice; the top cells form a pure set.
+        DecError: Never in practice; the top cells form a pure set.
     """
     return boundary_of(cx, CellSet.top_cells(cx))
 
 
-def interior_of[C: CellComplex](cx: C, cells: CellSet) raises -> CellSet:
+def interior_of[
+    C: CellComplex
+](cx: C, cells: CellSet) raises DecError -> CellSet:
     """`Cl(S) - Bd(S)`: the cells of the closure not on the boundary.
 
     Parameters:
@@ -190,13 +200,13 @@ def interior_of[C: CellComplex](cx: C, cells: CellSet) raises -> CellSet:
         The interior.
 
     Raises:
-        Error: If `cells` does not belong to `cx` or is not pure.
+        DecError: If `cells` does not belong to `cx` or is not pure.
     """
     var bd = boundary_of(cx, cells)
     return closure_of(cx, cells) - bd
 
 
-def interior_of[C: CellComplex](cx: C) raises -> CellSet:
+def interior_of[C: CellComplex](cx: C) raises DecError -> CellSet:
     """The cells of the whole complex not on its boundary.
 
     Parameters:
@@ -209,6 +219,6 @@ def interior_of[C: CellComplex](cx: C) raises -> CellSet:
         The interior.
 
     Raises:
-        Error: Never in practice; the top cells form a pure set.
+        DecError: Never in practice; the top cells form a pure set.
     """
     return interior_of(cx, CellSet.top_cells(cx))

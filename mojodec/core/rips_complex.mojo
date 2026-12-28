@@ -11,6 +11,7 @@ a k-simplex for every (k+1)-clique of that graph, up to the dimension of the
 embedding space.
 """
 
+from mojodec.core.errors import DecError
 from mojodec.core.kd_tree import KDTree
 from molina.sparse import CSRMatrix
 from mojodec.core.utils import (
@@ -60,7 +61,7 @@ struct RipsComplex(CellComplex, Copyable, Movable):
     """`simplices[k]`: the k-simplices, sorted rows in lexicographic order."""
     var _chains: ChainComplex
 
-    def __init__(out self, vertices: RealArray, delta: Float64) raises:
+    def __init__(out self, vertices: RealArray, delta: Float64) raises DecError:
         """The Rips complex of the rows of `vertices` at radius `delta`.
 
         Args:
@@ -70,7 +71,7 @@ struct RipsComplex(CellComplex, Copyable, Movable):
                 by an edge.
 
         Raises:
-            Error: Never in practice; the helpers raise only on malformed
+            DecError: Never in practice; the helpers raise only on malformed
                 simplex arrays, which the constructor does not produce.
         """
         var tree = KDTree(vertices)
@@ -105,7 +106,7 @@ struct RipsComplex(CellComplex, Copyable, Movable):
         """
         return cols_of(self.vertices)
 
-    def betti_numbers(self) raises -> List[Int]:
+    def betti_numbers(self) raises DecError -> List[Int]:
         """The Betti numbers over the rationals; see
         `mojodec.routines.homology`.
 
@@ -114,11 +115,11 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             loops, enclosed voids, and so on.
 
         Raises:
-            Error: Never in practice.
+            DecError: Never in practice.
         """
         return _betti_numbers(self.chain_complex())
 
-    def betti_numbers(self, cells: CellSet) raises -> List[Int]:
+    def betti_numbers(self, cells: CellSet) raises DecError -> List[Int]:
         """The Betti numbers of a subcomplex, such as a link.
 
         Args:
@@ -128,11 +129,12 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             `b_0, ..., b_n` of the subcomplex.
 
         Raises:
-            Error: If `cells` does not belong to the complex or is not closed.
+            DecError: If `cells` does not belong to the complex or is not
+                closed.
         """
         return _betti_numbers(self.chain_complex(), cells)
 
-    def relative_betti_numbers(self) raises -> List[Int]:
+    def relative_betti_numbers(self) raises DecError -> List[Int]:
         """The Betti numbers relative to the boundary, `b_k(K, ∂K)`.
 
         Count the harmonic forms that vanish on the boundary; for an
@@ -142,13 +144,13 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             `b_0, ..., b_n` of the pair (complex, `boundary_cells()`).
 
         Raises:
-            Error: Never in practice.
+            DecError: Never in practice.
         """
         return _relative_betti_numbers(
             self.chain_complex(), self.boundary_cells()
         )
 
-    def relative_betti_numbers(self, sub: CellSet) raises -> List[Int]:
+    def relative_betti_numbers(self, sub: CellSet) raises DecError -> List[Int]:
         """The Betti numbers of the pair (complex, `sub`).
 
         Args:
@@ -158,11 +160,11 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             `b_0, ..., b_n` of the pair.
 
         Raises:
-            Error: If `sub` does not belong to the complex or is not closed.
+            DecError: If `sub` does not belong to the complex or is not closed.
         """
         return _relative_betti_numbers(self.chain_complex(), sub)
 
-    def non_manifold_cells(self) raises -> CellSet:
+    def non_manifold_cells(self) raises DecError -> CellSet:
         """The cells around which the complex is not a homology manifold;
         see `mojodec.routines.homology.non_manifold_cells`.
 
@@ -171,11 +173,11 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             homology manifold.
 
         Raises:
-            Error: Never in practice.
+            DecError: Never in practice.
         """
         return _non_manifold_cells(self.chain_complex())
 
-    def is_homology_manifold(self) raises -> Bool:
+    def is_homology_manifold(self) raises DecError -> Bool:
         """Whether every cell's link has the homology of a sphere (inside)
         or of a point (on the boundary).
 
@@ -183,7 +185,7 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             True if `non_manifold_cells()` is empty.
 
         Raises:
-            Error: Never in practice.
+            DecError: Never in practice.
         """
         return self.non_manifold_cells().is_empty()
 
@@ -195,7 +197,7 @@ struct RipsComplex(CellComplex, Copyable, Movable):
         """
         return self._chains
 
-    def star(self, cells: CellSet) raises -> CellSet:
+    def star(self, cells: CellSet) raises DecError -> CellSet:
         """Every cell that has a cell of `cells` as a face, `cells` included.
 
         See `mojodec.routines.topology` for the definitions.
@@ -207,11 +209,11 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             The star.
 
         Raises:
-            Error: If `cells` does not belong to this complex.
+            DecError: If `cells` does not belong to this complex.
         """
         return star_of(self, cells)
 
-    def closure(self, cells: CellSet) raises -> CellSet:
+    def closure(self, cells: CellSet) raises DecError -> CellSet:
         """Every face of every cell of `cells`: the subcomplex they generate.
 
         Args:
@@ -221,11 +223,11 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             The closure.
 
         Raises:
-            Error: If `cells` does not belong to this complex.
+            DecError: If `cells` does not belong to this complex.
         """
         return closure_of(self, cells)
 
-    def link(self, cells: CellSet) raises -> CellSet:
+    def link(self, cells: CellSet) raises DecError -> CellSet:
         """The closure of the star minus the star of the closure of `cells`.
 
         Args:
@@ -235,11 +237,11 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             The link.
 
         Raises:
-            Error: If `cells` does not belong to this complex.
+            DecError: If `cells` does not belong to this complex.
         """
         return link_of(self, cells)
 
-    def boundary(self, cells: CellSet) raises -> CellSet:
+    def boundary(self, cells: CellSet) raises DecError -> CellSet:
         """The closure of the faces bounding exactly one top cell of `cells`.
 
         Args:
@@ -249,12 +251,12 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             The boundary, a closed set.
 
         Raises:
-            Error: If `cells` does not belong to this complex or is not pure (a
-                lower cell is not a face of a top cell).
+            DecError: If `cells` does not belong to this complex or is not pure
+                (a lower cell is not a face of a top cell).
         """
         return boundary_of(self, cells)
 
-    def interior(self, cells: CellSet) raises -> CellSet:
+    def interior(self, cells: CellSet) raises DecError -> CellSet:
         """The closure of `cells` minus its boundary.
 
         Args:
@@ -264,11 +266,11 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             The interior.
 
         Raises:
-            Error: If `cells` does not belong to this complex or is not pure.
+            DecError: If `cells` does not belong to this complex or is not pure.
         """
         return interior_of(self, cells)
 
-    def boundary_cells(self) raises -> CellSet:
+    def boundary_cells(self) raises DecError -> CellSet:
         """The boundary of the whole complex: the faces bounding exactly one
         top cell, and their faces.
 
@@ -278,22 +280,22 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             The boundary cells.
 
         Raises:
-            Error: If the complex's operators are inconsistent.
+            DecError: If the complex's operators are inconsistent.
         """
         return boundary_of(self)
 
-    def interior_cells(self) raises -> CellSet:
+    def interior_cells(self) raises DecError -> CellSet:
         """The cells not on the boundary of the whole complex.
 
         Returns:
             The interior cells.
 
         Raises:
-            Error: If the complex's operators are inconsistent.
+            DecError: If the complex's operators are inconsistent.
         """
         return interior_of(self)
 
-    def num_cells(self, k: Int) raises -> Int:
+    def num_cells(self, k: Int) raises DecError -> Int:
         """The number of k-cells.
 
         Args:
@@ -303,11 +305,11 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             The cell count.
 
         Raises:
-            Error: If `k` is outside `0..n`.
+            DecError: If `k` is outside `0..n`.
         """
         return self._chains.num_cells(k)
 
-    def faces_of(self, cells: Subset) raises -> Subset:
+    def faces_of(self, cells: Subset) raises DecError -> Subset:
         """The (k-1)-cells that are faces of some k-cell of `cells`.
 
         Args:
@@ -317,11 +319,11 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             Primal (k-1)-cells.
 
         Raises:
-            Error: If k = 0 or `cells` does not fit the complex.
+            DecError: If k = 0 or `cells` does not fit the complex.
         """
         return self._chains.faces_of(cells)
 
-    def cofaces_of(self, cells: Subset) raises -> Subset:
+    def cofaces_of(self, cells: Subset) raises DecError -> Subset:
         """The (k+1)-cells that have some k-cell of `cells` as a face.
 
         Args:
@@ -331,11 +333,11 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             Primal (k+1)-cells.
 
         Raises:
-            Error: If k = n or `cells` does not fit the complex.
+            DecError: If k = n or `cells` does not fit the complex.
         """
         return self._chains.cofaces_of(cells)
 
-    def boundary_faces_of(self, cells: Subset) raises -> Subset:
+    def boundary_faces_of(self, cells: Subset) raises DecError -> Subset:
         """The (k-1)-cells that are faces of exactly one k-cell of `cells`.
 
         Args:
@@ -345,7 +347,7 @@ struct RipsComplex(CellComplex, Copyable, Movable):
             Primal (k-1)-cells.
 
         Raises:
-            Error: If k = 0 or `cells` does not fit the complex.
+            DecError: If k = 0 or `cells` does not fit the complex.
         """
         return self._chains.boundary_faces_of(cells)
 
@@ -358,7 +360,9 @@ struct RipsComplex(CellComplex, Copyable, Movable):
         return self.simplices.copy()
 
 
-def rips_chain_complex(simplices: List[IntArray]) raises -> ChainComplex:
+def rips_chain_complex(
+    simplices: List[IntArray],
+) raises DecError -> ChainComplex:
     """Boundary operators of a Rips complex from its simplex arrays.
 
     `simplices[k]` holds the sorted k-simplices in lexicographic order.
@@ -371,7 +375,7 @@ def rips_chain_complex(simplices: List[IntArray]) raises -> ChainComplex:
         `B_k`. With vertices only, it has dimension 0 and no operators.
 
     Raises:
-        Error: If a face of a (k+1)-simplex is missing from `simplices[k]`.
+        DecError: If a face of a (k+1)-simplex is missing from `simplices[k]`.
     """
     var Bs = List[CSRMatrix]()
     var nv = rows_of(simplices[0])
@@ -422,7 +426,7 @@ def rips_chain_complex(simplices: List[IntArray]) raises -> ChainComplex:
 
 def rips_simplices(
     num_vertices: Int, edges: IntArray, k: Int
-) raises -> List[IntArray]:
+) raises DecError -> List[IntArray]:
     """The 0- to k-simplices of the clique complex of a graph.
 
     `edges` is an `N x 2` array; each undirected edge may appear in either
@@ -445,10 +449,12 @@ def rips_simplices(
         dimension.
 
     Raises:
-        Error: If `edges` is not an `N x 2` array.
+        DecError: If `edges` is not an `N x 2` array.
     """
     if edges.ndim != 2 or cols_of(edges) != 2:
-        raise Error("rips_simplices: expected N by 2 array for argument edges")
+        raise DecError(
+            .shape, "rips_simplices: expected N by 2 array for argument edges"
+        )
     var simplices = List[IntArray]()
     var verts = int_array(num_vertices, 1)
     for i in range(num_vertices):

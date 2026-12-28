@@ -16,6 +16,7 @@ from mojodec import (
     simplicial_grid_2d,
     spsolve,
 )
+from mojodec.core.errors import DecError
 from mojodec.core.utils import fget
 from mojodec.routines.io.meshio import read_mesh
 
@@ -67,11 +68,11 @@ def test_set_operations() raises:
     assert_true(ad.primality() == Primality.DUAL)
     assert_true(ad.dual() == a)
     assert_false(ad.indices() != a.indices())
-    with assert_raises():
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = a | ad
-    with assert_raises():
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         a.add(72)
-    with assert_raises():
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = Subset.from_indices(sc, 3, [0])
 
 
@@ -113,9 +114,9 @@ def test_boundary_coboundary() raises:
             # dual cells: boundary is the primal coboundary, and vice versa
             assert_true(f.dual().boundary(sc) == cob.dual())
             assert_true(s.dual().coboundary(sc) == bd.dual())
-        with assert_raises():
+        with assert_raises(check=lambda (e: DecError): e.kind == .index):
             _ = Subset.full(sc, 0).boundary(sc)
-        with assert_raises():
+        with assert_raises(check=lambda (e: DecError): e.kind == .index):
             _ = Subset.full(sc, n).coboundary(sc)
 
 
@@ -144,7 +145,7 @@ def test_mesh_boundary() raises:
     var rim = region.manifold_boundary(sc)
     assert_equal(len(rim), 8)  # 4 unit-length sides of 2 edges each
     assert_equal(len(region.boundary(sc)), 16)  # 8 rim + 8 inside edges
-    with assert_raises():
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = rim.manifold_boundary(sc)
 
 
@@ -168,9 +169,9 @@ def test_exclude_restrict() raises:
     for i in range(len(S)):
         assert_equal(S[i] + Sr[i], sc[0].star[i])
         assert_equal(S[i] == 0.0, i in bd)
-    with assert_raises():
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = L.exclude_subset(sc.boundary_cells()[1].copy())
-    with assert_raises():
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = sc[1].star.restrict_to_subset(bd)
 
 
@@ -195,7 +196,7 @@ def test_dirichlet_poisson() raises:
     for i in range(N):
         assert_almost_equal(u.unsafe_get(i), g[i], atol=1e-14, rtol=0)
     # overwrite checks the kinds
-    with assert_raises():
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         b.overwrite(sc.boundary_cells()[1].copy(), g)
 
 

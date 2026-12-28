@@ -16,6 +16,7 @@ from std.math import sqrt
 from std.memory import stack_allocation
 
 from molina.parallel import chunk_scratch, num_chunks, parallel_ranges
+from mojodec.core.errors import DecError
 from mojodec.core.regular_cube_complex import RegularCubeComplex
 from mojodec.core.simplicial_complex import SimplicialComplex
 from molina.sparse import CSRMatrix
@@ -62,7 +63,9 @@ struct COOPattern(Copyable, Movable):
         return len(self.rows)
 
 
-def massmatrix_rowcols(sc: SimplicialComplex, k: Int) raises -> COOPattern:
+def massmatrix_rowcols(
+    sc: SimplicialComplex, k: Int
+) raises DecError -> COOPattern:
     """COO row and column indices of the Whitney k-form mass matrix.
 
     For each top simplex `s` and each pair `(a, b)` of its k-faces the entry
@@ -76,7 +79,7 @@ def massmatrix_rowcols(sc: SimplicialComplex, k: Int) raises -> COOPattern:
         The row and column index lists, of equal length.
 
     Raises:
-        Error: If a k-face of a top simplex is missing from `sc[k]`.
+        DecError: If a k-face of a top simplex is missing from `sc[k]`.
     """
     var p = sc.complex_dimension()
     ref simplices = sc[p].simplices
@@ -123,7 +126,7 @@ def massmatrix_rowcols(sc: SimplicialComplex, k: Int) raises -> COOPattern:
 
 def whitney_innerproduct[
     n: Int, //, k: Int
-](tc: TypedComplex[n]) raises -> MatrixOp[n, k, PRIMAL, n - k, DUAL]:
+](tc: TypedComplex[n]) raises DecError -> MatrixOp[n, k, PRIMAL, n - k, DUAL]:
     """The Whitney mass matrix as a typed operator.
 
     It takes primal k-cochains to dual (n-k)-cochains, as the diagonal Hodge
@@ -146,7 +149,7 @@ def whitney_innerproduct[
         The symmetric mass matrix, on `tc`'s complex.
 
     Raises:
-        Error: As the untyped overload.
+        DecError: As the untyped overload.
     """
     comptime assert (
         0 <= k and k <= n
@@ -156,7 +159,9 @@ def whitney_innerproduct[
     )
 
 
-def whitney_innerproduct(sc: SimplicialComplex, k: Int) raises -> CSRMatrix:
+def whitney_innerproduct(
+    sc: SimplicialComplex, k: Int
+) raises DecError -> CSRMatrix:
     """The mass matrix of Whitney k-forms on a simplicial complex.
 
     Entry `(i, j)` is the L2 inner product of the Whitney forms of k-simplices
@@ -171,15 +176,16 @@ def whitney_innerproduct(sc: SimplicialComplex, k: Int) raises -> CSRMatrix:
         The symmetric `N_k x N_k` mass matrix.
 
     Raises:
-        Error: If `k` is out of range, `sc` was built without geometry, or a top
-            simplex is degenerate.
+        DecError: If `k` is out of range, `sc` was built without geometry, or a
+            top simplex is degenerate.
     """
     var p = sc.complex_dimension()
     if k < 0 or k > p:
-        raise Error("whitney_innerproduct: invalid form degree")
+        raise DecError(.index, "whitney_innerproduct: invalid form degree")
     if not sc.has_geometry():
-        raise Error(
-            "whitney_innerproduct: the complex was built without geometry"
+        raise DecError(
+            .geometry,
+            "whitney_innerproduct: the complex was built without geometry",
         )
 
     # precomputation on the reference simplex
@@ -458,7 +464,10 @@ def whitney_innerproduct(sc: SimplicialComplex, k: Int) raises -> CSRMatrix:
     parallel_ranges(num_top, SERIAL_BELOW, simplices)
     for i in degenerate:
         if i >= 0:
-            raise Error(t"whitney_innerproduct: top simplex {i} is degenerate")
+            raise DecError(
+                .geometry,
+                t"whitney_innerproduct: top simplex {i} is degenerate",
+            )
     if k == p:
         # one entry per top simplex, on the diagonal
         var A = CSRMatrix(num_top, num_top)
@@ -1187,7 +1196,7 @@ def _incidence(N: Int, fps: Int, faces: List[Int]) -> _Incidence:
 
 def _assemble(
     N: Int, fps: Int, faces: List[Int], values: List[Float64]
-) raises -> CSRMatrix:
+) raises DecError -> CSRMatrix:
     """The `N x N` matrix of the local matrices of the top simplices:
     top simplex `s` adds `values[(s * fps + a) * fps + b]` at `(faces[s *
     fps + a], faces[s * fps + b])`.
@@ -1199,7 +1208,9 @@ def _assemble(
     of codimension 1 take `_assemble_codim1` instead.
     """
     if len(faces) > Int(Int32.max) or N > Int(Int32.max):
-        raise Error("whitney_innerproduct: too many faces for 32-bit indices")
+        raise DecError(
+            .value, "whitney_innerproduct: too many faces for 32-bit indices"
+        )
     # SAFETY: `faces` has `fps` entries for each top simplex, each below `N`,
     # and `values` has `fps * fps`. `inc.start` has `N + 1` entries that index
     # `inc.entries`, whose entries index `faces`.
@@ -1323,7 +1334,7 @@ def _assemble(
 
 def regular_cube_innerproduct(
     rcc: RegularCubeComplex, k: Int
-) raises -> CSRMatrix:
+) raises DecError -> CSRMatrix:
     """The k-form inner product matrix on a regular cube complex.
 
     The elements are the cubical analogue of Whitney forms (multilinear for
@@ -1337,7 +1348,7 @@ def regular_cube_innerproduct(
         The symmetric `N_k x N_k` inner product matrix.
 
     Raises:
-        Error: If `k > complex_dimension()`, or a k-face of a top cube is
+        DecError: If `k > complex_dimension()`, or a k-face of a top cube is
             missing from `rcc[k]`.
     """
     var N = rcc.complex_dimension()
@@ -1415,12 +1426,12 @@ def _without(xs: List[Int], n: Int) -> List[Int]:
     return out^
 
 
-def _form_index(forms: List[List[Int]], form: List[Int]) raises -> Int:
+def _form_index(forms: List[List[Int]], form: List[Int]) raises DecError -> Int:
     """The position of `form` in `forms`."""
     for i in range(len(forms)):
         if forms[i] == form:
             return i
-    raise Error("whitney_innerproduct: k-form not found")
+    raise DecError(.topology, "whitney_innerproduct: k-form not found")
 
 
 def _minor_det(

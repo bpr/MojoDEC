@@ -11,6 +11,7 @@ of each dimension, e.g. the graph used for least-squares ranking.
 """
 
 from molina.sparse import CSRMatrix
+from mojodec.core.errors import DecError
 from mojodec.core.utils import (
     IntArray,
     cols_of,
@@ -65,7 +66,7 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
     lexicographic order; the top dimension is the array given, unchanged."""
     var _chains: ChainComplex
 
-    def __init__(out self, simplices: List[IntArray]) raises:
+    def __init__(out self, simplices: List[IntArray]) raises DecError:
         """Build the complex from arrays of (maximal) simplices.
 
         Each array holds simplices of one dimension (its column count minus
@@ -80,9 +81,9 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
                 `N x (k+1)` array of vertex ids holds k-simplices.
 
         Raises:
-            Error: If `simplices` is empty, the highest-dimensional array has no
-                rows, or a top simplex repeats a vertex or has the same vertices
-                as another.
+            DecError: If `simplices` is empty, the highest-dimensional array has
+                no rows, or a top simplex repeats a vertex or has the same
+                vertices as another.
         """
         var D = 0
         for ref s in simplices:
@@ -91,9 +92,13 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
         for ref s in simplices:
             given[cols_of(s) - 1] = s.copy()
         guard case .some(ref top) = given[D] else:
-            raise Error("AbstractSimplicialComplex: no simplices given")
+            raise DecError(
+                .value, "AbstractSimplicialComplex: no simplices given"
+            )
         if rows_of(top) == 0:
-            raise Error("AbstractSimplicialComplex: the top array has no rows")
+            raise DecError(
+                .shape, "AbstractSimplicialComplex: the top array has no rows"
+            )
 
         var s = top.copy()
         var parity = simplex_array_parity(s)
@@ -160,7 +165,7 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
         """
         return self._chains.complex_dimension()
 
-    def betti_numbers(self) raises -> List[Int]:
+    def betti_numbers(self) raises DecError -> List[Int]:
         """The Betti numbers over the rationals; see
         `mojodec.routines.homology`.
 
@@ -169,11 +174,11 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             loops, enclosed voids, and so on.
 
         Raises:
-            Error: Never in practice.
+            DecError: Never in practice.
         """
         return _betti_numbers(self.chain_complex())
 
-    def betti_numbers(self, cells: CellSet) raises -> List[Int]:
+    def betti_numbers(self, cells: CellSet) raises DecError -> List[Int]:
         """The Betti numbers of a subcomplex, such as a link.
 
         Args:
@@ -183,11 +188,12 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             `b_0, ..., b_n` of the subcomplex.
 
         Raises:
-            Error: If `cells` does not belong to the complex or is not closed.
+            DecError: If `cells` does not belong to the complex or is not
+                closed.
         """
         return _betti_numbers(self.chain_complex(), cells)
 
-    def relative_betti_numbers(self) raises -> List[Int]:
+    def relative_betti_numbers(self) raises DecError -> List[Int]:
         """The Betti numbers relative to the boundary, `b_k(K, ∂K)`.
 
         Count the harmonic forms that vanish on the boundary; for an
@@ -197,13 +203,13 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             `b_0, ..., b_n` of the pair (complex, `boundary_cells()`).
 
         Raises:
-            Error: Never in practice.
+            DecError: Never in practice.
         """
         return _relative_betti_numbers(
             self.chain_complex(), self.boundary_cells()
         )
 
-    def relative_betti_numbers(self, sub: CellSet) raises -> List[Int]:
+    def relative_betti_numbers(self, sub: CellSet) raises DecError -> List[Int]:
         """The Betti numbers of the pair (complex, `sub`).
 
         Args:
@@ -213,11 +219,11 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             `b_0, ..., b_n` of the pair.
 
         Raises:
-            Error: If `sub` does not belong to the complex or is not closed.
+            DecError: If `sub` does not belong to the complex or is not closed.
         """
         return _relative_betti_numbers(self.chain_complex(), sub)
 
-    def non_manifold_cells(self) raises -> CellSet:
+    def non_manifold_cells(self) raises DecError -> CellSet:
         """The cells around which the complex is not a homology manifold;
         see `mojodec.routines.homology.non_manifold_cells`.
 
@@ -226,11 +232,11 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             homology manifold.
 
         Raises:
-            Error: Never in practice.
+            DecError: Never in practice.
         """
         return _non_manifold_cells(self.chain_complex())
 
-    def is_homology_manifold(self) raises -> Bool:
+    def is_homology_manifold(self) raises DecError -> Bool:
         """Whether every cell's link has the homology of a sphere (inside)
         or of a point (on the boundary).
 
@@ -238,7 +244,7 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             True if `non_manifold_cells()` is empty.
 
         Raises:
-            Error: Never in practice.
+            DecError: Never in practice.
         """
         return self.non_manifold_cells().is_empty()
 
@@ -250,7 +256,7 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
         """
         return self._chains
 
-    def star(self, cells: CellSet) raises -> CellSet:
+    def star(self, cells: CellSet) raises DecError -> CellSet:
         """Every cell that has a cell of `cells` as a face, `cells` included.
 
         See `mojodec.routines.topology` for the definitions.
@@ -262,11 +268,11 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             The star.
 
         Raises:
-            Error: If `cells` does not belong to this complex.
+            DecError: If `cells` does not belong to this complex.
         """
         return star_of(self, cells)
 
-    def closure(self, cells: CellSet) raises -> CellSet:
+    def closure(self, cells: CellSet) raises DecError -> CellSet:
         """Every face of every cell of `cells`: the subcomplex they generate.
 
         Args:
@@ -276,11 +282,11 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             The closure.
 
         Raises:
-            Error: If `cells` does not belong to this complex.
+            DecError: If `cells` does not belong to this complex.
         """
         return closure_of(self, cells)
 
-    def link(self, cells: CellSet) raises -> CellSet:
+    def link(self, cells: CellSet) raises DecError -> CellSet:
         """The closure of the star minus the star of the closure of `cells`.
 
         Args:
@@ -290,11 +296,11 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             The link.
 
         Raises:
-            Error: If `cells` does not belong to this complex.
+            DecError: If `cells` does not belong to this complex.
         """
         return link_of(self, cells)
 
-    def boundary(self, cells: CellSet) raises -> CellSet:
+    def boundary(self, cells: CellSet) raises DecError -> CellSet:
         """The closure of the faces bounding exactly one top cell of `cells`.
 
         Args:
@@ -304,12 +310,12 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             The boundary, a closed set.
 
         Raises:
-            Error: If `cells` does not belong to this complex or is not pure (a
-                lower cell is not a face of a top cell).
+            DecError: If `cells` does not belong to this complex or is not pure
+                (a lower cell is not a face of a top cell).
         """
         return boundary_of(self, cells)
 
-    def interior(self, cells: CellSet) raises -> CellSet:
+    def interior(self, cells: CellSet) raises DecError -> CellSet:
         """The closure of `cells` minus its boundary.
 
         Args:
@@ -319,11 +325,11 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             The interior.
 
         Raises:
-            Error: If `cells` does not belong to this complex or is not pure.
+            DecError: If `cells` does not belong to this complex or is not pure.
         """
         return interior_of(self, cells)
 
-    def boundary_cells(self) raises -> CellSet:
+    def boundary_cells(self) raises DecError -> CellSet:
         """The boundary of the whole complex: the faces bounding exactly one
         top cell, and their faces.
 
@@ -333,22 +339,22 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             The boundary cells.
 
         Raises:
-            Error: If the complex's operators are inconsistent.
+            DecError: If the complex's operators are inconsistent.
         """
         return boundary_of(self)
 
-    def interior_cells(self) raises -> CellSet:
+    def interior_cells(self) raises DecError -> CellSet:
         """The cells not on the boundary of the whole complex.
 
         Returns:
             The interior cells.
 
         Raises:
-            Error: If the complex's operators are inconsistent.
+            DecError: If the complex's operators are inconsistent.
         """
         return interior_of(self)
 
-    def num_cells(self, k: Int) raises -> Int:
+    def num_cells(self, k: Int) raises DecError -> Int:
         """The number of k-cells.
 
         Args:
@@ -358,11 +364,11 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             The cell count.
 
         Raises:
-            Error: If `k` is outside `0..n`.
+            DecError: If `k` is outside `0..n`.
         """
         return self._chains.num_cells(k)
 
-    def faces_of(self, cells: Subset) raises -> Subset:
+    def faces_of(self, cells: Subset) raises DecError -> Subset:
         """The (k-1)-cells that are faces of some k-cell of `cells`.
 
         Args:
@@ -372,11 +378,11 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             Primal (k-1)-cells.
 
         Raises:
-            Error: If k = 0 or `cells` does not fit the complex.
+            DecError: If k = 0 or `cells` does not fit the complex.
         """
         return self._chains.faces_of(cells)
 
-    def cofaces_of(self, cells: Subset) raises -> Subset:
+    def cofaces_of(self, cells: Subset) raises DecError -> Subset:
         """The (k+1)-cells that have some k-cell of `cells` as a face.
 
         Args:
@@ -386,11 +392,11 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             Primal (k+1)-cells.
 
         Raises:
-            Error: If k = n or `cells` does not fit the complex.
+            DecError: If k = n or `cells` does not fit the complex.
         """
         return self._chains.cofaces_of(cells)
 
-    def boundary_faces_of(self, cells: Subset) raises -> Subset:
+    def boundary_faces_of(self, cells: Subset) raises DecError -> Subset:
         """The (k-1)-cells that are faces of exactly one k-cell of `cells`.
 
         Args:
@@ -400,7 +406,7 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
             Primal (k-1)-cells.
 
         Raises:
-            Error: If k = 0 or `cells` does not fit the complex.
+            DecError: If k = 0 or `cells` does not fit the complex.
         """
         return self._chains.boundary_faces_of(cells)
 
@@ -425,7 +431,7 @@ struct AbstractSimplicialComplex(CellComplex, Copyable, Movable):
         return chi
 
 
-def _unique_rows(a: IntArray) raises -> IntArray:
+def _unique_rows(a: IntArray) raises DecError -> IntArray:
     var keep = List[Int]()
     for i in range(rows_of(a)):
         if i == 0 or compare_rows(a, i, a, i - 1) != 0:

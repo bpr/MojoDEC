@@ -23,6 +23,7 @@ from mojodec import (
 from std.math import sqrt
 
 from mojodec.core.cochain import Cochain
+from mojodec.core.errors import DecError
 from mojodec.core.primality import Primality
 from mojodec.core.utils import cols_of, fget, fset, real_array, real_vector
 from mojodec.routines.geometry import barycentric_gradients
@@ -84,7 +85,7 @@ def test_form_index_sets() raises:
     assert_equal(len(form_index_sets(4, 0)), 1)
     assert_equal(len(form_index_sets(4, 0)[0]), 0)
     assert_equal(len(form_index_sets(5, 2)), 10)
-    with assert_raises(contains="k = 4 is outside 0..3"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = form_index_sets(3, 4)
 
 
@@ -430,9 +431,9 @@ def test_load_projection_and_error() raises:
     assert_almost_equal(
         l2_error(sc.get_cochain(0), 0, one), sqrt(3.0), atol=1e-14, rtol=0
     )
-    with assert_raises(contains="omega gave 1 components, expected 3"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = whitney_load(sc, 1, 1, one)
-    with assert_raises(contains="omega gave 3 components, expected 1"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = l2_error(sc.get_cochain(0), 1, c1)
 
 
@@ -461,17 +462,17 @@ def test_typed_and_errors() raises:
         assert_equal(load[i], raw_load.unsafe_get(i))
     var proj = l2_projection[1](tc, 3, g)  # TypedCochain[2, 1, PRIMAL]
     assert_true(l2_error(proj, 5, g) <= l2_error(typed, 5, g))
-    with assert_raises(contains="omega gave 2 components"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = derham_map(tc.sc, 2, 1, g)
-    with assert_raises(contains="k = 3 is outside 0..2"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = derham_map(tc.sc, 3, 1, g)
-    with assert_raises(contains="must be primal"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = whitney_form(tc.sc.get_cochain(1, Primality.DUAL), 0, bary)
-    with assert_raises(contains="element 18 is outside"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = whitney_form(plain, 18, bary)
-    with assert_raises(contains="2 barycentric coordinates"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = whitney_form(plain, 0, [0.5, 0.5])
-    with assert_raises(contains="sum to"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = whitney_form(plain, 0, [0.5, 0.5, 0.5])
 
 
@@ -484,16 +485,16 @@ def test_values_and_geometry_are_checked() raises:
     var sc = SimplicialComplex(m)
     var bary: List[Float64] = [0.2, 0.3, 0.5]
     var short = Cochain(sc, 1, .PRIMAL, real_vector(2))
-    with assert_raises(contains="2 values"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = whitney_form(short, 17, bary)
-    with assert_raises(contains="2 values"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = l2_error(short, 3, g)
     var bare = SimplicialComplex(m, compute_geometry=False)
-    with assert_raises(contains="without geometry"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .geometry):
         _ = whitney_form(bare.get_cochain(1), 17, bary)
-    with assert_raises(contains="without geometry"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .geometry):
         _ = l2_error(bare.get_cochain(1), 3, g)
-    with assert_raises(contains="without geometry"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .geometry):
         _ = whitney_load(bare, 1, 3, g)
 
 

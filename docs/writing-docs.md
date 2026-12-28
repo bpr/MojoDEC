@@ -11,7 +11,9 @@ summary; then any longer description, in Markdown; then the sections
 that apply:
 
 ```mojo
-def subset(self, sc: SimplicialComplex, name: String, dim: Int) raises -> Subset:
+def subset(
+    self, sc: SimplicialComplex, name: String, dim: Int
+) raises DecError -> Subset:
     """The `dim`-simplices of the physical groups named `name`.
 
     Groups of a higher dimension contribute the faces of their cells.
@@ -25,7 +27,7 @@ def subset(self, sc: SimplicialComplex, name: String, dim: Int) raises -> Subset
         A primal `Subset` of `sc`'s `dim`-simplices.
 
     Raises:
-        Error: If no group has that name, or none has cells of dimension
+        DecError: If no group has that name, or none has cells of dimension
             >= `dim`.
     """
 ```
@@ -35,7 +37,7 @@ def subset(self, sc: SimplicialComplex, name: String, dim: Int) raises -> Subset
 - **`Args:`** lists every argument except `self`.
 - **`Returns:`** is needed whenever the function returns a value.
 - **`Raises:`** is needed whenever the function is `raises`, and names the
-  type: `Error: If ...`.
+  type: `DecError: If ...`.
 - Fields and `comptime` aliases take a one-line doc string below them.
 - A module's doc string starts with its title, underlined with `=`; the
   generator uses the title in the index.

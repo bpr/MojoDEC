@@ -603,8 +603,8 @@ def test_thin_simplex_top_form_mass_is_inverse_volume() raises:
             # dimensions can be beyond the general solver (about 1 in 3000
             # with L / h from 1e8 to 1e10; in 3D the closed form has it);
             # the mass matrix does not need it, but the complex does
-            assume("circumcenter: degenerate simplex" not in String(e))
-            raise e^
+            assume("circumcenter: degenerate simplex" not in e.message)
+            raise Error(e)
         # SAFETY: The complex is one m-simplex, so has one top volume and a
         # `1 x 1` top mass matrix.
         var M = whitney_innerproduct(sc, m).todense().unsafe_get(0)

@@ -32,6 +32,7 @@ from std.bit import pop_count
 from std.math import cos, isfinite, pi, sin, sqrt
 
 
+from mojodec.core.errors import DecError
 from mojodec.core.mesh import SimplicialMesh
 from molina.parallel import chunk_scratch, num_chunks, parallel_ranges
 from mojodec.routines.simplex_array import coherent_orientation
@@ -73,7 +74,7 @@ struct CubeGrid(Copyable, Movable):
         self.corners = corners^
 
 
-def simplicial_grid_2d(n: Int) raises -> SimplicialMesh:
+def simplicial_grid_2d(n: Int) raises DecError -> SimplicialMesh:
     """An `n x n` grid of the unit square, each cell split into two triangles.
 
     ```mojo
@@ -88,7 +89,7 @@ def simplicial_grid_2d(n: Int) raises -> SimplicialMesh:
         counter-clockwise triangles.
 
     Raises:
-        Error: Does not raise in practice.
+        DecError: Does not raise in practice.
     """
     var vertices = real_array((n + 1) * (n + 1), 2)
     for j in range(n + 1):
@@ -110,7 +111,7 @@ def simplicial_grid_2d(n: Int) raises -> SimplicialMesh:
     return SimplicialMesh(vertices, indices)
 
 
-def cube_grid(dims: List[Int]) raises -> CubeGrid:
+def cube_grid(dims: List[Int]) raises DecError -> CubeGrid:
     """A regular N-cube mesh with the given number of cells per axis.
 
     Vertex `v` sits at integer coordinates with axis 0 varying fastest.
@@ -132,7 +133,7 @@ def cube_grid(dims: List[Int]) raises -> CubeGrid:
         corner indices.
 
     Raises:
-        Error: Does not raise in practice.
+        DecError: Does not raise in practice.
     """
     var N = len(dims)
     var vert_dims = List[Int](capacity=N)
@@ -182,7 +183,7 @@ def cube_grid(dims: List[Int]) raises -> CubeGrid:
     return CubeGrid(vertices^, indices^)
 
 
-def triangulate_ncube(grid: CubeGrid) raises -> SimplicialMesh:
+def triangulate_ncube(grid: CubeGrid) raises DecError -> SimplicialMesh:
     """Triangulate a `cube_grid` of N-cubes (N <= 2); see the other overload.
 
     ```mojo
@@ -196,14 +197,14 @@ def triangulate_ncube(grid: CubeGrid) raises -> SimplicialMesh:
         The vertices (with cell centers appended) and the simplices.
 
     Raises:
-        Error: If the cubes have dimension above 2.
+        DecError: If the cubes have dimension above 2.
     """
     return triangulate_ncube(grid.vertices, grid.corners)
 
 
 def triangulate_ncube(
     vertices: RealArray, indices: IntArray
-) raises -> SimplicialMesh:
+) raises DecError -> SimplicialMesh:
     """Triangulate a mesh of N-cubes (N <= 2) by coning each face to the cell
     center.
 
@@ -219,14 +220,17 @@ def triangulate_ncube(
         The vertices (with cell centers appended) and the simplices.
 
     Raises:
-        Error: If the cubes have dimension above 2, `vertices` is not 2-D,
+        DecError: If the cubes have dimension above 2, `vertices` is not 2-D,
             `indices` does not have the shape above, or a corner is not a row of
             `vertices`.
     """
     if vertices.ndim != 2 or indices.ndim < 1:
-        raise Error(
-            "triangulate_ncube: expected 2-D vertices and one row of corners"
-            " per cube"
+        raise DecError(
+            .shape,
+            (
+                "triangulate_ncube: expected 2-D vertices and one row of"
+                " corners per cube"
+            ),
         )
     var n_dims = indices.ndim - 1
     if n_dims <= 1:
@@ -239,11 +243,16 @@ def triangulate_ncube(
             flat.unsafe_set(i, indices.unsafe_get(i))
         return SimplicialMesh(vertices, flat)
     if n_dims > 2:
-        raise Error("triangulate_ncube: nCube meshes with n > 2 not supported")
+        raise DecError(
+            .value, "triangulate_ncube: nCube meshes with n > 2 not supported"
+        )
     if indices.shape[1] != 2 or indices.shape[2] != 2:
-        raise Error(
-            t"triangulate_ncube: expected 2 x 2 corners per square but got"
-            t" {indices.shape[1]} x {indices.shape[2]}"
+        raise DecError(
+            .shape,
+            (
+                t"triangulate_ncube: expected 2 x 2 corners per square but got"
+                t" {indices.shape[1]} x {indices.shape[2]}"
+            ),
         )
     var n_cubes = rows_of(indices)
     var n_verts = rows_of(vertices)
@@ -252,7 +261,9 @@ def triangulate_ncube(
         var hi = -1
         _bounds(indices, lo, hi)
         if lo < 0 or hi >= n_verts:
-            raise Error("triangulate_ncube: a corner is not a vertex")
+            raise DecError(
+                .index, "triangulate_ncube: a corner is not a vertex"
+            )
     var E = cols_of(vertices)
     var new_vertices = real_array(n_verts + n_cubes, E)
     # SAFETY: `new_vertices` starts with the rows of `vertices`, and has as
@@ -295,7 +306,7 @@ def triangulate_ncube(
     return SimplicialMesh(new_vertices, tris)
 
 
-def icosahedron(radius: Float64 = 1.0) raises -> SimplicialMesh:
+def icosahedron(radius: Float64 = 1.0) raises DecError -> SimplicialMesh:
     """The regular icosahedron inscribed in the sphere of radius `radius`.
 
     Args:
@@ -306,7 +317,7 @@ def icosahedron(radius: Float64 = 1.0) raises -> SimplicialMesh:
         normal pointing outward.
 
     Raises:
-        Error: Does not raise in practice.
+        DecError: Does not raise in practice.
     """
     var phi = (1 + sqrt(5.0)) / 2
     var raw: List[List[Float64]] = [
@@ -359,7 +370,7 @@ def icosahedron(radius: Float64 = 1.0) raises -> SimplicialMesh:
 
 def icosphere(
     subdivisions: Int, radius: Float64 = 1.0
-) raises -> SimplicialMesh:
+) raises DecError -> SimplicialMesh:
     """A triangulated sphere: a subdivided icosahedron projected onto the
     sphere.
 
@@ -376,10 +387,10 @@ def icosphere(
         The mesh.
 
     Raises:
-        Error: If `subdivisions` is negative.
+        DecError: If `subdivisions` is negative.
     """
     if subdivisions < 0:
-        raise Error("icosphere: subdivisions must be >= 0")
+        raise DecError(.value, "icosphere: subdivisions must be >= 0")
     var mesh = icosahedron(radius)
     for _ in range(subdivisions):
         mesh = loop_subdivision(mesh)
@@ -394,7 +405,7 @@ def icosphere(
     return mesh^
 
 
-def loop_subdivision(mesh: SimplicialMesh) raises -> SimplicialMesh:
+def loop_subdivision(mesh: SimplicialMesh) raises DecError -> SimplicialMesh:
     """One step of Loop's subdivision connectivity on a triangle mesh.
 
     Every edge gains a midpoint vertex and every triangle becomes four.
@@ -410,14 +421,16 @@ def loop_subdivision(mesh: SimplicialMesh) raises -> SimplicialMesh:
         `4 num_triangles x 3` triangles, oriented as their parents.
 
     Raises:
-        Error: If the mesh is not made of triangles, or an element names a
+        DecError: If the mesh is not made of triangles, or an element names a
             vertex that does not exist.
     """
     ref vertices = mesh.vertices
     ref simplices = mesh.elements
     mesh._require_valid("loop_subdivision")
     if cols_of(simplices) != 3:
-        raise Error("loop_subdivision: the mesh must be made of triangles")
+        raise DecError(
+            .shape, "loop_subdivision: the mesh must be made of triangles"
+        )
     var nv = rows_of(vertices)
     var nt = rows_of(simplices)
     var edge_index = Dict[Int, Int]()
@@ -469,7 +482,7 @@ def loop_subdivision(mesh: SimplicialMesh) raises -> SimplicialMesh:
     return SimplicialMesh(new_vertices, new_tris)
 
 
-def orient_coherently(mesh: SimplicialMesh) raises -> SimplicialMesh:
+def orient_coherently(mesh: SimplicialMesh) raises DecError -> SimplicialMesh:
     """The mesh with its elements coherently oriented, as
     `SimplicialComplex` requires.
 
@@ -486,12 +499,14 @@ def orient_coherently(mesh: SimplicialMesh) raises -> SimplicialMesh:
         A copy of `mesh` that `SimplicialComplex` accepts.
 
     Raises:
-        Error: If the elements are malformed, or the mesh is not a
+        DecError: If the elements are malformed, or the mesh is not a
             pseudomanifold or not orientable.
     """
     var signs = coherent_orientation(mesh.elements)
     guard case .some(ref s) = signs else:
-        raise Error("orient_coherently: the mesh is not orientable")
+        raise DecError(
+            .topology, "orient_coherently: the mesh is not orientable"
+        )
     var out = mesh.copy()
     var K = cols_of(out.elements)
     for t in range(len(s)):
@@ -540,7 +555,7 @@ struct ReorderedMesh(Copyable, Movable):
         self.old_element = old_element^
 
 
-def morton_keys(vertices: RealArray) raises -> List[Int]:
+def morton_keys(vertices: RealArray) raises DecError -> List[Int]:
     """The Morton (Z-order) code of each point, from its coordinates.
 
     Each coordinate is scaled to the points' bounding box and quantized to
@@ -557,12 +572,14 @@ def morton_keys(vertices: RealArray) raises -> List[Int]:
         One code per point, in `[0, 2^(b E))`.
 
     Raises:
-        Error: If `E` is 0 or above 63, or a coordinate is not finite.
+        DecError: If `E` is 0 or above 63, or a coordinate is not finite.
     """
     var nv = rows_of(vertices)
     var E = cols_of(vertices)
     if E < 1 or E > 63:
-        raise Error(t"morton_keys: need 1 to 63 coordinates per point, got {E}")
+        raise DecError(
+            .shape, t"morton_keys: need 1 to 63 coordinates per point, got {E}"
+        )
     var vp = vertices.unsafe_ptr()
     # the bounding box, in parallel: each chunk's box, and its first
     # coordinate that is not finite
@@ -599,9 +616,12 @@ def morton_keys(vertices: RealArray) raises -> List[Int]:
     parallel_ranges(nv, SERIAL_BELOW, box)
     for c in range(C):
         if bad[c] >= 0:
-            raise Error(
-                t"morton_keys: coordinate {bad[c] % E} of point {bad[c] // E}"
-                t" is not finite"
+            raise DecError(
+                .geometry,
+                (
+                    t"morton_keys: coordinate {bad[c] % E} of point"
+                    t" {bad[c] // E} is not finite"
+                ),
             )
     # combined in order, as one pass would (the first of equal extremes)
     var lo = List[Float64](length=E, fill=0)
@@ -753,7 +773,7 @@ def _radix_order(keys: List[Int]) -> List[Int]:
     return perm^
 
 
-def numbering_spread(mesh: SimplicialMesh) raises -> Float64:
+def numbering_spread(mesh: SimplicialMesh) raises DecError -> Float64:
     """How scattered a mesh's vertex numbering is: split the vertex
     numbers into 16 equal blocks, and count the blocks that each element's
     vertices fall in, on average over the elements.
@@ -784,12 +804,12 @@ def numbering_spread(mesh: SimplicialMesh) raises -> Float64:
         `min(16, vertices per element)`; 0 for a mesh without elements.
 
     Raises:
-        Error: If an element names a vertex that does not exist.
+        DecError: If an element names a vertex that does not exist.
     """
     return _numbering_spread(mesh.elements, rows_of(mesh.vertices))
 
 
-def _numbering_spread(elements: IntArray, nv: Int) raises -> Float64:
+def _numbering_spread(elements: IntArray, nv: Int) raises DecError -> Float64:
     """`numbering_spread` of the elements of a mesh of `nv` vertices.
 
     Each vertex's block, `v * 16 // nv`, comes from a table (a 64-bit
@@ -844,15 +864,18 @@ def _numbering_spread(elements: IntArray, nv: Int) raises -> Float64:
             for j in range(K):
                 var v = Int(ep.unsafe_offset(t * K + j)[])
                 if v < 0 or v >= nv:
-                    raise Error(
-                        t"numbering_spread: element {t} names vertex {v} of"
-                        t" {nv}"
+                    raise DecError(
+                        .index,
+                        (
+                            t"numbering_spread: element {t} names vertex {v} of"
+                            t" {nv}"
+                        ),
                     )
         blocks += sums[k]
     return Float64(blocks) / Float64(ne)
 
 
-def reorder_vertices(mesh: SimplicialMesh) raises -> ReorderedMesh:
+def reorder_vertices(mesh: SimplicialMesh) raises DecError -> ReorderedMesh:
     """The mesh with its vertices renumbered in Morton (Z-curve) order and
     its elements sorted to match: the same mesh, numbered so that nearby
     vertices and elements get nearby numbers.
@@ -886,8 +909,8 @@ def reorder_vertices(mesh: SimplicialMesh) raises -> ReorderedMesh:
         The renumbered mesh and the permutations between the numberings.
 
     Raises:
-        Error: If a coordinate is not finite, the embedding dimension is above
-            63, or an element names a vertex that does not exist.
+        DecError: If a coordinate is not finite, the embedding dimension is
+            above 63, or an element names a vertex that does not exist.
     """
     var nv = rows_of(mesh.vertices)
     var ne = rows_of(mesh.elements)
@@ -924,9 +947,12 @@ def reorder_vertices(mesh: SimplicialMesh) raises -> ReorderedMesh:
         if bad[c] >= 0:
             # SAFETY: `bad[c]` is an entry of the elements that `rename`
             # recorded.
-            raise Error(
-                t"reorder_vertices: element {bad[c] // K} names vertex"
-                t" {Int(ep.unsafe_offset(bad[c])[])} of {nv}"
+            raise DecError(
+                .index,
+                (
+                    t"reorder_vertices: element {bad[c] // K} names vertex"
+                    t" {Int(ep.unsafe_offset(bad[c])[])} of {nv}"
+                ),
             )
     var sorted_rows = renamed.copy()
     sort_each_row(sorted_rows)
@@ -956,7 +982,7 @@ def reorder_vertices(mesh: SimplicialMesh) raises -> ReorderedMesh:
     )
 
 
-def kuhn_grid(dims: List[Int]) raises -> SimplicialMesh:
+def kuhn_grid(dims: List[Int]) raises DecError -> SimplicialMesh:
     """`kuhn_grid(dims, lengths)` with the unit cube `[0, 1]^d`.
 
     Args:
@@ -966,12 +992,14 @@ def kuhn_grid(dims: List[Int]) raises -> SimplicialMesh:
         The mesh.
 
     Raises:
-        Error: As the overload with `lengths`.
+        DecError: As the overload with `lengths`.
     """
     return kuhn_grid(dims, List[Float64](length=len(dims), fill=1.0))
 
 
-def kuhn_grid(dims: List[Int], lengths: List[Float64]) raises -> SimplicialMesh:
+def kuhn_grid(
+    dims: List[Int], lengths: List[Float64]
+) raises DecError -> SimplicialMesh:
     """A box split into simplices by Kuhn's triangulation, in any dimension.
 
     The box `[0, L_0] x ... x [0, L_{d-1}]` is cut into `dims[a]` cells
@@ -1004,8 +1032,8 @@ def kuhn_grid(dims: List[Int], lengths: List[Float64]) raises -> SimplicialMesh:
         (as `cube_grid`), and `d! prod(dims)` elements, cell by cell.
 
     Raises:
-        Error: If `dims` is empty or has an entry below 1, or `lengths` has the
-            wrong length or an entry that is not positive and finite.
+        DecError: If `dims` is empty or has an entry below 1, or `lengths` has
+            the wrong length or an entry that is not positive and finite.
     """
     var h = _spacing(dims, lengths, 1, "kuhn_grid")
     var d = len(dims)
@@ -1024,7 +1052,7 @@ def kuhn_grid(dims: List[Int], lengths: List[Float64]) raises -> SimplicialMesh:
     return SimplicialMesh(vertices, _kuhn_elements(dims, vdims, False))
 
 
-def flat_torus(dims: List[Int]) raises -> SimplicialMesh:
+def flat_torus(dims: List[Int]) raises DecError -> SimplicialMesh:
     """`flat_torus(dims, lengths)` with periods 1.
 
     Args:
@@ -1034,14 +1062,14 @@ def flat_torus(dims: List[Int]) raises -> SimplicialMesh:
         The mesh.
 
     Raises:
-        Error: As the overload with `lengths`.
+        DecError: As the overload with `lengths`.
     """
     return flat_torus(dims, List[Float64](length=len(dims), fill=1.0))
 
 
 def flat_torus(
     dims: List[Int], lengths: List[Float64]
-) raises -> SimplicialMesh:
+) raises DecError -> SimplicialMesh:
     """The flat d-torus `R^d / (L_0 Z x ... x L_{d-1} Z)`, triangulated as a
     periodic `kuhn_grid` and embedded isometrically in `R^(2d)`.
 
@@ -1079,8 +1107,8 @@ def flat_torus(
         `d! prod(dims)` elements.
 
     Raises:
-        Error: If `dims` is empty or has an entry below 3, or `lengths` has the
-            wrong length or an entry that is not positive and finite.
+        DecError: If `dims` is empty or has an entry below 3, or `lengths` has
+            the wrong length or an entry that is not positive and finite.
     """
     var h = _spacing(dims, lengths, 3, "flat_torus")
     var d = len(dims)
@@ -1103,7 +1131,7 @@ def flat_torus(
 
 def mobius_band(
     segments: Int, across: Int = 1, width: Float64 = 1.0
-) raises -> SimplicialMesh:
+) raises DecError -> SimplicialMesh:
     """A Möbius band in `R^3`: a strip of Kuhn triangles glued to itself
     with a half twist. It is not orientable.
 
@@ -1132,15 +1160,21 @@ def mobius_band(
         `segments (across + 1)` vertices and `2 segments across` triangles.
 
     Raises:
-        Error: If `segments < 3`, `across < 1`, or `width` is not in `(0, 2)`.
+        DecError: If `segments < 3`, `across < 1`, or `width` is not in `(0,
+            2)`.
     """
     if segments < 3 or across < 1:
-        raise Error(
-            t"mobius_band: need segments >= 3 and across >= 1, got {segments}"
-            t" and {across}"
+        raise DecError(
+            .value,
+            (
+                t"mobius_band: need segments >= 3 and across >= 1, got"
+                t" {segments} and {across}"
+            ),
         )
     if not (width > 0 and width < 2):
-        raise Error(t"mobius_band: width must be in (0, 2), got {width}")
+        raise DecError(
+            .value, t"mobius_band: width must be in (0, 2), got {width}"
+        )
     var rows = across + 1
     var vertices = real_array(segments * rows, 3)
     for i in range(segments):
@@ -1161,7 +1195,7 @@ def mobius_band(
     return SimplicialMesh(vertices, _strip_triangles(segments, across, vid))
 
 
-def klein_bottle(dims: List[Int]) raises -> SimplicialMesh:
+def klein_bottle(dims: List[Int]) raises DecError -> SimplicialMesh:
     """A Klein bottle in `R^4`: a periodic Kuhn grid with one pair of
     sides glued with a flip. It is not orientable.
 
@@ -1181,10 +1215,12 @@ def klein_bottle(dims: List[Int]) raises -> SimplicialMesh:
         `n_u n_v` vertices and `2 n_u n_v` triangles.
 
     Raises:
-        Error: If `dims` does not have two entries of at least 3.
+        DecError: If `dims` does not have two entries of at least 3.
     """
     if len(dims) != 2 or dims[0] < 3 or dims[1] < 3:
-        raise Error("klein_bottle: dims must be [n_u, n_v], each at least 3")
+        raise DecError(
+            .value, "klein_bottle: dims must be [n_u, n_v], each at least 3"
+        )
     var nu = dims[0]
     var nv = dims[1]
     var vertices = real_array(nu * nv, 4)
@@ -1209,7 +1245,7 @@ def klein_bottle(dims: List[Int]) raises -> SimplicialMesh:
 
 def _strip_triangles[
     F: def(Int, Int) -> Int
-](n: Int, m: Int, vid: F) raises -> IntArray:
+](n: Int, m: Int, vid: F) raises DecError -> IntArray:
     """The two Kuhn triangles of each cell `(i, j)` of an `n x m` grid,
     positively oriented in the grid's coordinates, with vertex numbers
     from `vid(i, j)` (`i` up to `n`, `j` up to `m`), which does the
@@ -1234,30 +1270,35 @@ def _strip_triangles[
 
 def _spacing(
     dims: List[Int], lengths: List[Float64], min_cells: Int, who: String
-) raises -> List[Float64]:
+) raises DecError -> List[Float64]:
     """Check the arguments of `kuhn_grid`/`flat_torus`; the cell sizes."""
     var d = len(dims)
     if d == 0:
-        raise Error(t"{who}: dims is empty")
+        raise DecError(.shape, t"{who}: dims is empty")
     for a in range(d):
         if dims[a] < min_cells:
-            raise Error(
-                t"{who}: dims[{a}] = {dims[a]}, need at least {min_cells} cells"
-                t" per axis"
+            raise DecError(
+                .value,
+                (
+                    t"{who}: dims[{a}] = {dims[a]}, need at least"
+                    t" {min_cells} cells per axis"
+                ),
             )
     if len(lengths) != d:
-        raise Error(t"{who}: {len(lengths)} lengths for {d} axes")
+        raise DecError(.shape, t"{who}: {len(lengths)} lengths for {d} axes")
     var h = List[Float64](capacity=d)
     for a in range(d):
         if not (lengths[a] > 0) or not isfinite(lengths[a]):
-            raise Error(t"{who}: lengths[{a}] = {lengths[a]} is not positive")
+            raise DecError(
+                .value, t"{who}: lengths[{a}] = {lengths[a]} is not positive"
+            )
         h.append(lengths[a] / Float64(dims[a]))
     return h^
 
 
 def _kuhn_elements(
     dims: List[Int], vdims: List[Int], periodic: Bool
-) raises -> IntArray:
+) raises DecError -> IntArray:
     """The Kuhn simplices of every cell; vertex `(i_0, ...)` is
     `sum i_a * prod_{b<a} vdims[b]`, coordinates taken modulo `dims` when
     `periodic`."""

@@ -10,6 +10,7 @@ Largely inspired by `pydec.mesh.simplex.simplicial_mesh` and
 """
 
 
+from mojodec.core.errors import DecError
 from mojodec.core.simplex import Simplex
 from mojodec.core.utils import (
     IntArray,
@@ -43,7 +44,9 @@ struct SimplicialMesh(Copyable, Movable, Writable):
     var elements: IntArray
     """`num_elements x (manifold_dimension + 1)` vertex indices."""
 
-    def __init__(out self, vertices: RealArray, elements: IntArray) raises:
+    def __init__(
+        out self, vertices: RealArray, elements: IntArray
+    ) raises DecError:
         """A mesh on copies of `vertices` and `elements`.
 
         Args:
@@ -52,12 +55,13 @@ struct SimplicialMesh(Copyable, Movable, Writable):
                 indices.
 
         Raises:
-            Error: If either array is not 2-D, or an index is not a row of
+            DecError: If either array is not 2-D, or an index is not a row of
                 `vertices`.
         """
         if vertices.ndim != 2 or elements.ndim != 2:
-            raise Error(
-                "SimplicialMesh: index and vertex arrays must have rank 2"
+            raise DecError(
+                .shape,
+                "SimplicialMesh: index and vertex arrays must have rank 2",
             )
         var lo = 0
         var hi = -1
@@ -66,7 +70,7 @@ struct SimplicialMesh(Copyable, Movable, Writable):
             > 0 else elements.copy()
         )
         if lo < 0 or hi >= rows_of(vertices):
-            raise Error("SimplicialMesh: invalid index value")
+            raise DecError(.index, "SimplicialMesh: invalid index value")
         self.vertices = vertices.copy()
         self.elements = copied^
 
@@ -94,7 +98,7 @@ struct SimplicialMesh(Copyable, Movable, Writable):
         """
         return cols_of(self.vertices)
 
-    def boundary(self) raises -> List[Simplex]:
+    def boundary(self) raises DecError -> List[Simplex]:
         """The oriented faces of the top simplices that occur exactly once.
 
         Returned in lexicographic order of their vertices.
@@ -104,26 +108,25 @@ struct SimplicialMesh(Copyable, Movable, Writable):
             simplex containing it.
 
         Raises:
-            Error: If an element has a repeated vertex.
+            DecError: If an element has a repeated vertex.
         """
         var count = Dict[Simplex, Int]()
         var faces = List[Simplex]()
         for i in range(rows_of(self.elements)):
             var s = Simplex(row_list(self.elements, i))
             for b in s.boundary():
-                if b in count:
-                    count[b] += 1
-                else:
-                    count[b.copy()] = 1
+                var seen = count.get(b, 0)
+                count[b.copy()] = seen + 1
+                if seen == 0:
                     faces.append(b.copy())
         var out = List[Simplex]()
         for ref f in faces:
-            if count[f] == 1:
+            if count.get(f, 0) == 1:
                 out.append(f.copy())
         _sort_simplices(out)
         return out^
 
-    def skeleton(self, p: Int) raises -> List[Simplex]:
+    def skeleton(self, p: Int) raises DecError -> List[Simplex]:
         """All the p-faces of the mesh, in lexicographic order.
 
         Args:
@@ -133,10 +136,11 @@ struct SimplicialMesh(Copyable, Movable, Writable):
             The distinct p-faces, with parity 0.
 
         Raises:
-            Error: If `p` is out of range, or an element has a repeated vertex.
+            DecError: If `p` is out of range, or an element has a repeated
+                vertex.
         """
         if p < 0 or p > self.manifold_dimension():
-            raise Error("SimplicialMesh.skeleton: invalid dimension")
+            raise DecError(.index, "SimplicialMesh.skeleton: invalid dimension")
         var seen = Dict[Simplex, Int]()
         var out = List[Simplex]()
         for i in range(rows_of(self.elements)):
@@ -148,7 +152,7 @@ struct SimplicialMesh(Copyable, Movable, Writable):
         _sort_simplices(out)
         return out^
 
-    def orient(mut self) raises -> Int:
+    def orient(mut self) raises DecError -> Int:
         """Orient a full-dimensional mesh so all top simplices have positive
         volume.
 
@@ -160,15 +164,18 @@ struct SimplicialMesh(Copyable, Movable, Writable):
             The number of simplices flipped.
 
         Raises:
-            Error: If the manifold dimension is neither 0 nor the embedding
+            DecError: If the manifold dimension is neither 0 nor the embedding
                 dimension, or an element names a vertex that does not exist.
         """
         if self.manifold_dimension() == 0:
             return 0
         if self.manifold_dimension() != self.embedding_dimension():
-            raise Error(
-                "SimplicialMesh.orient: only full-dimensional meshes are"
-                " supported"
+            raise DecError(
+                .value,
+                (
+                    "SimplicialMesh.orient: only full-dimensional meshes are"
+                    " supported"
+                ),
             )
         self._require_valid("SimplicialMesh.orient")
         var num_flips = 0
@@ -181,18 +188,20 @@ struct SimplicialMesh(Copyable, Movable, Writable):
                 iset(self.elements, i, 1, t)
         return num_flips
 
-    def _require_valid(self, who: String) raises:
+    def _require_valid(self, who: String) raises DecError:
         """Raise unless the arrays are what the constructor accepts: the
         fields are public, so they may have been replaced since."""
         if self.vertices.ndim != 2 or self.elements.ndim != 2:
-            raise Error(t"{who}: the mesh's arrays must have rank 2")
+            raise DecError(.shape, t"{who}: the mesh's arrays must have rank 2")
         if self.elements.size == 0:
             return
         var lo = 0
         var hi = -1
         _bounds(self.elements, lo, hi)
         if lo < 0 or hi >= rows_of(self.vertices):
-            raise Error(t"{who}: an element names a vertex that does not exist")
+            raise DecError(
+                .index, t"{who}: an element names a vertex that does not exist"
+            )
 
     def write_to(self, mut writer: Some[Writer]):
         """Writes a one-line summary of the dimensions and sizes.
@@ -244,7 +253,7 @@ struct RegularCubeMesh(Copyable, Movable):
         """
         return self.bitmap.ndim
 
-    def cube_array(self) raises -> IntArray:
+    def cube_array(self) raises DecError -> IntArray:
         """The cube array of the bitmap's cubes.
 
         Each row is `[i_0, ..., i_{N-1}, 0, 1, ..., N-1]`: the cube's grid
@@ -255,7 +264,7 @@ struct RegularCubeMesh(Copyable, Movable):
             A `num_cubes x 2N` integer array.
 
         Raises:
-            Error: If an axis of the bitmap has negative length.
+            DecError: If an axis of the bitmap has negative length.
         """
         var N = self.bitmap.ndim
         var shape = List[Int](capacity=N)

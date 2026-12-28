@@ -4,6 +4,7 @@ from std.utils.numerics import inf, nan
 from std.testing import TestSuite, assert_equal, assert_raises, assert_true
 
 
+from mojodec.core.errors import DecError
 from mojodec.core.iarray import IntArray
 from mojodec.core.utils import int_array_from_string
 from mojodec.core.mesh import RegularCubeMesh
@@ -185,14 +186,14 @@ def test_cubes() raises:
 def test_bad_inputs() raises:
     var V = real_array_from_string("[[0,0],[1,0],[0,1]]")
     var S = int_array_from_string("[[0,1,2]]")
-    with assert_raises(contains="expected 1"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         write_vtu(TMP, V, S, cell_data=[VTKField("p", real_vector(2))])
-    with assert_raises(contains="out of range"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         write_vtu(TMP, V, int_array_from_string("[[0,1,3]]"))
-    with assert_raises(contains="E <= 3"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         write_vtu(TMP, real_array(3, 4), S)
     var rcc = RegularCubeComplex(RegularCubeMesh(IntArray.ones([1, 1])))
-    with assert_raises(contains="0 <= k"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         write_vtu_cubes(TMP, rcc, 3)
 
 
@@ -203,11 +204,11 @@ def test_non_finite_values() raises:
     var p = real_vector(2)
     # SAFETY: `p` has 2 entries, and `W` is `4 x 2`.
     p.unsafe_set(1, nan[.float64]())
-    with assert_raises(contains="field p holds nan"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         write_vtu(TMP, V, S, cell_data=[VTKField("p", p)])
     var W = V.copy()
     W.unsafe_set(3, inf[.float64]())
-    with assert_raises(contains="a point holds inf"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         write_vtu(TMP, W, S)
     # the binary formats carry them exactly
     var formats: List[VTKFormat] = [.BINARY, .APPENDED]

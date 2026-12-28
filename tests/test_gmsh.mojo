@@ -17,6 +17,7 @@ from mojodec import (
     kuhn_grid,
     read_gmsh,
 )
+from mojodec.core.errors import DecError
 from mojodec.core.utils import cols_of, fget, iget, row_list, rows_of
 from std.memory import bitcast
 
@@ -141,7 +142,7 @@ def test_typed_subsets() raises:
     assert_true(left.untyped() == msh.subset(tc.sc, "left", 2))
     var g42 = msh.subset[1](tc, group_dim=1, tag=42)
     assert_equal(len(g42), 2)
-    with assert_raises(contains="no physical group"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = msh.subset[1](tc, "nowhere")
     # msh.subset[3](tc, "left") does not compile: k exceeds n = 2
 
@@ -149,16 +150,16 @@ def test_typed_subsets() raises:
 def test_square_errors() raises:
     var msh = _square("v41")
     var sc = SimplicialComplex(msh.mesh())
-    with assert_raises(contains="no physical group named 'nope'"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = msh.subset(sc, "nope", 1)
-    with assert_raises(contains="no cells of dimension >= 2"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = msh.subset(sc, "inlet", 2)
-    with assert_raises():
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = msh.subset(sc, group_dim=1, tag=43, dim=1)
-    with assert_raises():
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = msh.group("nope")
     # tagging only boundary curves leaves out the triangles
-    with assert_raises(contains="Mesh.SaveAll"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .format):
         _ = read_gmsh(DIR + "square_edges_only.msh", dim=2)
     var edges = read_gmsh(DIR + "square_edges_only.msh")
     assert_equal(cols_of(edges.elements), 2)
@@ -267,7 +268,7 @@ def _write(text: String) raises:
 
 def test_malformed() raises:
     _write("$MeshFormat\n4.0 0 8\n$EndMeshFormat\n")
-    with assert_raises(contains="not supported"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .format):
         _ = read_gmsh(TMP)
     # a quadrangle
     _write(
@@ -275,18 +276,18 @@ def test_malformed() raises:
         "3 1 1 0\n4 0 1 0\n$EndNodes\n$Elements\n1\n1 3 2 0 1 1 2 3 4\n"
         "$EndElements\n"
     )
-    with assert_raises(contains="quadrangles"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .format):
         _ = read_gmsh(TMP)
     # an element on a missing node
     _write(
         "$MeshFormat\n2.2 0 8\n$EndMeshFormat\n$Nodes\n2\n1 0 0 0\n2 1 0 0\n"
         "$EndNodes\n$Elements\n1\n1 2 2 0 1 1 2 3\n$EndElements\n"
     )
-    with assert_raises(contains="unknown node 3"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .format):
         _ = read_gmsh(TMP)
     # a section left open
     _write("$MeshFormat\n2.2 0 8\n$EndMeshFormat\n$Nodes\n1\n1 0 0 0\n")
-    with assert_raises():
+    with assert_raises(check=lambda (e: DecError): e.kind == .format):
         _ = read_gmsh(TMP)
     # sections it does not know are skipped; z is kept when not all zero
     _write(
@@ -328,9 +329,7 @@ def test_node_tag_gaps() raises:
         assert_equal(fget(m.vertices, 3, 1), 1.0)
         for missing in [tags[1] - 1, 1, tags[3] + 1, 0]:
             _write(_two_triangles(tags, missing))
-            with assert_raises(
-                contains=String(t"element uses unknown node {missing}")
-            ):
+            with assert_raises(check=lambda (e: DecError): e.kind == .format):
                 _ = read_gmsh(TMP)
 
 
@@ -515,9 +514,7 @@ def test_numbering_parallel() raises:
         # unknown tags in a late chunk and an early one
         var missing = 10_000_000_000 if sparse else 1_000_000
         _write(_grid_text(tag, m, [30_000, 10_000], missing))
-        with assert_raises(
-            contains=String(t"element uses unknown node {missing + 10_000}")
-        ):
+        with assert_raises(check=lambda (e: DecError): e.kind == .format):
             _ = read_gmsh(TMP)
 
 

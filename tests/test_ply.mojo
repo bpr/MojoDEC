@@ -5,6 +5,7 @@ from std.testing import (
 )
 
 
+from mojodec.core.errors import DecError
 from mojodec.core.iarray import IntArray
 from mojodec.core.mesh import SimplicialMesh
 from mojodec.core.utils import cols_of, fget, iget, rows_of
@@ -127,7 +128,7 @@ def test_polygons_become_fans() raises:
 def test_bad_files() raises:
     with open(TMP, "w") as f:
         f.write("solid ascii stl\n")
-    with assert_raises(contains="not a PLY file"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .format):
         _ = read_ply(TMP)
     with open(TMP, "w") as f:
         f.write(
@@ -136,7 +137,7 @@ def test_bad_files() raises:
             "property list uchar int vertex_indices\nend_header\n",
             "0 0\n1 0\n0 1\n3 0 1 5\n",
         )
-    with assert_raises(contains="out of range"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .format):
         _ = read_ply(TMP)
     with open(TMP, "w") as f:
         f.write(
@@ -145,7 +146,7 @@ def test_bad_files() raises:
             "property list uchar int vertex_indices\nend_header\n",
             "0 0\n1 0\n0 1\n3 0 1\n",
         )
-    with assert_raises(contains="ends early"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .format):
         _ = read_ply(TMP)
 
 
@@ -153,7 +154,7 @@ def test_hostile_headers_and_counts() raises:
     # a header line without its count
     with open(TMP, "w") as f:
         f.write("ply\nformat ascii 1.0\nelement vertex\nend_header\n")
-    with assert_raises(contains="malformed header"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .format):
         _ = read_ply(TMP)
     # an element without properties and an enormous count: skipped at
     # once (it once looped 1e18 times)
@@ -178,7 +179,7 @@ def test_hostile_headers_and_counts() raises:
     append_le(bytes, Int32(-100000000))
     with open(TMP, "w") as f:
         f.write_bytes(Span(bytes))
-    with assert_raises(contains="ends early"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .format):
         _ = read_ply(TMP)
 
 

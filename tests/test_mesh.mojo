@@ -2,6 +2,7 @@ from std.random import seed
 from std.testing import TestSuite, assert_equal, assert_raises, assert_true
 
 
+from mojodec.core.errors import DecError
 from mojodec.core.iarray import IntArray
 from mojodec.core.utils import int_array_from_string, random_int_array
 from mojodec.core.simplex import Simplex
@@ -19,7 +20,7 @@ from mojodec.core.utils import real_array_from_string
 from molina.real_array import RealArray
 
 
-def I(s: String) raises -> IntArray:
+def I(s: String) raises DecError -> IntArray:
     return int_array_from_string(s)
 
 
@@ -63,11 +64,11 @@ def test_searchsorted() raises:
     assert_equal(Int(r.unsafe_get(0)), 2)
     assert_equal(Int(r.unsafe_get(1)), 0)
     for ref missing in ["[[0,3]]", "[[2,2]]", "[[5,0]]", "[[-1,0]]"]:
-        with assert_raises(contains="not found"):
+        with assert_raises(check=lambda (e: DecError): e.kind == .index):
             _ = simplex_array_searchsorted(
                 I("[[0,1],[0,2],[2,4],[3,4]]"), I(missing)
             )
-    with assert_raises(contains="not found"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = simplex_array_searchsorted(IntArray.zeros(0, 2), I("[[0,1]]"))
 
 
@@ -111,9 +112,9 @@ def test_boundary() raises:
     assert_equal(fb.boundary[0, 0], -1.0)
     assert_equal(fb.boundary[1, 0], 1.0)
     # rows must be sorted, with distinct vertices
-    with assert_raises(contains="simplex 1 [2, 1, 3] is not strictly"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = simplex_array_boundary(I("[[0,1,2],[2,1,3]]"), I("[0,0]"))
-    with assert_raises(contains="is not strictly increasing"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = simplex_array_boundary(I("[[0,0,2]]"), I("[0]"))
     # the coboundary is the boundary's transpose, built in canonical form
     fb = simplex_array_boundary(
@@ -230,33 +231,33 @@ def test_replaced_elements_are_checked() raises:
         int_array_from_string("[[0,1,2]]"),
     )
     m.elements = int_array_from_string("[[0,1,1000]]")
-    with assert_raises(contains="does not exist"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = m.orient()
-    with assert_raises(contains="does not exist"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = SimplicialComplex(m)
-    with assert_raises(contains="does not exist"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = loop_subdivision(m)
     m.elements = IntArray.zeros(3)
-    with assert_raises(contains="rank 2"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = SimplicialComplex(m)
 
 
 def test_take_rows_checks_the_rows() raises:
     var a = int_array_from_string("[[0,1],[2,3]]")
     assert_equal(iget(take_int_rows(a, [1, 1, 0]), 1, 1), 3)
-    with assert_raises(contains="row 2 is outside 0..1"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = take_int_rows(a, [0, 2])
-    with assert_raises(contains="row -1 is outside"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = take_rows(real_array_from_string("[[0,1],[2,3]]"), [-1])
 
 
 def test_arrays_too_large_to_address() raises:
-    with assert_raises(contains="too many entries"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = IntArray.zeros([1 << 32, 1 << 32])
     # the entries fit an Int, their bytes do not
-    with assert_raises(contains="too many entries"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = IntArray.zeros([1 << 61])
-    with assert_raises(contains="too many entries"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = IntArray([1 << 32, 1 << 32], values=[])
     # an axis of length 0 leaves nothing to address
     assert_equal(IntArray.zeros([1 << 32, 1 << 32, 0]).size, 0)

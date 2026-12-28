@@ -290,6 +290,11 @@ plan). Key design points that span several files:
   implement by walking incidence rows (`cells_in_rows`), so nothing is
   copied per query. A trait cannot return a reference to a field in Mojo
   1.3, hence these value-returning primitives.
+- **`DecError`** (`core/errors.mojo`): what every raising function declares,
+  with a `DecErrorKind`. molina's `LinalgError` and `IOError` convert to it.
+  The exceptions: `apply_into`, molina's trait method, is `raises
+  LinalgError`; functions the caller passes in are plain `raises`, reported
+  as `.external`.
 - **`ChainComplex`** (`core/chain_complex.mojo`): `boundary(k)` = `B_k`
   (k = 1..n) and `coboundary(k)` = `d_k` (k = 0..n-1), no PyDEC padding.
   Abstract and Rips complexes store one and return it by reference from
@@ -599,7 +604,7 @@ exactly; the other tests' meshes run serially.
   caller, and their doc strings say so. Where a function can't raise, use
   `debug_assert[assert_mode="safe"]`, which `List` indexing uses.
 - Public symbols get Google-style doc strings (`Args:`, `Parameters:`,
-  `Returns:`, `Raises:`; see `docs/writing-docs.md`). The doc-check
+  `Returns:`, `Raises:` with `DecError: If ...`; see `docs/writing-docs.md`). The doc-check
   warning count must not get worse than `docs/docstring-baseline.txt`.
 - Features beyond PyDEC (wedge, flat, curvature, quality, etc.) are
   implemented from the published mathematics, never from GPL-licensed

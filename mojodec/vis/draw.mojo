@@ -33,6 +33,7 @@ if show_requested():
 from std.python import Python, PythonObject
 from std.sys import argv
 
+from mojodec.core.errors import DecError
 from mojodec.core.regular_cube_complex import RegularCubeComplex
 from mojodec.core.simplex import Simplex
 from mojodec.core.simplicial_complex import SimplicialComplex
@@ -51,7 +52,7 @@ from mojodec.core.utils import (
 from mojodec.routines.geometry import barycentric_gradients
 
 
-def pyplot(interactive: Bool = False) raises -> PythonObject:
+def pyplot(interactive: Bool = False) raises DecError -> PythonObject:
     """`matplotlib.pyplot`, set up for a script.
 
     Unless `interactive`, this selects the non-interactive Agg backend, so
@@ -66,11 +67,15 @@ def pyplot(interactive: Bool = False) raises -> PythonObject:
         The `matplotlib.pyplot` module.
 
     Raises:
-        Error: If matplotlib cannot be imported, or the backend cannot be set.
+        DecError: If matplotlib cannot be imported, or the backend cannot be
+            set.
     """
-    if not interactive:
-        Python.import_module("matplotlib").use("Agg")
-    return Python.import_module("matplotlib.pyplot")
+    try:
+        if not interactive:
+            Python.import_module("matplotlib").use("Agg")
+        return Python.import_module("matplotlib.pyplot")
+    except e:
+        raise DecError(.external, e)
 
 
 def show_requested() -> Bool:
@@ -87,7 +92,7 @@ def show_requested() -> Bool:
 
 def triplot(
     vertices: RealArray, indices: IntArray, labels: Bool = False
-) raises -> PythonObject:
+) raises DecError -> PythonObject:
     """Draw a 2D triangle mesh as gray, half-transparent triangles.
 
     The edges are drawn in black: PyDEC relied on matplotlib's pre-2.0
@@ -104,22 +109,14 @@ def triplot(
         The `PolyCollection` added to the current axes.
 
     Raises:
-        Error: If `vertices` is not `N x 2`, or on a Python error (NumPy or
+        DecError: If `vertices` is not `N x 2`, or on a Python error (NumPy or
             matplotlib missing, or a bad index).
     """
     _check_planar(vertices, "triplot")
-    var collections = Python.import_module("matplotlib.collections")
-    # [triangle][vertex][x/y]
-    var triangles = vertices.to_numpy()[indices.to_numpy()]
-    var col = collections.PolyCollection(triangles)
-    col.set_facecolor("gray")
-    col.set_edgecolor("k")
-    col.set_alpha(0.5)
-    col.set_linewidth(1)
-    _add_collection(col)
-    if labels:
-        _label(triangles)
-    return col
+    try:
+        return _draw_triangles(vertices, indices, labels)
+    except e:
+        raise DecError(.external, e)
 
 
 def lineplot(
@@ -127,7 +124,7 @@ def lineplot(
     indices: IntArray,
     labels: Bool = False,
     linewidths: Float64 = 1,
-) raises -> PythonObject:
+) raises DecError -> PythonObject:
     """Draw the 2D line segments `indices` (pairs of vertex indices) in black.
 
     With `labels`, each segment's index is written at its midpoint.
@@ -142,8 +139,8 @@ def lineplot(
         The `LineCollection` added to the current axes.
 
     Raises:
-        Error: If `vertices` is not `N x 2` or `indices` is not `M x 2`, or on a
-            Python error (NumPy or matplotlib missing, or a bad index).
+        DecError: If `vertices` is not `N x 2` or `indices` is not `M x 2`, or
+            on a Python error (NumPy or matplotlib missing, or a bad index).
     """
     return _lineplot(vertices, indices, labels, PythonObject(linewidths))
 
@@ -153,7 +150,7 @@ def lineplot(
     indices: IntArray,
     labels: Bool,
     linewidths: RealArray,
-) raises -> PythonObject:
+) raises DecError -> PythonObject:
     """Draw 2D line segments, each with its own width from `linewidths`.
 
     Args:
@@ -166,8 +163,8 @@ def lineplot(
         The `LineCollection` added to the current axes.
 
     Raises:
-        Error: If `vertices` is not `N x 2` or `indices` is not `M x 2`, or on a
-            Python error (NumPy or matplotlib missing, or a bad index).
+        DecError: If `vertices` is not `N x 2` or `indices` is not `M x 2`, or
+            on a Python error (NumPy or matplotlib missing, or a bad index).
     """
     return _lineplot(vertices, indices, labels, linewidths.to_numpy())
 
@@ -177,7 +174,7 @@ def lineplot2(
     heads: RealArray,
     labels: Bool = False,
     linewidths: Float64 = 1,
-) raises -> PythonObject:
+) raises DecError -> PythonObject:
     """Draw the 2D segments from `tails[i]` to `heads[i]` in black.
 
     With `labels`, each segment's index is written at its midpoint.
@@ -192,18 +189,23 @@ def lineplot2(
         The `LineCollection` added to the current axes.
 
     Raises:
-        Error: If `tails` or `heads` is not `M x 2`, they differ in length, or
-            on a Python error (NumPy or matplotlib missing).
+        DecError: If `tails` or `heads` is not `M x 2`, they differ in length,
+            or on a Python error (NumPy or matplotlib missing).
     """
     _check_planar(tails, "lineplot2")
     _check_planar(heads, "lineplot2")
     if rows_of(tails) != rows_of(heads):
-        raise Error("lineplot2: tails and heads must have the same length")
-    var np = Python.import_module("numpy")
-    var lines = np.stack(
-        Python.tuple(tails.to_numpy(), heads.to_numpy()), axis=1
-    )
-    return _draw_lines(lines, labels, PythonObject(linewidths))
+        raise DecError(
+            .shape, "lineplot2: tails and heads must have the same length"
+        )
+    try:
+        var np = Python.import_module("numpy")
+        var lines = np.stack(
+            Python.tuple(tails.to_numpy(), heads.to_numpy()), axis=1
+        )
+        return _draw_lines(lines, labels, PythonObject(linewidths))
+    except e:
+        raise DecError(.external, e)
 
 
 struct Quivers(Copyable, Movable):
@@ -225,7 +227,9 @@ struct Quivers(Copyable, Movable):
         self.vectors = vectors^
 
 
-def simplex_quivers(sc: SimplicialComplex, form: RealArray) raises -> Quivers:
+def simplex_quivers(
+    sc: SimplicialComplex, form: RealArray
+) raises DecError -> Quivers:
     """Sample the Whitney interpolant of a 1-cochain at top-simplex barycenters.
 
     Args:
@@ -237,12 +241,14 @@ def simplex_quivers(sc: SimplicialComplex, form: RealArray) raises -> Quivers:
         `num_top_simplices x embedding_dimension`.
 
     Raises:
-        Error: If `form` does not have one value per edge.
+        DecError: If `form` does not have one value per edge.
     """
     var N = sc.complex_dimension()
     var E = sc.embedding_dimension()
     if form.size != sc[1].num_simplices:
-        raise Error("simplex_quivers: form must have one value per edge")
+        raise DecError(
+            .shape, "simplex_quivers: form must have one value per edge"
+        )
     ref top = sc[N]
     ref edges = sc[1]
     var bases = real_array(top.num_simplices, E)
@@ -273,7 +279,9 @@ def simplex_quivers(sc: SimplicialComplex, form: RealArray) raises -> Quivers:
     return Quivers(bases^, dirs^)
 
 
-def cube_quivers(cmplx: RegularCubeComplex, vals: RealArray) raises -> Quivers:
+def cube_quivers(
+    cmplx: RegularCubeComplex, vals: RealArray
+) raises DecError -> Quivers:
     """Sample a 1-cochain on a regular cube complex at the 2-cube centers.
 
     Each 2-cube's vector has, along axis `i`, the mean of the values on its
@@ -288,16 +296,18 @@ def cube_quivers(cmplx: RegularCubeComplex, vals: RealArray) raises -> Quivers:
         `num_2_cubes x complex_dimension`.
 
     Raises:
-        Error: If the complex has dimension below 2, or `vals` does not have one
-            value per edge.
+        DecError: If the complex has dimension below 2, or `vals` does not have
+            one value per edge.
     """
     var N = cmplx.complex_dimension()
     if N < 2:
-        raise Error("cube_quivers: the complex has no 2-cubes")
+        raise DecError(.index, "cube_quivers: the complex has no 2-cubes")
     ref edges = cmplx[1].cube_array
     ref faces = cmplx[2].cube_array
     if vals.size != rows_of(edges):
-        raise Error("cube_quivers: vals must have one value per edge")
+        raise DecError(
+            .shape, "cube_quivers: vals must have one value per edge"
+        )
     var num_faces = rows_of(faces)
     var axis_col = cols_of(edges) - 1
     var bases = real_array(num_faces, N)
@@ -318,9 +328,11 @@ def cube_quivers(cmplx: RegularCubeComplex, vals: RealArray) raises -> Quivers:
     return Quivers(bases^, dirs^)
 
 
-def _check_planar(points: RealArray, caller: String) raises:
+def _check_planar(points: RealArray, caller: String) raises DecError:
     if points.ndim != 2 or cols_of(points) != 2:
-        raise Error(t"{caller}: expected an N x 2 array of 2D points")
+        raise DecError(
+            .shape, t"{caller}: expected an N x 2 array of 2D points"
+        )
 
 
 def _lineplot(
@@ -328,13 +340,38 @@ def _lineplot(
     indices: IntArray,
     labels: Bool,
     linewidths: PythonObject,
-) raises -> PythonObject:
+) raises DecError -> PythonObject:
     _check_planar(vertices, "lineplot")
     if indices.ndim != 2 or cols_of(indices) != 2:
-        raise Error("lineplot: indices must be an N x 2 array of segments")
-    # [segment][vertex][x/y]
-    var lines = vertices.to_numpy()[indices.to_numpy()]
-    return _draw_lines(lines, labels, linewidths)
+        raise DecError(
+            .shape, "lineplot: indices must be an N x 2 array of segments"
+        )
+    try:
+        # [segment][vertex][x/y]
+        var lines = vertices.to_numpy()[indices.to_numpy()]
+        return _draw_lines(lines, labels, linewidths)
+    except e:
+        raise DecError(.external, e)
+
+
+# The helpers below raise Python's errors; their callers convert them.
+
+
+def _draw_triangles(
+    vertices: RealArray, indices: IntArray, labels: Bool
+) raises -> PythonObject:
+    var collections = Python.import_module("matplotlib.collections")
+    # [triangle][vertex][x/y]
+    var triangles = vertices.to_numpy()[indices.to_numpy()]
+    var col = collections.PolyCollection(triangles)
+    col.set_facecolor("gray")
+    col.set_edgecolor("k")
+    col.set_alpha(0.5)
+    col.set_linewidth(1)
+    _add_collection(col)
+    if labels:
+        _label(triangles)
+    return col
 
 
 def _draw_lines(

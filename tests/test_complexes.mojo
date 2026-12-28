@@ -3,6 +3,7 @@ from std.testing import TestSuite, assert_equal, assert_raises, assert_true
 from std.collections import Set
 
 
+from mojodec.core.errors import DecError
 from mojodec.core.utils import (
     int_array_from_string,
     random_real_array,
@@ -29,7 +30,7 @@ from mojodec.core.utils import (
 from mojodec.core.utils import real_array, real_array_from_string
 
 
-def I(s: String) raises -> IntArray:
+def I(s: String) raises DecError -> IntArray:
     return int_array_from_string(s)
 
 
@@ -52,7 +53,9 @@ def assert_dense(A: CSRMatrix, s: String) raises:
         assert_equal(D.unsafe_get(i), b.unsafe_get(i))
 
 
-def asc_of(var arrays: List[IntArray]) raises -> AbstractSimplicialComplex:
+def asc_of(
+    var arrays: List[IntArray],
+) raises DecError -> AbstractSimplicialComplex:
     return AbstractSimplicialComplex(arrays)
 
 
@@ -95,9 +98,9 @@ def test_asc_2d() raises:
 
 
 def test_asc_rejects_duplicate_simplices() raises:
-    with assert_raises(contains="have the same vertices"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = asc_of([I("[[0,1,2],[2,1,0]]")])
-    with assert_raises(contains="repeats vertex 0"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = asc_of([I("[[0,0]]")])
     # repeated lower-dimensional simplices are merged, as before
     var asc = asc_of([I("[[0,1,2]]"), I("[[0,1],[1,0]]")])
@@ -247,15 +250,15 @@ def test_kd_tree_and_sort_edge_cases() raises:
     var tree = KDTree(real_array_from_string("[[0], [0.1], [0.2]]"))
     assert_equal(len(tree.in_sphere([0.05], 1.0, 0)), 0)  # once crashed
     assert_equal(len(tree.nearest_n([0.05], -1)), 0)
-    with assert_raises(contains="coordinate"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = KDTree(real_array(3, 0))
     # a query point of the wrong length was read past its end
-    with assert_raises(contains="query point has 2 coordinates"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = tree.nearest([0.0, 1.0])
-    with assert_raises(contains="query point has 0 coordinates"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = tree.in_sphere(List[Float64](), 1.0)
     # an abstract complex needs at least one top simplex
-    with assert_raises(contains="no rows"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = asc_of([int_array(0, 3)])
     # entries 1.2e19 apart once overflowed the radix sort's span
     var a = int_array(3, 1)

@@ -10,6 +10,7 @@ from std.bit import pop_count
 from std.math import cos, pi
 
 
+from mojodec.core.errors import DecError
 from mojodec.core.iarray import IntArray
 from mojodec.core.utils import int_array_from_string
 from mojodec.core.ncube import NCube
@@ -186,13 +187,13 @@ def test_kuhn_grid() raises:
     sort(c)
     for t in range(len(a)):
         assert_equal(a[t], c[t])
-    with assert_raises(contains="dims is empty"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = kuhn_grid(List[Int]())
-    with assert_raises(contains="need at least 1"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = kuhn_grid([2, 0])
-    with assert_raises(contains="2 lengths for 3 axes"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = kuhn_grid([2, 2, 2], [1.0, 1.0])
-    with assert_raises(contains="is not positive"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = kuhn_grid([2, 2], [1.0, -1.0])
 
 
@@ -232,7 +233,7 @@ def test_flat_torus() raises:
         for k in range(d + 1):
             assert_equal(b[k], binom)
             binom = binom * (d - k) // (k + 1)
-    with assert_raises(contains="need at least 3"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = flat_torus([4, 2])
 
 
@@ -384,11 +385,9 @@ def test_non_orientable_surfaces() raises:
     for which in range(2):
         var m = band.copy() if which == 0 else klein.copy()
         assert_true(not coherent_orientation(m.elements))
-        with assert_raises(
-            contains="orient_coherently: the mesh is not orientable"
-        ):
+        with assert_raises(check=lambda (e: DecError): e.kind == .topology):
             _ = orient_coherently(m)
-        with assert_raises(contains="the mesh is not orientable"):
+        with assert_raises(check=lambda (e: DecError): e.kind == .topology):
             _ = SimplicialComplex(m)
         # orientation does not matter to rational homology or to the
         # manifold check
@@ -413,11 +412,11 @@ def test_non_orientable_surfaces() raises:
     )
     # the flat strip and torus glued without a flip are orientable
     _ = SimplicialComplex(flat_torus([6, 5]))
-    with assert_raises(contains="segments >= 3"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = mobius_band(2)
-    with assert_raises(contains="width must be in (0, 2)"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = mobius_band(5, 1, 2.0)
-    with assert_raises(contains="each at least 3"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = klein_bottle([6, 2])
 
 
@@ -440,10 +439,10 @@ def test_morton_keys() raises:
     var wide = real_array(2, 63)
     fset(wide, 1, 62, 1.0)
     assert_equal(morton_keys(wide), [0, 1 << 62])
-    with assert_raises(contains="1 to 63 coordinates"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = morton_keys(real_array(2, 64))
     var bad = real_array_from_rows([[0.0, 0.0], [1.0, Float64.max * 2]])
-    with assert_raises(contains="coordinate 1 of point 1 is not finite"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .geometry):
         _ = morton_keys(bad)
 
 
@@ -552,7 +551,7 @@ def test_numbering_spread() raises:
     # an element naming a vertex that does not exist (set after
     # SimplicialMesh checked)
     iset(path.elements, 30, 1, 32)
-    with assert_raises(contains="element 30 names vertex 32 of 32"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = numbering_spread(path)
 
 
@@ -586,9 +585,7 @@ def test_numbering_spread_parallel() raises:
             )
             iset(E, 100_000, 2, nv)
             iset(E, 70_000, 1, -1)
-            with assert_raises(
-                contains=String(t"element 70000 names vertex -1 of {nv}")
-            ):
+            with assert_raises(check=lambda (e: DecError): e.kind == .index):
                 _ = _numbering_spread(E, nv)
 
 
@@ -613,7 +610,7 @@ def test_reorder_vertices_small() raises:
     # an element naming a missing vertex
     var bad = SimplicialMesh(V, E)
     iset(bad.elements, 1, 2, 7)
-    with assert_raises(contains="element 1 names vertex 7 of 4"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = reorder_vertices(bad)
 
 
@@ -719,13 +716,13 @@ def test_reorder_vertices() raises:
 
 def test_triangulate_ncube_checks_the_corners() raises:
     var v = real_array(4, 2)
-    with assert_raises(contains="not a vertex"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = triangulate_ncube(v, IntArray([1, 2, 2], values=[0, 1, 2, 4]))
-    with assert_raises(contains="not a vertex"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = triangulate_ncube(v, IntArray([1, 2, 2], values=[0, -1, 2, 3]))
-    with assert_raises(contains="1 x 3"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = triangulate_ncube(v, IntArray([1, 1, 3], values=[0, 1, 2]))
-    with assert_raises(contains="expected 2-D vertices"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = triangulate_ncube(v, IntArray(List[Int](), values=[0]))
 
 

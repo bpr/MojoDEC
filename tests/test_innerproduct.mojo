@@ -6,6 +6,7 @@ from std.testing import (
 )
 
 
+from mojodec.core.errors import DecError
 from mojodec.core.iarray import IntArray
 from mojodec.core.utils import int_array_from_string
 from mojodec.core.mesh import RegularCubeMesh
@@ -311,7 +312,7 @@ def test_whitney_needs_geometry() raises:
         compute_geometry=False,
     )
     for k in range(3):
-        with assert_raises(contains="without geometry"):
+        with assert_raises(check=lambda (e: DecError): e.kind == .geometry):
             _ = whitney_innerproduct(sc, k)
 
 

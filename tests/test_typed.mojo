@@ -36,11 +36,12 @@ from mojodec import (
     visit_typed,
     whitney_innerproduct,
 )
+from mojodec.core.errors import DecError
 from mojodec.core.utils import fget, fset
 from mojodec.routines.io.meshio import read_mesh
 
 
-def _grid(n: Int) raises -> TypedComplex[2]:
+def _grid(n: Int) raises DecError -> TypedComplex[2]:
     """A grid with its interior vertices moved a little, so no dual edge has
     zero length (as the diagonals of the right triangles would)."""
     var m = simplicial_grid_2d(n)
@@ -164,7 +165,9 @@ def test_dirichlet_poisson() raises:
         assert_almost_equal(u[i], g[i], atol=1e-12, rtol=0)
 
 
-def _stiffness(tc: TypedComplex[2]) raises -> MatrixOp[2, 0, PRIMAL, 2, DUAL]:
+def _stiffness(
+    tc: TypedComplex[2],
+) raises DecError -> MatrixOp[2, 0, PRIMAL, 2, DUAL]:
     """`d0^T *1 d0`, from primal 0-cochains to dual 2-cochains."""
     var d0 = tc.d[0, PRIMAL]()
     return d0.T() @ tc.star[1, PRIMAL]() @ d0
@@ -191,7 +194,7 @@ def test_transpose() raises:
     # the stiffness matrix is symmetric, and keeps its complex
     var A = _stiffness(tc)
     assert_equal(_diff(A.mat, A.T().mat), 0.0)
-    with assert_raises(contains="different complexes"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = A @ _grid(4).cochain[0, PRIMAL]()
 
 
@@ -221,7 +224,7 @@ def test_dual_diagonal() raises:
     var u = spsolve(A, b)  # a linear function is discretely harmonic
     for i in range(N0):
         assert_almost_equal(u[i], g[i], atol=1e-13, rtol=0)
-    with assert_raises(contains="wrong number"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = tc.dual_diagonal[0, DUAL](List[Float64]())
 
 
@@ -255,9 +258,9 @@ def test_solvers() raises:
         assert_almost_equal(dg[i], 0.0, atol=2e-10, rtol=0)
     # operands from another complex are refused
     var other = _grid(6)
-    with assert_raises(contains="different complexes"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = cg(A, other.cochain[2, DUAL]())
-    with assert_raises(contains="different complexes"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = spsolve(A, other.cochain[2, DUAL]())
     # cg(A, f) does not compile: f is primal 0, A gives dual 2
     # the preconditioner maps back: dual 2 -> primal 0
@@ -280,9 +283,9 @@ def test_solvers() raises:
     for i in range(len(rm)):
         # rtol=1e-12 in the M norm; M ~ 1/4 on this grid, |b| ~ 10
         assert_almost_equal(rm[i], 0.0, atol=1e-10, rtol=0)
-    with assert_raises(contains="different complexes"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = minres(A, other.cochain[2, DUAL]())
-    with assert_raises(contains="different complexes"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = cg(A, b, M=jacobi(_stiffness(other)))
     # an inconsistent right-hand side (b plus a constant): with the
     # constants as the null space, the least-squares solution of least norm,
@@ -309,7 +312,7 @@ def test_solvers() raises:
     assert_true(nsm.converged())
     for i in range(len(f)):
         assert_almost_equal(nsm.x[i], f[i] - mean_f, atol=1e-9, rtol=0)
-    with assert_raises(contains="x0 is on a different complex"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = cg(A, b, x0=other.cochain[0, PRIMAL]())
 
 
@@ -344,9 +347,9 @@ def test_whitney_and_eigenproblems() raises:
     for i in range(len(eig0)):
         assert_equal(eig0.values.unsafe_get(i), ref0.values.unsafe_get(i))
     assert_almost_equal(eig0.values.unsafe_get(0), 0.0, atol=1e-12, rtol=0)
-    with assert_raises(contains="index out of range"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = eig0.mode(len(eig0))
-    with assert_raises(contains="different complexes"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = eigh_generalized(K, whitney_innerproduct[1](_grid(4)))
     # backward errors: a few hundred ulps at most, for every pair
     var eta = eig.residuals(K, M1)
@@ -356,7 +359,7 @@ def test_whitney_and_eigenproblems() raises:
         assert_true(eta.unsafe_get(i) < 1e-13)
     for i in range(eta0.size):
         assert_true(eta0.unsafe_get(i) < 1e-13)
-    with assert_raises(contains="different complexes"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = eig.residuals(K, whitney_innerproduct[1](_grid(4)))
 
 
@@ -368,7 +371,7 @@ struct _Census(TypedComplexVisitor):
         self.dims = List[Int]()
         self.top = List[Int]()
 
-    def visit[n: Int](mut self, tc: TypedComplex[n]) raises:
+    def visit[n: Int](mut self, tc: TypedComplex[n]) raises DecError:
         self.dims.append(n)
         self.top.append(tc.num_cells[n, PRIMAL]())
         # code generic over n: the top-degree Laplacian
@@ -385,12 +388,12 @@ def test_visit_typed() raises:
     assert_equal(census.top[0], 8)
     assert_equal(census.top[1], torus[3].num_simplices)
     # outside the compiled range
-    with assert_raises(contains="outside 1..2"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         visit_typed[max_n=2](torus, census)
     # a TypedComplex straight from a mesh
     var tc = TypedComplex[3](mesh)
     assert_equal(tc.num_cells[0, PRIMAL](), torus[0].num_simplices)
-    with assert_raises():
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = TypedComplex[2](mesh)
 
 
@@ -415,41 +418,41 @@ def test_typed_subset() raises:
     assert_true(len(cof) >= len(bd))
     assert_equal(len(TypedSubset[2, 2, DUAL].full(tc.sc)), 25)
     # an untyped subset of the wrong kind is refused at run time
-    with assert_raises(contains="other cells"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = TypedSubset[2, 0, PRIMAL](tc.sc, tc.sc.boundary_cells()[1].copy())
-    with assert_raises(contains="other cells"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = TypedSubset[2, 0, DUAL](tc.sc, tc.sc.boundary_cells()[0].copy())
     # subsets of another complex are refused by cochains and operators
     var other = _grid(4)
     var c = tc.cochain[0, PRIMAL]()
-    with assert_raises(contains="another complex"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         c.overwrite(other.boundary_cells[0](), c.copy())
-    with assert_raises(contains="different complexes"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = tc.laplacian[0, PRIMAL]().exclude_subset(other.boundary_cells[0]())
 
 
 def test_errors() raises:
     var m = simplicial_grid_2d(2)
-    with assert_raises():
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = TypedComplex[3](m.vertices, m.elements)
     var tc = TypedComplex[2](m.vertices, m.elements)
-    with assert_raises():
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = TypedCochain[2, 1, PRIMAL](tc.sc.get_cochain(1, .DUAL))
     var c = TypedCochain[2, 1, PRIMAL](tc.sc.get_cochain(1))
     assert_equal(len(c), tc.num_cells[1, PRIMAL]())
     var u = c.untyped()
     assert_equal(u.k, 1)
-    with assert_raises():
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = tc.cochain[0, PRIMAL](c.v.copy())
     # subsets must be of the output cells; other kinds do not compile:
     # tc.d[0, PRIMAL]().exclude_subset(tc.boundary_cells[0]())
     _ = tc.d[0, PRIMAL]().exclude_subset(tc.boundary_cells[1]())
     _ = tc.star[1, PRIMAL]().restrict_to_subset(tc.boundary_cells[1]().dual())
     var nogeom = TypedComplex[2](m.vertices, m.elements, compute_geometry=False)
-    with assert_raises():
+    with assert_raises(check=lambda (e: DecError): e.kind == .geometry):
         _ = nogeom.star[0, PRIMAL]()
     # cochains from different complexes do not mix
-    with assert_raises():
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = c + nogeom.cochain[1, PRIMAL]()
 
 
@@ -461,16 +464,16 @@ def test_operators_keep_their_complex() raises:
     var ub = b.cochain[0, PRIMAL]()
     var L = a.laplacian[0, PRIMAL]()
     _ = L @ ua
-    with assert_raises(contains="different complexes"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = L @ ub
-    with assert_raises(contains="different complexes"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = a.d[0, PRIMAL]() + b.d[0, PRIMAL]()
-    with assert_raises(contains="different complexes"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = a.star[1, PRIMAL]() @ b.d[0, PRIMAL]()
-    with assert_raises(contains="different complexes"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = a.star[0, PRIMAL]().norm(ub)
     # scaling, subsets, and inverses keep the complex
-    with assert_raises(contains="different complexes"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = (-2.0 * a.star[0, PRIMAL]().inverse()) @ b.cochain[2, DUAL]()
     # an operator wrapped from a bare matrix acts on any complex
     var bare = MatrixOp[2, 0, PRIMAL, 1, PRIMAL](a.sc[0].d.copy())
@@ -484,9 +487,9 @@ def test_overwrite_counts_the_values() raises:
     var cells = tc.boundary_cells[1]()
     var whole = tc.cochain[1, PRIMAL]()
     var short = TypedCochain[2, 1, PRIMAL](tc.sc, RealArray.zeros(1))
-    with assert_raises(contains="values for"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         whole.overwrite(cells, short)
-    with assert_raises(contains="values for"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         short.overwrite(cells, whole)
 
 

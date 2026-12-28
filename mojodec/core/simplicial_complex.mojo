@@ -33,6 +33,7 @@ from mojodec.core.cell_set import (
 from mojodec.core.chain_complex import ChainComplex
 from mojodec.core.cochain import Cochain, CochainBasis
 from molina.diagonal import DiagonalOperator
+from mojodec.core.errors import DecError
 from mojodec.core.primality import Primality
 from mojodec.core.mesh import SimplicialMesh
 from mojodec.core.simplex import Simplex
@@ -118,7 +119,7 @@ struct SimplexLevel(Copyable, Movable):
         var simplex_parity: IntArray,
         var d: CSRMatrix,
         var boundary: CSRMatrix,
-    ) raises:
+    ) raises DecError:
         """A level without geometry; `compute_geometry` fills that in.
 
         Args:
@@ -130,7 +131,7 @@ struct SimplexLevel(Copyable, Movable):
             boundary: The boundary operator on k-chains, `N_{k-1} x N`.
 
         Raises:
-            Error: If the arrays cannot be read.
+            DecError: If the arrays cannot be read.
         """
         var order = List[Int]()
         for i in range(1, rows_of(simplices)):
@@ -147,7 +148,7 @@ struct SimplexLevel(Copyable, Movable):
         var d: CSRMatrix,
         var boundary: CSRMatrix,
         var order: List[Int],
-    ) raises:
+    ) raises DecError:
         """A level without geometry, given the permutation that sorts its
         rows.
 
@@ -162,7 +163,7 @@ struct SimplexLevel(Copyable, Movable):
                 already in lexicographic order.
 
         Raises:
-            Error: If the empty geometry arrays cannot be built (never in
+            DecError: If the empty geometry arrays cannot be built (never in
                 practice).
         """
         self.dim = dim
@@ -180,7 +181,7 @@ struct SimplexLevel(Copyable, Movable):
         self.star_inv = DiagonalOperator(List[Float64]())
         self._infinite_star_inv = -1
 
-    def require_finite_star_inv(self) raises:
+    def require_finite_star_inv(self) raises DecError:
         """Raise if `star_inv` has an infinite entry.
 
         A simplex whose circumcentric dual cell has zero volume (the
@@ -191,14 +192,17 @@ struct SimplexLevel(Copyable, Movable):
         such simplices; meshes that avoid them are well-centered.
 
         Raises:
-            Error: If a k-simplex has a zero (or non-finite) Hodge star.
+            DecError: If a k-simplex has a zero (or non-finite) Hodge star.
         """
         var i = self._infinite_star_inv
         if i >= 0:
-            raise Error(
-                t"star_inv: the dual cell of {self.dim}-simplex {i}"
-                t" {Simplex(row_list(self.simplices, i))} has zero volume, so"
-                t" the inverse Hodge star is infinite there"
+            raise DecError(
+                .geometry,
+                (
+                    t"star_inv: the dual cell of {self.dim}-simplex"
+                    t" {i} {Simplex(row_list(self.simplices, i))} has zero"
+                    t" volume, so the inverse Hodge star is infinite there"
+                ),
             )
 
     def find_simplex(self, s: Simplex) -> Int:
@@ -267,7 +271,7 @@ struct SimplexLevel(Copyable, Movable):
         """
         return self.find_simplex(s) >= 0
 
-    def simplex_to_index(self, s: Simplex) raises -> Int:
+    def simplex_to_index(self, s: Simplex) raises DecError -> Int:
         """Index of `s` in `simplices`, ignoring its orientation.
 
         Args:
@@ -277,14 +281,14 @@ struct SimplexLevel(Copyable, Movable):
             Its row in `simplices`.
 
         Raises:
-            Error: If `s` is not a k-simplex of the complex.
+            DecError: If `s` is not a k-simplex of the complex.
         """
         var i = self.find_simplex(s)
         if i < 0:
-            raise Error(t"simplex {s} is not in the complex")
+            raise DecError(.index, t"simplex {s} is not in the complex")
         return i
 
-    def index_to_simplex(self, i: Int) raises -> Simplex:
+    def index_to_simplex(self, i: Int) raises DecError -> Simplex:
         """The simplex at index `i`, sorted and with parity 0.
 
         Args:
@@ -294,10 +298,10 @@ struct SimplexLevel(Copyable, Movable):
             The simplex with that row's vertices.
 
         Raises:
-            Error: If `i` is out of range.
+            DecError: If `i` is out of range.
         """
         if i < 0 or i >= self.num_simplices:
-            raise Error(t"no {self.dim}-simplex {i}")
+            raise DecError(.index, t"no {self.dim}-simplex {i}")
         return Simplex(row_list(self.simplices, i))
 
 
@@ -340,7 +344,7 @@ struct SimplicialComplex(
 
     def __init__(
         out self, mesh: SimplicialMesh, compute_geometry: Bool = True
-    ) raises:
+    ) raises DecError:
         """The complex of a mesh: every face of its elements, with the
         boundary and coboundary operators.
 
@@ -350,13 +354,13 @@ struct SimplicialComplex(
                 stars; pass False for meshes with degenerate simplices.
 
         Raises:
-            Error: If the elements are malformed (an element repeats a vertex or
-                names one that does not exist, or two elements have the same
-                vertices), do not form a
-                pseudomanifold (an (n-1)-simplex is a face of three or more
-                elements), or are not coherently oriented (two elements induce
-                the same orientation on a shared face; `orient_coherently` fixes
-                an orientable mesh), or (with geometry) a simplex is degenerate.
+            DecError: If the elements are malformed (an element repeats a vertex
+                or names one that does not exist, or two elements have the same
+                vertices), do not form a pseudomanifold (an (n-1)-simplex is a
+                face of three or more elements), or are not coherently oriented
+                (two elements induce the same orientation on a shared face;
+                `orient_coherently` fixes an orientable mesh), or (with
+                geometry) a simplex is degenerate.
         """
         self._data = ArcPointer(ComplexData(mesh.copy()))
         self._build_complex()
@@ -368,7 +372,7 @@ struct SimplicialComplex(
         vertices: RealArray,
         simplices: IntArray,
         compute_geometry: Bool = True,
-    ) raises:
+    ) raises DecError:
         """The complex of the mesh `(vertices, simplices)`.
 
         Args:
@@ -379,7 +383,7 @@ struct SimplicialComplex(
                 stars; pass False for meshes with degenerate simplices.
 
         Raises:
-            Error: If the arrays do not form a mesh, an element repeats a
+            DecError: If the arrays do not form a mesh, an element repeats a
                 vertex, two elements have the same vertices, the elements do not
                 form a coherently oriented pseudomanifold, or (with geometry) a
                 simplex is degenerate.
@@ -398,7 +402,7 @@ struct SimplicialComplex(
 
     def __getitem__(
         self, k: Int
-    ) raises -> ref[
+    ) raises DecError -> ref[
         List[SimplexLevel]._InteriorOrigin[origin_of(self._data[].levels)]
     ] SimplexLevel:
         """The level of k-simplices, by reference.
@@ -410,10 +414,12 @@ struct SimplicialComplex(
             The `SimplexLevel` holding the k-simplices and their operators.
 
         Raises:
-            Error: If `k` is out of range.
+            DecError: If `k` is out of range.
         """
         if k < 0 or k >= len(self._data[].levels):
-            raise Error("SimplicialComplex: level index out of range")
+            raise DecError(
+                .index, "SimplicialComplex: level index out of range"
+            )
         # SAFETY: `k` was checked against the length of `levels`, and the
         # reference has the origin of the list's elements.
         return self._data[].levels.unsafe_ptr().unsafe_offset(k)[]
@@ -466,7 +472,7 @@ struct SimplicialComplex(
         """
         return cols_of(self._data[].mesh.vertices)
 
-    def star(self, cells: CellSet) raises -> CellSet:
+    def star(self, cells: CellSet) raises DecError -> CellSet:
         """Every cell that has a cell of `cells` as a face, `cells` included.
 
         See `mojodec.routines.topology` for the definitions.
@@ -478,11 +484,11 @@ struct SimplicialComplex(
             The star.
 
         Raises:
-            Error: If `cells` does not belong to this complex.
+            DecError: If `cells` does not belong to this complex.
         """
         return star_of(self, cells)
 
-    def closure(self, cells: CellSet) raises -> CellSet:
+    def closure(self, cells: CellSet) raises DecError -> CellSet:
         """Every face of every cell of `cells`: the subcomplex they generate.
 
         Args:
@@ -492,11 +498,11 @@ struct SimplicialComplex(
             The closure.
 
         Raises:
-            Error: If `cells` does not belong to this complex.
+            DecError: If `cells` does not belong to this complex.
         """
         return closure_of(self, cells)
 
-    def link(self, cells: CellSet) raises -> CellSet:
+    def link(self, cells: CellSet) raises DecError -> CellSet:
         """The closure of the star minus the star of the closure of `cells`.
 
         Args:
@@ -506,11 +512,11 @@ struct SimplicialComplex(
             The link.
 
         Raises:
-            Error: If `cells` does not belong to this complex.
+            DecError: If `cells` does not belong to this complex.
         """
         return link_of(self, cells)
 
-    def boundary(self, cells: CellSet) raises -> CellSet:
+    def boundary(self, cells: CellSet) raises DecError -> CellSet:
         """The closure of the faces bounding exactly one top cell of `cells`.
 
         Args:
@@ -520,12 +526,12 @@ struct SimplicialComplex(
             The boundary, a closed set.
 
         Raises:
-            Error: If `cells` does not belong to this complex or is not pure (a
-                lower cell is not a face of a top cell).
+            DecError: If `cells` does not belong to this complex or is not pure
+                (a lower cell is not a face of a top cell).
         """
         return boundary_of(self, cells)
 
-    def interior(self, cells: CellSet) raises -> CellSet:
+    def interior(self, cells: CellSet) raises DecError -> CellSet:
         """The closure of `cells` minus its boundary.
 
         Args:
@@ -535,11 +541,11 @@ struct SimplicialComplex(
             The interior.
 
         Raises:
-            Error: If `cells` does not belong to this complex or is not pure.
+            DecError: If `cells` does not belong to this complex or is not pure.
         """
         return interior_of(self, cells)
 
-    def boundary_cells(self) raises -> CellSet:
+    def boundary_cells(self) raises DecError -> CellSet:
         """The boundary of the whole complex: the faces bounding exactly one
         top cell, and their faces.
 
@@ -549,22 +555,22 @@ struct SimplicialComplex(
             The boundary cells.
 
         Raises:
-            Error: If the complex's operators are inconsistent.
+            DecError: If the complex's operators are inconsistent.
         """
         return boundary_of(self)
 
-    def interior_cells(self) raises -> CellSet:
+    def interior_cells(self) raises DecError -> CellSet:
         """The cells not on the boundary of the whole complex.
 
         Returns:
             The interior cells.
 
         Raises:
-            Error: If the complex's operators are inconsistent.
+            DecError: If the complex's operators are inconsistent.
         """
         return interior_of(self)
 
-    def star(self, s: Simplex) raises -> CellSet:
+    def star(self, s: Simplex) raises DecError -> CellSet:
         """The star of one simplex: every simplex that has it as a face.
 
         Args:
@@ -574,11 +580,11 @@ struct SimplicialComplex(
             The cells, by dimension.
 
         Raises:
-            Error: If `s` is not in the complex.
+            DecError: If `s` is not in the complex.
         """
         return star_of(self, CellSet.from_simplex(self, s))
 
-    def closure(self, s: Simplex) raises -> CellSet:
+    def closure(self, s: Simplex) raises DecError -> CellSet:
         """The faces of one simplex, itself included.
 
         Args:
@@ -588,11 +594,11 @@ struct SimplicialComplex(
             The cells, by dimension.
 
         Raises:
-            Error: If `s` is not in the complex.
+            DecError: If `s` is not in the complex.
         """
         return closure_of(self, CellSet.from_simplex(self, s))
 
-    def link(self, s: Simplex) raises -> CellSet:
+    def link(self, s: Simplex) raises DecError -> CellSet:
         """The link of one simplex: the faces of its star that do not meet it.
 
         ```mojo
@@ -607,11 +613,11 @@ struct SimplicialComplex(
             The cells, by dimension.
 
         Raises:
-            Error: If `s` is not in the complex.
+            DecError: If `s` is not in the complex.
         """
         return link_of(self, CellSet.from_simplex(self, s))
 
-    def boundary(self, s: Simplex) raises -> CellSet:
+    def boundary(self, s: Simplex) raises DecError -> CellSet:
         """The proper faces of one simplex.
 
         Args:
@@ -621,11 +627,11 @@ struct SimplicialComplex(
             The cells, by dimension.
 
         Raises:
-            Error: If `s` is not in the complex.
+            DecError: If `s` is not in the complex.
         """
         return boundary_of(self, CellSet.from_simplex(self, s))
 
-    def interior(self, s: Simplex) raises -> CellSet:
+    def interior(self, s: Simplex) raises DecError -> CellSet:
         """One simplex alone: its relative interior.
 
         Args:
@@ -635,11 +641,11 @@ struct SimplicialComplex(
             The cells, by dimension.
 
         Raises:
-            Error: If `s` is not in the complex.
+            DecError: If `s` is not in the complex.
         """
         return interior_of(self, CellSet.from_simplex(self, s))
 
-    def num_cells(self, k: Int) raises -> Int:
+    def num_cells(self, k: Int) raises DecError -> Int:
         """The number of k-cells.
 
         Args:
@@ -649,11 +655,11 @@ struct SimplicialComplex(
             The cell count.
 
         Raises:
-            Error: If `k` is outside `0..n`.
+            DecError: If `k` is outside `0..n`.
         """
         return self[k].num_simplices
 
-    def faces_of(self, cells: Subset) raises -> Subset:
+    def faces_of(self, cells: Subset) raises DecError -> Subset:
         """The (k-1)-cells that are faces of some k-cell of `cells`.
 
         Args:
@@ -663,14 +669,14 @@ struct SimplicialComplex(
             Primal (k-1)-cells.
 
         Raises:
-            Error: If k = 0 or `cells` does not fit the complex.
+            DecError: If k = 0 or `cells` does not fit the complex.
         """
         var k = cells.dim
         if k < 1:
-            raise Error("faces_of: 0-cells have no faces")
+            raise DecError(.index, "faces_of: 0-cells have no faces")
         return cells_in_rows(self[k - 1].d, cells, k - 1)
 
-    def cofaces_of(self, cells: Subset) raises -> Subset:
+    def cofaces_of(self, cells: Subset) raises DecError -> Subset:
         """The (k+1)-cells that have some k-cell of `cells` as a face.
 
         Args:
@@ -680,14 +686,14 @@ struct SimplicialComplex(
             Primal (k+1)-cells.
 
         Raises:
-            Error: If k = n or `cells` does not fit the complex.
+            DecError: If k = n or `cells` does not fit the complex.
         """
         var k = cells.dim
         if k >= self.complex_dimension():
-            raise Error("cofaces_of: n-cells have no cofaces")
+            raise DecError(.index, "cofaces_of: n-cells have no cofaces")
         return cells_in_rows(self[k + 1].boundary, cells, k + 1)
 
-    def boundary_faces_of(self, cells: Subset) raises -> Subset:
+    def boundary_faces_of(self, cells: Subset) raises DecError -> Subset:
         """The (k-1)-cells that are faces of exactly one k-cell of `cells`.
 
         Args:
@@ -697,11 +703,11 @@ struct SimplicialComplex(
             Primal (k-1)-cells.
 
         Raises:
-            Error: If k = 0 or `cells` does not fit the complex.
+            DecError: If k = 0 or `cells` does not fit the complex.
         """
         var k = cells.dim
         if k < 1:
-            raise Error("boundary_faces_of: 0-cells have no faces")
+            raise DecError(.index, "boundary_faces_of: 0-cells have no faces")
         return cells_once_in_rows(self[k - 1].d, cells, k - 1)
 
     def euler_characteristic(self) -> Int:
@@ -737,7 +743,7 @@ struct SimplicialComplex(
         """
         return self._data.ptr() == other._data.ptr()
 
-    def betti_numbers(self) raises -> List[Int]:
+    def betti_numbers(self) raises DecError -> List[Int]:
         """The Betti numbers over the rationals; see
         `mojodec.routines.homology`.
 
@@ -746,11 +752,11 @@ struct SimplicialComplex(
             loops, enclosed voids, and so on.
 
         Raises:
-            Error: Never in practice.
+            DecError: Never in practice.
         """
         return _betti_numbers(self.chain_complex())
 
-    def betti_numbers(self, cells: CellSet) raises -> List[Int]:
+    def betti_numbers(self, cells: CellSet) raises DecError -> List[Int]:
         """The Betti numbers of a subcomplex, such as a link.
 
         Args:
@@ -760,11 +766,12 @@ struct SimplicialComplex(
             `b_0, ..., b_n` of the subcomplex.
 
         Raises:
-            Error: If `cells` does not belong to the complex or is not closed.
+            DecError: If `cells` does not belong to the complex or is not
+                closed.
         """
         return _betti_numbers(self.chain_complex(), cells)
 
-    def relative_betti_numbers(self) raises -> List[Int]:
+    def relative_betti_numbers(self) raises DecError -> List[Int]:
         """The Betti numbers relative to the boundary, `b_k(K, ∂K)`.
 
         Count the harmonic forms that vanish on the boundary; for an
@@ -774,13 +781,13 @@ struct SimplicialComplex(
             `b_0, ..., b_n` of the pair (complex, `boundary_cells()`).
 
         Raises:
-            Error: Never in practice.
+            DecError: Never in practice.
         """
         return _relative_betti_numbers(
             self.chain_complex(), self.boundary_cells()
         )
 
-    def relative_betti_numbers(self, sub: CellSet) raises -> List[Int]:
+    def relative_betti_numbers(self, sub: CellSet) raises DecError -> List[Int]:
         """The Betti numbers of the pair (complex, `sub`).
 
         Args:
@@ -790,11 +797,11 @@ struct SimplicialComplex(
             `b_0, ..., b_n` of the pair.
 
         Raises:
-            Error: If `sub` does not belong to the complex or is not closed.
+            DecError: If `sub` does not belong to the complex or is not closed.
         """
         return _relative_betti_numbers(self.chain_complex(), sub)
 
-    def non_manifold_cells(self) raises -> CellSet:
+    def non_manifold_cells(self) raises DecError -> CellSet:
         """The cells around which the complex is not a homology manifold;
         see `mojodec.routines.homology.non_manifold_cells`.
 
@@ -803,11 +810,11 @@ struct SimplicialComplex(
             homology manifold.
 
         Raises:
-            Error: Never in practice.
+            DecError: Never in practice.
         """
         return _non_manifold_cells(self.chain_complex())
 
-    def is_homology_manifold(self) raises -> Bool:
+    def is_homology_manifold(self) raises DecError -> Bool:
         """Whether every cell's link has the homology of a sphere (inside)
         or of a point (on the boundary).
 
@@ -815,11 +822,11 @@ struct SimplicialComplex(
             True if `non_manifold_cells()` is empty.
 
         Raises:
-            Error: Never in practice.
+            DecError: Never in practice.
         """
         return self.non_manifold_cells().is_empty()
 
-    def chain_complex(self) raises -> ChainComplex:
+    def chain_complex(self) raises DecError -> ChainComplex:
         """The boundary and coboundary operators of every level, copied.
 
         `self[k].boundary` and `self[k].d` give them without copying.
@@ -829,7 +836,7 @@ struct SimplicialComplex(
             `coboundary(k)` = `self[k].d`.
 
         Raises:
-            Error: Never in practice; the levels' operators chain.
+            DecError: Never in practice; the levels' operators chain.
         """
         var n = self.complex_dimension()
         var bs = List[CSRMatrix](capacity=n)
@@ -852,7 +859,7 @@ struct SimplicialComplex(
 
     def get_cochain(
         self, dimension: Int, primality: Primality = .PRIMAL
-    ) raises -> Cochain:
+    ) raises DecError -> Cochain:
         """A zero cochain of the given dimension.
 
         Args:
@@ -864,11 +871,11 @@ struct SimplicialComplex(
             The cochain, with one zero per cell.
 
         Raises:
-            Error: If `dimension` is not in `0..n`.
+            DecError: If `dimension` is not in `0..n`.
         """
         var N = self.complex_dimension()
         if dimension < 0 or dimension > N:
-            raise Error(t"invalid dimension ({dimension})")
+            raise DecError(.index, t"invalid dimension ({dimension})")
         var level = primality.level(N, dimension)
         return Cochain(
             self, dimension, primality, real_vector(self[level].num_simplices)
@@ -876,7 +883,7 @@ struct SimplicialComplex(
 
     def get_cochain_basis(
         self, dimension: Int, primality: Primality = .PRIMAL
-    ) raises -> CochainBasis:
+    ) raises DecError -> CochainBasis:
         """The basis of all cochains of a dimension: values form the identity.
 
         Applying operators to a basis composes their matrices.
@@ -889,11 +896,11 @@ struct SimplicialComplex(
             The basis, whose values are a sparse identity matrix.
 
         Raises:
-            Error: If `dimension` is not in `0..n`.
+            DecError: If `dimension` is not in `0..n`.
         """
         var N = self.complex_dimension()
         if dimension < 0 or dimension > N:
-            raise Error(t"invalid dimension ({dimension})")
+            raise DecError(.index, t"invalid dimension ({dimension})")
         var level = primality.level(N, dimension)
         return CochainBasis(
             self,
@@ -902,7 +909,7 @@ struct SimplicialComplex(
             CSRMatrix.identity(self[level].num_simplices),
         )
 
-    def boundary(self) raises -> List[Simplex]:
+    def boundary(self) raises DecError -> List[Simplex]:
         """The (n-1)-faces of the complex that bound exactly one n-simplex.
 
         As in PyDEC, the faces are returned in their canonical (sorted, even
@@ -914,12 +921,16 @@ struct SimplicialComplex(
             The boundary faces.
 
         Raises:
-            Error: If the complex has dimension 0.
+            DecError: If the complex has dimension 0.
         """
         var n = self.complex_dimension()
         if n <= 0:
-            raise Error(
-                "SimplicialComplex.boundary: complex dimension must be positive"
+            raise DecError(
+                .value,
+                (
+                    "SimplicialComplex.boundary: complex dimension must be"
+                    " positive"
+                ),
             )
         ref faces = self[n - 1]
         # row f of the n-boundary lists the n-simplices that have face f
@@ -951,13 +962,13 @@ struct SimplicialComplex(
     # Geometry
     # ===------------------------------------------------------------------=== #
 
-    def compute_geometry(self) raises:
+    def compute_geometry(self) raises DecError:
         """Compute circumcenters, volumes, and Hodge stars for every level.
 
         The constructors call this unless given `compute_geometry=False`.
 
         Raises:
-            Error: If a simplex is degenerate.
+            DecError: If a simplex is degenerate.
         """
         for dim in range(len(self)):
             self.compute_circumcenters(dim)
@@ -966,7 +977,7 @@ struct SimplicialComplex(
         self.construct_hodge()
         self._data[].has_geometry = True
 
-    def compute_circumcenters(self, dim: Int) raises:
+    def compute_circumcenters(self, dim: Int) raises DecError:
         """Circumcenters of the simplices of one dimension, in Cartesian
         (`circumcenter`) and barycentric (`bary_circumcenter`) coordinates.
 
@@ -997,7 +1008,7 @@ struct SimplicialComplex(
             dim: The dimension of the simplices.
 
         Raises:
-            Error: If `dim` is out of range or a simplex is degenerate.
+            DecError: If `dim` is out of range or a simplex is degenerate.
         """
         ref data = self[dim]
         var E = self.embedding_dimension()
@@ -1226,13 +1237,14 @@ struct SimplicialComplex(
         parallel_ranges(N, SERIAL_BELOW, simplices)
         for bad in degenerate:
             if bad:
-                raise Error(
-                    "circumcenter: degenerate simplex (singular system)"
+                raise DecError(
+                    .geometry,
+                    "circumcenter: degenerate simplex (singular system)",
                 )
         data.circumcenter = out^
         data.bary_circumcenter = bary^
 
-    def compute_primal_volume(self, dim: Int) raises:
+    def compute_primal_volume(self, dim: Int) raises DecError:
         """Volumes of the simplices of one dimension.
 
         Top simplices of a full-dimensional complex get signed volumes, in
@@ -1242,7 +1254,7 @@ struct SimplicialComplex(
             dim: The dimension of the simplices.
 
         Raises:
-            Error: If `dim` is out of range.
+            DecError: If `dim` is out of range.
         """
         ref data = self[dim]
         ref V = self.vertices()
@@ -1261,7 +1273,7 @@ struct SimplicialComplex(
             _simplex_volumes(V, data.simplices, dim, False, out)
         data.primal_volume = out^
 
-    def compute_dual_volume(self) raises:
+    def compute_dual_volume(self) raises DecError:
         """Circumcentric dual volumes of the simplices of every dimension.
 
         The dual cell of a simplex is assembled from the simplices spanned by
@@ -1284,7 +1296,7 @@ struct SimplicialComplex(
         Needs the circumcenters of every level.
 
         Raises:
-            Error: If the circumcenters have not been computed.
+            DecError: If the circumcenters have not been computed.
         """
         var n = self.complex_dimension()
         self._require_circumcenters("compute_dual_volume")
@@ -1322,7 +1334,7 @@ struct SimplicialComplex(
         _ = bounds^
         _ = walk^
 
-    def dual_edge_piece_values(self) raises -> RealArray:
+    def dual_edge_piece_values(self) raises DecError -> RealArray:
         """The pieces `|*e ^ t|` of each edge's dual cell inside each top
         simplex: the terms the dual-volume walk adds to `sc[1].dual_volume`,
         kept apart by top simplex.
@@ -1336,12 +1348,14 @@ struct SimplicialComplex(
             `combinations` order.
 
         Raises:
-            Error: If the complex has no edges or its circumcenters have not
+            DecError: If the complex has no edges or its circumcenters have not
                 been computed.
         """
         var n = self.complex_dimension()
         if n < 1:
-            raise Error("dual_edge_piece_values: the complex has no edges")
+            raise DecError(
+                .index, "dual_edge_piece_values: the complex has no edges"
+            )
         self._require_circumcenters("dual_edge_piece_values")
         var E = self.embedding_dimension()
         ref top = self[n]
@@ -1365,22 +1379,25 @@ struct SimplicialComplex(
             out.unsafe_set(i, pieces.unsafe_get(i))
         return out^
 
-    def construct_hodge(self) raises:
+    def construct_hodge(self) raises DecError:
         """The diagonal Hodge stars `dual_volume / primal_volume`, and their
         inverses signed by `(-1)^(k(n-k))` (infinite where a dual volume is
         zero; `require_finite_star_inv` reports the first).
 
         Raises:
-            Error: If the volumes have not been computed.
+            DecError: If the volumes have not been computed.
         """
         var n = self.complex_dimension()
         for dim in range(len(self)):
             ref data = self[dim]
             var N = data.num_simplices
             if data.primal_volume.size != N or data.dual_volume.size != N:
-                raise Error(
-                    t"construct_hodge: the volumes of the {dim}-simplices have"
-                    t" not been computed"
+                raise DecError(
+                    .geometry,
+                    (
+                        t"construct_hodge: the volumes of the {dim}-simplices"
+                        t" have not been computed"
+                    ),
                 )
         for dim in range(len(self)):
             ref data = self[dim]
@@ -1405,7 +1422,7 @@ struct SimplicialComplex(
     # Private helpers
     # ===------------------------------------------------------------------=== #
 
-    def _require_circumcenters(self, who: String) raises:
+    def _require_circumcenters(self, who: String) raises DecError:
         """Raise unless every level has its circumcenters."""
         var E = self.embedding_dimension()
         for k in range(len(self)):
@@ -1415,17 +1432,22 @@ struct SimplicialComplex(
                 level.circumcenter.size != N * E
                 or level.bary_circumcenter.size != N * (k + 1)
             ):
-                raise Error(
-                    t"{who}: the circumcenters of the {k}-simplices have not"
-                    t" been computed"
+                raise DecError(
+                    .geometry,
+                    (
+                        t"{who}: the circumcenters of the {k}-simplices have"
+                        t" not been computed"
+                    ),
                 )
 
-    def _build_complex(self) raises:
+    def _build_complex(self) raises DecError:
         """Faces and boundary operators of every dimension."""
         ref mesh = self._data[].mesh
         # `SimplicialMesh` checked its arrays, but its fields are public
         if mesh.vertices.ndim != 2 or mesh.elements.ndim != 2:
-            raise Error("SimplicialComplex: the mesh's arrays must have rank 2")
+            raise DecError(
+                .shape, "SimplicialComplex: the mesh's arrays must have rank 2"
+            )
         var K = cols_of(mesh.elements)
         var lo = 0
         var hi = -1
@@ -1434,9 +1456,12 @@ struct SimplicialComplex(
             > 0 else mesh.elements.copy()
         )
         if lo < 0 or hi >= rows_of(mesh.vertices):
-            raise Error(
-                "SimplicialComplex: an element names a vertex that does not"
-                " exist"
+            raise DecError(
+                .index,
+                (
+                    "SimplicialComplex: an element names a vertex that does not"
+                    " exist"
+                ),
             )
         var parity = simplex_array_parity(s)
         sort_each_row(s)
@@ -1503,7 +1528,7 @@ struct SimplicialComplex(
         fact: List[Float64],
         mut edge_pieces: List[Float64],
         pairs: Int,
-    ) raises:
+    ) raises DecError:
         """Add the pieces of a chain of circumcenters to the dual volumes.
 
         The chain runs from top simplex `root` down to `dim`-simplex `i`;
@@ -1593,7 +1618,7 @@ struct SimplicialComplex(
                     dim - 1, f, root, s, new_vol, q, fact, edge_pieces, pairs
                 )
 
-    def _local_pair(self, t: Int, e: Int) raises -> Int:
+    def _local_pair(self, t: Int, e: Int) raises DecError -> Int:
         """The position of edge `e` among the vertex pairs of top simplex
         `t`'s row, in `combinations` order."""
         # SAFETY: `e` is a row of the edge array and `t` one of the top array,
@@ -1645,7 +1670,7 @@ struct _DualWalk(Copyable, Movable):
     """The level-0 index of each vertex id; empty when every vertex is
     used, as the ids are then the indices."""
 
-    def __init__(out self, sc: SimplicialComplex) raises:
+    def __init__(out self, sc: SimplicialComplex) raises DecError:
         self.n = sc.complex_dimension()
         self.E = sc.embedding_dimension()
         self.num_top = sc[self.n].num_simplices

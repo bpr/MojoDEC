@@ -23,6 +23,7 @@ Unlike the smooth wedge, it is not associative in general.
 """
 
 from mojodec.core.cochain import Cochain, _check_values
+from mojodec.core.errors import DecError
 from mojodec.core.primality import Primality
 from mojodec.core.simplicial_complex import SimplexLevel
 from mojodec.core.typed import PRIMAL, TypedCochain
@@ -38,7 +39,7 @@ def wedge[
     n: Int, k: Int, l: Int
 ](
     a: TypedCochain[n, k, PRIMAL], b: TypedCochain[n, l, PRIMAL]
-) raises -> TypedCochain[n, k + l, PRIMAL]:
+) raises DecError -> TypedCochain[n, k + l, PRIMAL]:
     """The wedge product of two typed primal cochains.
 
     The degree of the result is in its type, and a product past the complex
@@ -63,14 +64,14 @@ def wedge[
         The primal (k+l)-cochain `a ^ b`.
 
     Raises:
-        Error: If the cochains live on different complexes, or one does not have
-            one value per simplex.
+        DecError: If the cochains live on different complexes, or one does not
+            have one value per simplex.
     """
     comptime assert k + l <= n, "wedge: k + l exceeds the complex dimension"
     return TypedCochain[n, k + l, PRIMAL](wedge(a.untyped(), b.untyped()))
 
 
-def wedge(a: Cochain, b: Cochain) raises -> Cochain:
+def wedge(a: Cochain, b: Cochain) raises DecError -> Cochain:
     """The wedge product `a ^ b` of two primal cochains on the same complex.
 
     ```mojo
@@ -85,21 +86,24 @@ def wedge(a: Cochain, b: Cochain) raises -> Cochain:
         The primal (k+l)-cochain `a ^ b`.
 
     Raises:
-        Error: If either cochain is dual, they live on different complexes, or
-            `k + l` exceeds the complex dimension, or a cochain does not have
+        DecError: If either cochain is dual, they live on different complexes,
+            or `k + l` exceeds the complex dimension, or a cochain does not have
             one value per simplex.
     """
     if a.primality().is_dual() or b.primality().is_dual():
-        raise Error("wedge: only primal cochains are supported")
+        raise DecError(.mismatch, "wedge: only primal cochains are supported")
     if not a.complex.is_same(b.complex):
-        raise Error("wedge: cochains live on different complexes")
+        raise DecError(.mismatch, "wedge: cochains live on different complexes")
     var k = a.k
     var l = b.k
     var sc = a.complex
     if k + l > sc.complex_dimension():
-        raise Error(
-            t"wedge: degrees {k} + {l} exceed the complex dimension"
-            t" {sc.complex_dimension()}"
+        raise DecError(
+            .value,
+            (
+                t"wedge: degrees {k} + {l} exceed the complex dimension"
+                t" {sc.complex_dimension()}"
+            ),
         )
     # The sum over permutations depends only on which faces the two
     # halves of a permutation pick and in what order, so it collapses to
@@ -191,7 +195,7 @@ def _face_value(
     r: Int,
     m: Int,
     mut key: List[Int],
-) raises -> Float64:
+) raises DecError -> Float64:
     """The value of `c` on the face of target simplex `r` (vertices `verts`,
     sorted) at local positions `face`, in sorted vertex order."""
     var index = r
@@ -202,7 +206,9 @@ def _face_value(
             key.append(verts.unsafe_get(i))
         index = level.find_vertices(key)
         if index < 0:
-            raise Error("wedge: a face is missing from the complex")
+            raise DecError(
+                .topology, "wedge: a face is missing from the complex"
+            )
     # SAFETY: `index` is a simplex of `level`, which has a parity for each.
     # `wedge` checked that `c.v` has a value for each too.
     var v = c.v.unsafe_get(index)

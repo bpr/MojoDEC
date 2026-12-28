@@ -38,17 +38,19 @@ Layout
   do not plot never touch Python.
 """
 
-comptime __version__: String = "0.1.0"
+comptime __version__: String = "0.2.0"
 """The MojoDEC version."""
 
 from molina.sparse import COOEntries, CSRMatrix
 from molina.diagonal import DiagonalOperator
+from molina.errors import LinalgError, LinalgErrorKind
 from molina.operator import (
     BlockDiagonal,
     Identity,
     LinearOperator,
     Preconditioner,
 )
+from mojodec.core.errors import DecError, DecErrorKind
 from mojodec.core.primality import Primality
 from mojodec.core.subset import Subset
 from mojodec.core.cell_set import CellComplex, CellSet

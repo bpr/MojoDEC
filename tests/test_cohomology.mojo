@@ -24,6 +24,7 @@ from mojodec import (
 )
 from mojodec.core.cell_set import CellSet
 from mojodec.core.cochain import Cochain
+from mojodec.core.errors import DecError
 from mojodec.core.primality import Primality
 from mojodec.core.utils import (
     RealArray,
@@ -430,28 +431,28 @@ def test_typed() raises:
     for t in range(UR[0].v.size):
         assert_equal(R[0].v.unsafe_get(t), UR[0].v.unsafe_get(t))
     var other = TypedComplex[2](_remove_cells([4, 4], [[0.25, 0.5, 0.25, 0.5]]))
-    with assert_raises(contains="different complex"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = harmonic_basis(tc, whitney_innerproduct[1](other))
 
 
 def test_errors() raises:
     var sc = SimplicialComplex(flat_torus([3, 3]))
-    with assert_raises(contains="outside 0..2"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = cohomology_basis(sc, 3)
-    with assert_raises(contains="outside 0..2"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = cohomology_basis(sc, -1)
-    with assert_raises(contains="outside 0..2"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
         _ = harmonic_basis(sc, 3)
-    with assert_raises(contains="M is not"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = harmonic_basis(sc, 1, whitney_innerproduct(sc, 0))
     var square = SimplicialComplex(kuhn_grid([2, 2]))
     var tops = CellSet.top_cells(square)  # triangles without their edges
-    with assert_raises(contains="not a subcomplex"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .topology):
         _ = cohomology_basis(square, 1, tops)
-    with assert_raises(contains="not a subcomplex"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .topology):
         _ = harmonic_basis(square, 1, tops)
     var B = cohomology_basis(sc, 1)
-    with assert_raises(contains="primal 1-cochain"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = B.periods(sc.get_cochain(2))
     # an elimination that needs the multiple 3/2 raises
     var a = _Sparse()
@@ -463,7 +464,7 @@ def test_errors() raises:
     var cols = List[_Sparse]()
     cols.append(a^)
     cols.append(b^)
-    with assert_raises(contains="non-integer multiple 3/2"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .topology):
         _ = _reduce(cols, 1, List[Bool](), "test")
 
 

@@ -24,6 +24,7 @@ field is flattened exactly: `flat(X)[e] = X . (e_1 - e_0)`.
 from std.math import abs
 
 from mojodec.core.cochain import Cochain
+from mojodec.core.errors import DecError
 from mojodec.core.primality import Primality
 from mojodec.core.typed import PRIMAL, TypedCochain, TypedComplex
 from mojodec.core.simplicial_complex import SimplicialComplex
@@ -39,7 +40,9 @@ from mojodec.core.utils import (
 
 def flat[
     n: Int
-](tc: TypedComplex[n], X: RealArray) raises -> TypedCochain[n, 1, PRIMAL]:
+](tc: TypedComplex[n], X: RealArray) raises DecError -> TypedCochain[
+    n, 1, PRIMAL
+]:
     """The DPP flat of a vector field, as a typed primal 1-cochain.
 
     See the untyped overload.
@@ -55,14 +58,14 @@ def flat[
         The primal 1-cochain `flat(X)`.
 
     Raises:
-        Error: If the complex was built without geometry, or `X` has the wrong
-            shape.
+        DecError: If the complex was built without geometry, or `X` has the
+            wrong shape.
     """
     comptime assert n >= 1, "flat: the complex has no edges"
     return TypedCochain[n, 1, PRIMAL](flat(tc.sc, X))
 
 
-def flat(sc: SimplicialComplex, X: RealArray) raises -> Cochain:
+def flat(sc: SimplicialComplex, X: RealArray) raises DecError -> Cochain:
     """The primal 1-cochain of the vector field `X`, by the DPP flat.
 
     `X` is `num_top_simplices x embedding_dimension`: one vector per top
@@ -82,20 +85,25 @@ def flat(sc: SimplicialComplex, X: RealArray) raises -> Cochain:
         The primal 1-cochain `flat(X)`.
 
     Raises:
-        Error: If `sc` has no edges or was built without geometry, or `X` has
+        DecError: If `sc` has no edges or was built without geometry, or `X` has
             the wrong shape.
     """
     var n = sc.complex_dimension()
     var E = sc.embedding_dimension()
     if n < 1:
-        raise Error("flat: the complex has no edges")
+        raise DecError(.index, "flat: the complex has no edges")
     if not sc.has_geometry():
-        raise Error("flat: the complex was built without geometry")
+        raise DecError(
+            .geometry, "flat: the complex was built without geometry"
+        )
     ref top = sc[n]
     if X.ndim != 2 or rows_of(X) != top.num_simplices or cols_of(X) != E:
-        raise Error(
-            t"flat: X must be {top.num_simplices} x {E} (one vector per top"
-            t" simplex)"
+        raise DecError(
+            .shape,
+            (
+                t"flat: X must be {top.num_simplices} x {E} (one vector per top"
+                t" simplex)"
+            ),
         )
     ref edges = sc[1]
     var weighted = real_vector(edges.num_simplices)
@@ -197,7 +205,7 @@ def _assert_entry(rows: Int, cols: Int, t: Int, j: Int):
     )
 
 
-def dual_edge_pieces(sc: SimplicialComplex) raises -> DualEdgePieces:
+def dual_edge_pieces(sc: SimplicialComplex) raises DecError -> DualEdgePieces:
     """The signed sizes `|*e ^ t|` of each edge's dual cell inside each top
     simplex.
 
@@ -218,13 +226,16 @@ def dual_edge_pieces(sc: SimplicialComplex) raises -> DualEdgePieces:
         The pieces, with the edge each one belongs to.
 
     Raises:
-        Error: If `sc` has no edges or was built without geometry.
+        DecError: If `sc` has no edges or was built without geometry.
     """
     var n = sc.complex_dimension()
     if n < 1:
-        raise Error("dual_edge_pieces: the complex has no edges")
+        raise DecError(.index, "dual_edge_pieces: the complex has no edges")
     if not sc.has_geometry():
-        raise Error("dual_edge_pieces: the complex was built without geometry")
+        raise DecError(
+            .geometry,
+            "dual_edge_pieces: the complex was built without geometry",
+        )
     ref top = sc[n]
     var pairs = (n + 1) * n // 2
     var values = sc.dual_edge_piece_values()

@@ -9,6 +9,8 @@ Largely inspired by `pydec.math.combinatorial` and `pydec.math.parity`. PyDEC's
 generators become functions returning lists, in the same order.
 """
 
+from mojodec.core.errors import DecError
+
 
 def combinations(L: List[Int], n: Int) -> List[List[Int]]:
     """All combinations of `n` elements of `L`, preserving element order.
@@ -71,7 +73,9 @@ def permutations(L: List[Int]) -> List[List[Int]]:
     return out^
 
 
-def permutation_parity(perm: List[Int], check_input: Bool = True) raises -> Int:
+def permutation_parity(
+    perm: List[Int], check_input: Bool = True
+) raises DecError -> Int:
     """Parity of a permutation of `0..N-1`: 0 if even, 1 if odd.
 
     ```mojo
@@ -87,7 +91,7 @@ def permutation_parity(perm: List[Int], check_input: Bool = True) raises -> Int:
         0 for an even permutation, 1 for an odd one.
 
     Raises:
-        Error: If `check_input` is true and `perm` is not a permutation of
+        DecError: If `check_input` is true and `perm` is not a permutation of
             `0..N-1`.
     """
     var n = len(perm)
@@ -95,7 +99,7 @@ def permutation_parity(perm: List[Int], check_input: Bool = True) raises -> Int:
         var seen = List[Bool](length=n, fill=False)
         for p in perm:
             if p < 0 or p >= n or seen[p]:
-                raise Error("permutation_parity: invalid input")
+                raise DecError(.value, "permutation_parity: invalid input")
             seen[p] = True
     # count disjoint cycles; parity = (n - cycles) mod 2
     var num_cycles = 0
@@ -111,7 +115,7 @@ def permutation_parity(perm: List[Int], check_input: Bool = True) raises -> Int:
     return (n - num_cycles) % 2
 
 
-def relative_parity(A: List[Int], B: List[Int]) raises -> Int:
+def relative_parity(A: List[Int], B: List[Int]) raises DecError -> Int:
     """Relative parity of two orderings of the same distinct elements.
 
     0 if `B` differs from `A` by an even number of transpositions, else 1.
@@ -128,20 +132,25 @@ def relative_parity(A: List[Int], B: List[Int]) raises -> Int:
         0 if the orderings have the same parity, 1 otherwise.
 
     Raises:
-        Error: If `A` has duplicate values or `B` is not a permutation of `A`.
+        DecError: If `A` has duplicate values or `B` is not a permutation of
+            `A`.
     """
     if len(A) != len(B):
-        raise Error("relative_parity: B is not a permutation of A")
+        raise DecError(.value, "relative_parity: B is not a permutation of A")
     var perm = List[Int](capacity=len(B))
     for b in B:
         var found = -1
         for i in range(len(A)):
             if A[i] == b:
                 if found != -1:
-                    raise Error("relative_parity: A contains duplicate values")
+                    raise DecError(
+                        .value, "relative_parity: A contains duplicate values"
+                    )
                 found = i
         if found == -1:
-            raise Error("relative_parity: B is not a permutation of A")
+            raise DecError(
+                .value, "relative_parity: B is not a permutation of A"
+            )
         perm.append(found)
     return permutation_parity(perm, check_input=True)
 

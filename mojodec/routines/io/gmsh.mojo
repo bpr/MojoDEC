@@ -41,6 +41,7 @@ from std.memory import unsafe_memcpy
 from std.sys import stderr
 
 
+from mojodec.core.errors import DecError
 from mojodec.core.iarray import IArray
 from mojodec.core.mesh import SimplicialMesh
 from molina.parallel import num_chunks, parallel_ranges
@@ -120,14 +121,14 @@ struct GmshGroup(Copyable, Movable, Writable):
         """
         return self.cells.size // (self.dim + 1)
 
-    def simplices(self) raises -> List[Simplex]:
+    def simplices(self) raises DecError -> List[Simplex]:
         """The cells as `Simplex`es.
 
         Returns:
             One `Simplex` per cell, in file order.
 
         Raises:
-            Error: If a cell repeats a vertex.
+            DecError: If a cell repeats a vertex.
         """
         var w = self.dim + 1
         var out = List[Simplex](capacity=self.num_cells())
@@ -192,18 +193,18 @@ struct GmshMesh(Movable, Writable):
         self.node_tags = node_tags^
         self.groups = groups^
 
-    def mesh(self) raises -> SimplicialMesh:
+    def mesh(self) raises DecError -> SimplicialMesh:
         """The mesh, for `SimplicialComplex(msh.mesh())`.
 
         Returns:
             A `SimplicialMesh` of `vertices` and `elements`.
 
         Raises:
-            Error: If `SimplicialMesh` rejects the arrays.
+            DecError: If `SimplicialMesh` rejects the arrays.
         """
         return SimplicialMesh(self.vertices, self.elements)
 
-    def reorder_vertices(self) raises -> GmshMesh:
+    def reorder_vertices(self) raises DecError -> GmshMesh:
         """This mesh with its vertices renumbered in Morton order and its
         elements sorted to match (`reorder_vertices` of `mesh()`), and the
         node tags and physical groups carried along.
@@ -224,7 +225,7 @@ struct GmshMesh(Movable, Writable):
             The renumbered mesh.
 
         Raises:
-            Error: As `reorder_vertices`.
+            DecError: As `reorder_vertices`.
         """
         var r = _reorder_mesh(self.mesh())
         var tags = List[Int](capacity=len(r.old_vertex))
@@ -257,7 +258,7 @@ struct GmshMesh(Movable, Writable):
                 out.append(g.name)
         return out^
 
-    def group(self, name: String) raises -> GmshGroup:
+    def group(self, name: String) raises DecError -> GmshGroup:
         """The group with this name (the lowest-dimensional one if several
         dimensions share it).
 
@@ -268,16 +269,16 @@ struct GmshMesh(Movable, Writable):
             A copy of the group.
 
         Raises:
-            Error: If no group has that name; the message lists the names.
+            DecError: If no group has that name; the message lists the names.
         """
         for ref g in self.groups:
             if g.name == name:
                 return g.copy()
-        raise Error(self._unknown(name))
+        raise DecError(.index, self._unknown(name))
 
     def subset(
         self, sc: SimplicialComplex, name: String, dim: Int
-    ) raises -> Subset:
+    ) raises DecError -> Subset:
         """The primal `dim`-simplices of the named group: its cells if they
         have dimension `dim`, else all their `dim`-dimensional faces.
 
@@ -294,7 +295,7 @@ struct GmshMesh(Movable, Writable):
             A primal `Subset` of `sc`'s `dim`-simplices.
 
         Raises:
-            Error: If no group has that name, none of that name has cells of
+            DecError: If no group has that name, none of that name has cells of
                 dimension >= `dim`, `dim` is negative, or a cell is not a
                 simplex of `sc`.
         """
@@ -307,16 +308,19 @@ struct GmshMesh(Movable, Writable):
         if not found:
             for ref g in self.groups:
                 if g.name == name:
-                    raise Error(
-                        t"GmshMesh.subset: group '{name}' has no cells of"
-                        t" dimension >= {dim}"
+                    raise DecError(
+                        .index,
+                        (
+                            t"GmshMesh.subset: group '{name}' has no cells of"
+                            t" dimension >= {dim}"
+                        ),
                     )
-            raise Error(self._unknown(name))
+            raise DecError(.index, self._unknown(name))
         return out^
 
     def subset[
         n: Int, //, k: Int
-    ](self, tc: TypedComplex[n], name: String) raises -> TypedSubset[
+    ](self, tc: TypedComplex[n], name: String) raises DecError -> TypedSubset[
         n, k, PRIMAL
     ]:
         """The primal k-simplices of the named group, typed; see the
@@ -334,7 +338,7 @@ struct GmshMesh(Movable, Writable):
             The k-simplices of the group, or the k-faces of its cells.
 
         Raises:
-            Error: As the untyped overload.
+            DecError: As the untyped overload.
         """
         comptime assert 0 <= k and k <= n, "GmshMesh.subset: k out of range"
         return TypedSubset[n, k, PRIMAL](tc.sc, self.subset(tc.sc, name, k))
@@ -343,7 +347,7 @@ struct GmshMesh(Movable, Writable):
         n: Int, //, k: Int
     ](
         self, tc: TypedComplex[n], *, group_dim: Int, tag: Int
-    ) raises -> TypedSubset[n, k, PRIMAL]:
+    ) raises DecError -> TypedSubset[n, k, PRIMAL]:
         """The primal k-simplices of the group with this dimension and
         physical tag, typed; see the untyped overload.
 
@@ -360,7 +364,7 @@ struct GmshMesh(Movable, Writable):
             The k-simplices of the group, or the k-faces of its cells.
 
         Raises:
-            Error: As the untyped overload.
+            DecError: As the untyped overload.
         """
         comptime assert 0 <= k and k <= n, "GmshMesh.subset: k out of range"
         return TypedSubset[n, k, PRIMAL](
@@ -369,7 +373,7 @@ struct GmshMesh(Movable, Writable):
 
     def subset(
         self, sc: SimplicialComplex, *, group_dim: Int, tag: Int, dim: Int
-    ) raises -> Subset:
+    ) raises DecError -> Subset:
         """The primal `dim`-simplices of the group with this dimension and
         physical tag (for unnamed groups).
 
@@ -389,15 +393,18 @@ struct GmshMesh(Movable, Writable):
             or their `dim`-faces.
 
         Raises:
-            Error: If there is no such group, `dim` is not in `0..group_dim`, or
-                a cell is not a simplex of `sc`.
+            DecError: If there is no such group, `dim` is not in `0..group_dim`,
+                or a cell is not a simplex of `sc`.
         """
         for ref g in self.groups:
             if g.dim == group_dim and g.tag == tag:
                 return _group_subset(sc, g, dim)
-        raise Error(
-            t"GmshMesh.subset: no physical group of dimension {group_dim} with"
-            t" tag {tag}"
+        raise DecError(
+            .index,
+            (
+                t"GmshMesh.subset: no physical group of dimension"
+                t" {group_dim} with tag {tag}"
+            ),
         )
 
     def write_to(self, mut writer: Some[Writer]):
@@ -430,11 +437,14 @@ struct GmshMesh(Movable, Writable):
 
 def _group_subset(
     sc: SimplicialComplex, g: GmshGroup, dim: Int
-) raises -> Subset:
+) raises DecError -> Subset:
     if dim < 0 or dim > g.dim:
-        raise Error(
-            t"GmshMesh.subset: dimension {dim} is not in 0..{g.dim} for this"
-            t" group"
+        raise DecError(
+            .index,
+            (
+                t"GmshMesh.subset: dimension {dim} is not in 0..{g.dim} for"
+                t" this group"
+            ),
         )
     var s = Subset.empty(sc, g.dim)
     if g.num_cells() > 0:
@@ -449,7 +459,7 @@ def read_gmsh(
     dim: Optional[Int] = None,
     drop_z: Bool = True,
     warn: Bool = True,
-) raises -> GmshMesh:
+) raises DecError -> GmshMesh:
     """Read a Gmsh `.msh` file (format 4.1 or 2.2, ASCII or binary).
 
     Only vertices of the top-dimensional simplices are kept, numbered in
@@ -486,8 +496,8 @@ def read_gmsh(
         The mesh and its physical groups.
 
     Raises:
-        Error: If the file cannot be opened; has no `$MeshFormat` section, or a
-            version other than 4.1 or 2.x; is binary 4.1 with a `size_t` other
+        DecError: If the file cannot be opened; has no `$MeshFormat` section, or
+            a version other than 4.1 or 2.x; is binary 4.1 with a `size_t` other
             than 8 bytes or a bad byte-order marker; is malformed (truncated, a
             missing `$End` line, an element type that does not match its
             entity); has no elements or an unsupported element type; has top
@@ -501,14 +511,17 @@ def read_gmsh(
     for ref b in raw.blocks:
         top = max(top, b.dim)
     if top < 0:
-        raise Error(t"read_gmsh: no elements in {path}")
+        raise DecError(.format, t"read_gmsh: no elements in {path}")
     if case .some(expected) = dim:
         if top != expected:
-            raise Error(
-                t"read_gmsh: expected a {expected}-dimensional mesh but the"
-                t" highest elements in {path} have dimension {top} (when a .geo"
-                t" file defines physical groups, Gmsh saves only their"
-                t" elements: tag the domain too, or set Mesh.SaveAll = 1)"
+            raise DecError(
+                .format,
+                (
+                    t"read_gmsh: expected a {expected}-dimensional mesh but the"
+                    t" highest elements in {path} have dimension {top} (when a"
+                    t" .geo file defines physical groups, Gmsh saves only their"
+                    t" elements: tag the domain too, or set Mesh.SaveAll = 1)"
+                ),
             )
     var w = top + 1
     var nodes = _TagIndex(raw.node_tags)
@@ -590,7 +603,7 @@ def read_gmsh(
             while starts[a + 1] <= g:
                 a += 1
             var t = raw.blocks[tops[a]].nodes[g - starts[a]]
-            raise Error(t"read_gmsh: element uses unknown node {t}")
+            raise DecError(.format, t"read_gmsh: element uses unknown node {t}")
     _ = tops^
     _ = starts^
     # without the repeats that format 2.2 writes for elements in several
@@ -721,9 +734,12 @@ def read_gmsh(
                         # the length of `vertex`.
                         var v = vertex.unsafe_get(at) if at >= 0 else -1
                         if v < 0:
-                            raise Error(
-                                t"read_gmsh: physical group {p} uses node {t},"
-                                t" which no {top}-simplex has"
+                            raise DecError(
+                                .format,
+                                (
+                                    t"read_gmsh: physical group {p} uses node"
+                                    t" {t}, which no {top}-simplex has"
+                                ),
                             )
                         cells.append(v)
             var array = int_array(len(cells) // (d + 1), d + 1)
@@ -741,7 +757,7 @@ def read_gmsh(
 
 def _numbering_warning(
     path: String, elements: IntArray, nv: Int
-) raises -> String:
+) raises DecError -> String:
     """`read_gmsh`'s warning about a badly numbered mesh, or an empty
     string when the mesh is small or well numbered."""
     if rows_of(elements) < _WARN_MIN_ELEMENTS:
@@ -757,7 +773,9 @@ def _numbering_warning(
     )
 
 
-def _unique_rows(nodes: List[Int], w: Int, span: Int) raises -> List[Int]:
+def _unique_rows(
+    nodes: List[Int], w: Int, span: Int
+) raises DecError -> List[Int]:
     """Indices of the rows of `nodes` (width `w`, entries in `[0, span)`)
     to keep: the first of each set of rows with the same vertices, in file
     order.
@@ -937,7 +955,7 @@ def _order(mut x: Int, mut y: Int):
     x = lo
 
 
-def _unique_rows_sorted(nodes: List[Int], w: Int) raises -> List[Int]:
+def _unique_rows_sorted(nodes: List[Int], w: Int) raises DecError -> List[Int]:
     """`_unique_rows` by sorting: the rows, each sorted, are sorted
     lexicographically, so that equal ones are neighbors; when the sort
     found none, every row is kept without looking at the order."""
@@ -1021,7 +1039,7 @@ struct _Block(Copyable, Movable):
     var nodes: List[Int]
     """Node tags, `nodes_per_element(type)` per element."""
 
-    def __init__(out self, type: Int, var physical: List[Int]) raises:
+    def __init__(out self, type: Int, var physical: List[Int]) raises DecError:
         self.type = type
         self.dim = _element_dim(type)
         self.physical = physical^
@@ -1067,7 +1085,7 @@ struct _TagIndex(Movable):
     """Sparse tags: a tag's first slot is the top `64 - shift` bits of
     its product with the golden ratio constant."""
 
-    def __init__(out self, file_tags: List[Int]) raises:
+    def __init__(out self, file_tags: List[Int]) raises DecError:
         var n = len(file_tags)
         self.lo = Int.max if n > 0 else 0
         var hi = -1
@@ -1075,7 +1093,7 @@ struct _TagIndex(Movable):
         for i in range(n):
             var t = file_tags.unsafe_get(i)
             if t < 0:
-                raise Error(t"read_gmsh: negative node tag {t}")
+                raise DecError(.format, t"read_gmsh: negative node tag {t}")
             self.lo = min(self.lo, t)
             hi = max(hi, t)
         self.dense = hi - self.lo < _DENSE * n
@@ -1177,7 +1195,9 @@ struct _Raw(Movable):
         return ""
 
 
-def _parse(path: String, parallel_bytes: Int = _PARALLEL_BYTES) raises -> _Raw:
+def _parse(
+    path: String, parallel_bytes: Int = _PARALLEL_BYTES
+) raises DecError -> _Raw:
     """The file's sections; ASCII `$Nodes` and `$Elements` sections of
     `parallel_bytes` or more are parsed ahead in parallel (tests lower it
     to check that path on small files)."""
@@ -1246,7 +1266,7 @@ def _read_section(
     entity_tags: List[List[Int]],
     entity_phys: List[List[List[Int]]],
     parallel_bytes: Int,
-) raises:
+) raises DecError:
     """Read a `$Nodes` or `$Elements` section, a large ASCII one from
     numbers parsed ahead, in parallel. Errors are the serial reader's."""
     var start = cur.r.pos
@@ -1281,7 +1301,7 @@ def _read_section_body(
     version: Int,
     entity_tags: List[List[Int]],
     entity_phys: List[List[List[Int]]],
-) raises:
+) raises DecError:
     if section == "Nodes":
         if version == 4:
             _read_nodes_v4(cur, raw)
@@ -1297,7 +1317,7 @@ def _read_entities(
     mut cur: _Cursor,
     mut entity_tags: List[List[Int]],
     mut entity_phys: List[List[List[Int]]],
-) raises:
+) raises DecError:
     var counts = List[Int]()
     for _ in range(4):
         counts.append(cur.size_t())
@@ -1316,7 +1336,7 @@ def _read_entities(
             entity_phys[d].append(phys^)
 
 
-def _read_nodes_v4(mut cur: _Cursor, mut raw: _Raw) raises:
+def _read_nodes_v4(mut cur: _Cursor, mut raw: _Raw) raises DecError:
     var num_blocks = cur.size_t()
     _ = cur.size_t()
     _ = cur.size_t()
@@ -1356,7 +1376,7 @@ def _read_nodes_v4(mut cur: _Cursor, mut raw: _Raw) raises:
                     _ = cur.f64()
 
 
-def _read_nodes_v2(mut cur: _Cursor, mut raw: _Raw) raises:
+def _read_nodes_v2(mut cur: _Cursor, mut raw: _Raw) raises DecError:
     var n = cur.int_()
     if cur.binary:
         _ = cur.line()
@@ -1371,7 +1391,7 @@ def _read_elements_v4(
     mut raw: _Raw,
     entity_tags: List[List[Int]],
     entity_phys: List[List[List[Int]]],
-) raises:
+) raises DecError:
     var num_blocks = cur.size_t()
     _ = cur.size_t()
     _ = cur.size_t()
@@ -1409,7 +1429,7 @@ def _read_elements_v4(
         raw.blocks.append(block^)
 
 
-def _read_elements_v2(mut cur: _Cursor, mut raw: _Raw) raises:
+def _read_elements_v2(mut cur: _Cursor, mut raw: _Raw) raises DecError:
     var n = cur.int_()
     if cur.binary:
         _ = cur.line()
@@ -1471,7 +1491,9 @@ def _read_elements_v2(mut cur: _Cursor, mut raw: _Raw) raises:
             raw.blocks[b].nodes.append(cur.int_())
 
 
-def _elements_v2_from_tokens(mut cur: _Cursor, mut raw: _Raw, n: Int) raises:
+def _elements_v2_from_tokens(
+    mut cur: _Cursor, mut raw: _Raw, n: Int
+) raises DecError:
     """`_read_elements_v2`'s ASCII loop over parsed numbers, a run of
     elements of one type and physical tag at a time."""
     if not cur.tokens.rest_are_ints():
@@ -1529,7 +1551,7 @@ def _reserve_more[T: Copyable](mut list: List[T], extra: Int):
         list.reserve(max(size, 2 * list.capacity()))
 
 
-def _block_v2(mut raw: _Raw, type: Int, phys: Int) raises -> Int:
+def _block_v2(mut raw: _Raw, type: Int, phys: Int) raises DecError -> Int:
     """The block for the next element, of this type and physical tag (0 for
     none): the last block if it matches, else a new one."""
     var last = len(raw.blocks) - 1
@@ -1546,7 +1568,7 @@ def _block_v2(mut raw: _Raw, type: Int, phys: Int) raises -> Int:
     return last + 1
 
 
-def _element_dim(type: Int) raises -> Int:
+def _element_dim(type: Int) raises DecError -> Int:
     """The dimension of a linear simplex element type; raises for others."""
     var what: String
     match type:
@@ -1566,13 +1588,16 @@ def _element_dim(type: Int) raises -> Int:
             what = "second-order elements (mesh with -order 1)"
         case _:
             what = "unsupported elements"
-    raise Error(
-        t"read_gmsh: element type {type} ({what}); only points, lines,"
-        t" triangles, and tetrahedra are read"
+    raise DecError(
+        .format,
+        (
+            t"read_gmsh: element type {type} ({what}); only points, lines,"
+            t" triangles, and tetrahedra are read"
+        ),
     )
 
 
-def _nodes_per_element(type: Int) raises -> Int:
+def _nodes_per_element(type: Int) raises DecError -> Int:
     return _element_dim(type) + 1
 
 
@@ -1615,13 +1640,13 @@ struct _Cursor(Movable):
         self.tokens = NumberTokens()
         self.tokenized = False
 
-    def err(self, message: String) -> Error:
+    def err(self, message: String) -> DecError:
         return self.r.err(message)
 
     def more(mut self) -> Bool:
         return self.r.more()
 
-    def section(mut self) raises -> String:
+    def section(mut self) raises DecError -> String:
         """The name of the section starting here: `$Name` -> `Name`."""
         if not self.r.more():
             raise self.err("file ends early")
@@ -1630,13 +1655,13 @@ struct _Cursor(Movable):
         self.r.pos += 1
         return self.r.line()
 
-    def end(mut self, section: String) raises:
+    def end(mut self, section: String) raises DecError:
         """Read the `$EndName` line closing a section."""
         var name = self.section()
         if name != "End" + section:
             raise self.err(String(t"expected $End{section}, found ${name}"))
 
-    def skip_section(mut self, section: String) raises:
+    def skip_section(mut self, section: String) raises DecError:
         var marker = ("$End" + section).as_bytes()
         ref data = self.r.data
         while self.r.pos + len(marker) <= len(data):
@@ -1652,7 +1677,7 @@ struct _Cursor(Movable):
             self.r.pos += 1
         raise self.err(String(t"unterminated ${section}"))
 
-    def start_binary(mut self) raises:
+    def start_binary(mut self) raises DecError:
         """Read the integer 1 that follows a binary `$MeshFormat` line to
         find the byte order."""
         if self.r.pos + 4 > len(self.r.data):
@@ -1667,10 +1692,10 @@ struct _Cursor(Movable):
         """The rest of the current line, without its line break."""
         return self.r.line()
 
-    def token(mut self) raises -> String:
+    def token(mut self) raises DecError -> String:
         return self.r.token()
 
-    def quoted(mut self) raises -> String:
+    def quoted(mut self) raises DecError -> String:
         """A double-quoted string (may contain spaces)."""
         self.r.skip_space()
         ref data = self.r.data
@@ -1690,7 +1715,7 @@ struct _Cursor(Movable):
 
     def ints(
         mut self, mut out: List[Int], rows: Int, skip: Int, keep: Int
-    ) raises:
+    ) raises DecError:
         """Read `rows` rows of `skip + keep` ASCII integers, appending the
         last `keep` of each row to `out`."""
         if self.tokenized:
@@ -1702,7 +1727,7 @@ struct _Cursor(Movable):
             for _ in range(keep):
                 out.append(self.r.int_())
 
-    def floats(mut self, mut out: List[Float64], count: Int) raises:
+    def floats(mut self, mut out: List[Float64], count: Int) raises DecError:
         """Read `count` ASCII numbers, appending them to `out`."""
         if self.tokenized:
             self.tokens.floats(out, count)
@@ -1711,26 +1736,26 @@ struct _Cursor(Movable):
             out.append(self.r.float_())
 
     @inline(.always)
-    def int_(mut self) raises -> Int:
+    def int_(mut self) raises DecError -> Int:
         """An ASCII integer, even in a binary file (counts, names)."""
         if self.tokenized:
             return self.tokens.int_()
         return self.r.int_()
 
     @inline(.always)
-    def i32(mut self) raises -> Int:
+    def i32(mut self) raises DecError -> Int:
         if not self.binary:
             return self.int_()
         return Int(self.r.binary[.int32]())
 
     @inline(.always)
-    def size_t(mut self) raises -> Int:
+    def size_t(mut self) raises DecError -> Int:
         if not self.binary:
             return self.int_()
         return Int(self.r.binary[.uint64]())
 
     @inline(.always)
-    def f64(mut self) raises -> Float64:
+    def f64(mut self) raises DecError -> Float64:
         if not self.binary:
             if self.tokenized:
                 return self.tokens.float_()

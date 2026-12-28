@@ -15,6 +15,7 @@ each simplex is from that.
 
 from std.math import sqrt
 
+from mojodec.core.errors import DecError
 from mojodec.core.simplicial_complex import SimplicialComplex
 from mojodec.core.utils import (
     RealArray,
@@ -28,7 +29,7 @@ from mojodec.core.utils import (
 from mojodec.routines.geometry import circumcenter_barycentric
 
 
-def well_centeredness(sc: SimplicialComplex) raises -> RealArray:
+def well_centeredness(sc: SimplicialComplex) raises DecError -> RealArray:
     """The smallest barycentric coordinate of each top simplex's circumcenter.
 
     Positive for a well-centered simplex (circumcenter strictly inside),
@@ -44,7 +45,7 @@ def well_centeredness(sc: SimplicialComplex) raises -> RealArray:
         The value for each top simplex.
 
     Raises:
-        Error: If a top simplex is degenerate.
+        DecError: If a top simplex is degenerate.
     """
     ref top = sc.simplices()
     var n = cols_of(top)
@@ -76,7 +77,7 @@ def well_centeredness(sc: SimplicialComplex) raises -> RealArray:
 
 def well_centered_fraction(
     sc: SimplicialComplex, tol: Float64 = 0
-) raises -> Float64:
+) raises DecError -> Float64:
     """The fraction of top simplices with `well_centeredness > tol`.
 
     Args:
@@ -87,7 +88,7 @@ def well_centered_fraction(
         A fraction in `[0, 1]`.
 
     Raises:
-        Error: If a top simplex is degenerate.
+        DecError: If a top simplex is degenerate.
     """
     var w = well_centeredness(sc)
     var count = 0
@@ -98,7 +99,7 @@ def well_centered_fraction(
     return Float64(count) / Float64(max(w.size, 1))
 
 
-def shape_regularity(sc: SimplicialComplex) raises -> RealArray:
+def shape_regularity(sc: SimplicialComplex) raises DecError -> RealArray:
     """`1 - std/mean` of the edge lengths of each top simplex.
 
     1 for a regular simplex (all edges equal), smaller as the edge lengths
@@ -112,7 +113,7 @@ def shape_regularity(sc: SimplicialComplex) raises -> RealArray:
         The value for each top simplex.
 
     Raises:
-        Error: Does not raise in practice.
+        DecError: Does not raise in practice.
     """
     ref top = sc.simplices()
     ref V = sc.vertices()

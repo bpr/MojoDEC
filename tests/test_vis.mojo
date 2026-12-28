@@ -7,6 +7,7 @@ from std.testing import (
 )
 
 
+from mojodec.core.errors import DecError
 from mojodec.core.iarray import IntArray
 from mojodec.core.utils import int_array_from_string
 from mojodec.core.mesh import RegularCubeMesh
@@ -53,7 +54,7 @@ def test_simplex_quivers() raises:
 
 def test_simplex_quivers_bad_length() raises:
     var sc = unit_triangle()
-    with assert_raises():
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = simplex_quivers(sc, real_vector(2))
 
 
@@ -95,7 +96,7 @@ def test_draw() raises:
 def test_draw_rejects_3d() raises:
     var V = real_array_from_string("[[0,0,0],[1,0,0],[0,1,0]]")
     var S = int_array_from_string("[[0,1,2]]")
-    with assert_raises(contains="2D points"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = triplot(V, S)
 
 

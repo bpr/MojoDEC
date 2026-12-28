@@ -7,6 +7,7 @@ from std.testing import (
 )
 
 
+from mojodec.core.errors import DecError
 from mojodec.core.iarray import IntArray
 from mojodec.core.utils import int_array_from_string
 from mojodec.core.simplex import Simplex
@@ -102,26 +103,26 @@ def test_kinds_must_match() raises:
     )
     var p0 = sc.get_cochain(0)  # 4 vertices
     var d0 = sc.get_cochain(0, .DUAL)  # 2 triangles
-    with assert_raises(contains="primal/dual"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = p0 + d0
-    with assert_raises(contains="primal/dual"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = d0 - p0
     # the same size (5 edges each way) is still a different kind
-    with assert_raises(contains="primal/dual"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = sc.get_cochain(1) + sc.get_cochain(1, .DUAL)
-    with assert_raises(contains="primal/dual"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         p0.overwrite(Subset.full(sc, 0), d0)
-    with assert_raises(contains="primal/dual"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = sc.get_cochain_basis(1) + sc.get_cochain_basis(1, .DUAL)
     # a dual 0-cochain is indexed by triangles, a primal one by vertices
     d0[Simplex([0, 1, 3])] = 2.0
     assert_equal(d0[0], 2.0)
     assert_equal(d0[Simplex([0, 1, 3])], 2.0)
-    with assert_raises(contains="expected a 2-simplex"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = d0[Simplex([0])]
-    with assert_raises(contains="expected a 0-simplex"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         p0[Simplex([0, 1])] = 1.0
-    with assert_raises(contains="expected a 0-simplex"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = p0[Simplex([0, 1, 3])]
 
 
@@ -193,11 +194,11 @@ def test_zero_dual_volumes_raise() raises:
     var w = sc.get_cochain(2)
     w[0] = 1.0
     # delta on 2-cochains needs star_inv on edges
-    with assert_raises(contains="has zero volume"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .geometry):
         _ = delta(w)
-    with assert_raises(contains="has zero volume"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .geometry):
         _ = star(star(df))
-    with assert_raises(contains="has zero volume"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .geometry):
         sc[1].require_finite_star_inv()
     # the 0-form Laplacian needs it only on vertices, which are fine
     _ = delta(df)
@@ -226,13 +227,13 @@ def test_values_are_counted_where_used() raises:
         int_array_from_string("[[0,1,3],[1,2,3]]"),
     )
     var short = Cochain(sc, 1, .PRIMAL, RealArray.zeros(2))
-    with assert_raises(contains="2 values for a primal 1-cochain"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = short[Simplex([2, 3])]
-    with assert_raises(contains="with 5 such cells"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         short[Simplex([2, 3])] = 1.0
     # a dual 2-cochain has a value per vertex
     var dual = Cochain(sc, 2, .DUAL, RealArray.zeros(3))
-    with assert_raises(contains="with 4 such cells"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = dual[Simplex([3])]
 
 

@@ -96,11 +96,17 @@ Bazel.
   names like these stay: the rule is mostly for internal code, and names
   that match an external API may be excepted. Existing internal ones are
   not renamed either unless the user asks.
-- **The library raises plain `Error`.** No API declares a typed error
-  yet. Keep existing APIs as they are, and ask the user before
-  introducing a typed error. The typed `assert_raises` overloads can't
-  match `Error`, so tests of these APIs keep using
-  `assert_raises(contains=...)` with the message.
+- **The library raises `DecError`** (`mojodec/core/errors.mojo`), private
+  functions too: `raise DecError(.shape, message)`. molina's
+  `LinalgError` and `IOError` convert to it by themselves, keeping what went
+  wrong; Python's errors become `.external` where they enter. An
+  `apply_into` is molina's, so it is `raises LinalgError`. Functions the
+  caller passes in (`omega`, an integrand) are plain `raises`, and what they
+  raise is reported as `.external`.
+  Tests check the kind:
+  `assert_raises(check=lambda (e: DecError): e.kind == .shape)`. A helper
+  called inside that block must be `raises DecError` as well, or the
+  block raises plain `Error` and the check never sees the error.
 - **Python interop.** `mojodec/vis/` and the example drivers call
   matplotlib; load the `mojo-python-interop` skill there.
 - Run `pixi run format` and `pixi run test` before calling a change

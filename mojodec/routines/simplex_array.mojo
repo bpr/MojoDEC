@@ -11,6 +11,7 @@ Largely inspired by `pydec.dec.simplex_array`. A simplex array is an
 
 from molina.parallel import num_chunks, parallel_ranges
 from molina.sparse import CSRMatrix
+from mojodec.core.errors import DecError
 from mojodec.core.utils import (
     IntArray,
     _bounds,
@@ -25,7 +26,9 @@ from mojodec.core.utils import (
 )
 
 
-def simplex_array_searchsorted(s: IntArray, v: IntArray) raises -> IntArray:
+def simplex_array_searchsorted(
+    s: IntArray, v: IntArray
+) raises DecError -> IntArray:
     """Row indices in `s` of the simplices stored in the rows of `v`.
 
     The rows of `s` must be in lexicographic order; each lookup is a
@@ -43,13 +46,17 @@ def simplex_array_searchsorted(s: IntArray, v: IntArray) raises -> IntArray:
         For each row of `v`, the index of the equal row of `s`.
 
     Raises:
-        Error: If either array is not 2-D, their column counts differ, or a row
-            of `v` does not occur in `s`.
+        DecError: If either array is not 2-D, their column counts differ, or a
+            row of `v` does not occur in `s`.
     """
     if s.ndim != 2 or v.ndim != 2:
-        raise Error("simplex_array_searchsorted: expected rank 2 arrays")
+        raise DecError(
+            .shape, "simplex_array_searchsorted: expected rank 2 arrays"
+        )
     if cols_of(s) != cols_of(v):
-        raise Error("simplex_array_searchsorted: number of columns must agree")
+        raise DecError(
+            .shape, "simplex_array_searchsorted: number of columns must agree"
+        )
     var ns = rows_of(s)
     var nv = rows_of(v)
     var c = cols_of(s)
@@ -81,7 +88,9 @@ def simplex_array_searchsorted(s: IntArray, v: IntArray) raises -> IntArray:
             # implies that `c > 0`.
             var f = Int(v.unsafe_get(i * c))
             if f < 0 or f > last:
-                raise Error("simplex_array_searchsorted: simplex not found")
+                raise DecError(
+                    .index, "simplex_array_searchsorted: simplex not found"
+                )
             # SAFETY: `0 <= f <= last` was just checked, and `start` has
             # `last + 2` entries.
             lo = start.unsafe_get(f)
@@ -94,13 +103,15 @@ def simplex_array_searchsorted(s: IntArray, v: IntArray) raises -> IntArray:
             else:
                 hi = mid
         if lo >= end or compare_rows(s, lo, v, i) != 0:
-            raise Error("simplex_array_searchsorted: simplex not found")
+            raise DecError(
+                .index, "simplex_array_searchsorted: simplex not found"
+            )
         # SAFETY: `out` has one entry per row of `v`.
         out.unsafe_set(i, Scalar[.int](lo))
     return out^
 
 
-def simplex_array_parity(s: IntArray) raises -> IntArray:
+def simplex_array_parity(s: IntArray) raises DecError -> IntArray:
     """Parity of each row of `s` relative to its sorted order (0 or 1).
 
     Args:
@@ -111,7 +122,7 @@ def simplex_array_parity(s: IntArray) raises -> IntArray:
         permutation, 1 where it takes an odd one.
 
     Raises:
-        Error: Does not raise in practice.
+        DecError: Does not raise in practice.
     """
     var M = rows_of(s)
     var N = cols_of(s)
@@ -190,7 +201,9 @@ struct FacesAndBoundary(Copyable, Movable):
         self.boundary = boundary^
         self.coboundary = coboundary^
 
-    def __init__(out self, var faces: IntArray, var boundary: CSRMatrix) raises:
+    def __init__(
+        out self, var faces: IntArray, var boundary: CSRMatrix
+    ) raises DecError:
         """A result from the faces and the boundary operator; the
         coboundary is its transpose.
 
@@ -199,7 +212,7 @@ struct FacesAndBoundary(Copyable, Movable):
             boundary: The boundary operator.
 
         Raises:
-            Error: Does not raise in practice.
+            DecError: Does not raise in practice.
         """
         self.coboundary = boundary.transpose()
         self.faces = faces^
@@ -208,7 +221,7 @@ struct FacesAndBoundary(Copyable, Movable):
 
 def simplex_array_boundary(
     s: IntArray, parity: IntArray
-) raises -> FacesAndBoundary:
+) raises DecError -> FacesAndBoundary:
     """Boundary faces and boundary operator of an array of sorted simplices.
 
     `s` must have sorted rows; `parity` gives each simplex's orientation
@@ -228,14 +241,17 @@ def simplex_array_boundary(
         `num_faces x N` boundary matrix.
 
     Raises:
-        Error: If a row of `s` is not strictly increasing (unsorted, or with a
-            repeated vertex), or `parity` does not have one entry per row.
+        DecError: If a row of `s` is not strictly increasing (unsorted, or with
+            a repeated vertex), or `parity` does not have one entry per row.
     """
     _require_increasing_rows(s)
     if parity.size != rows_of(s):
-        raise Error(
-            t"simplex_array_boundary: {parity.size} parities for {rows_of(s)}"
-            t" simplices"
+        raise DecError(
+            .shape,
+            (
+                t"simplex_array_boundary: {parity.size} parities for"
+                t" {rows_of(s)} simplices"
+            ),
         )
     # From a few thousand simplices with vertex ids in a narrow range, as a
     # complex's levels have, the faces are sorted by buckets, in parallel;
@@ -252,7 +268,7 @@ comptime _BUCKETS_FROM = 16384
 `simplex_array_boundary` sorts by buckets."""
 
 
-def _require_increasing_rows(s: IntArray) raises:
+def _require_increasing_rows(s: IntArray) raises DecError:
     """Raise unless every row of `s` is strictly increasing.
 
     `_boundary_by_buckets` relies on it: each chunk counts occurrences only
@@ -293,15 +309,19 @@ def _require_increasing_rows(s: IntArray) raises:
                 if j > 0:
                     row += ", "
                 row += String(Int(s.unsafe_get(r * K + j)))
-            raise Error(
-                t"simplex_array_boundary: simplex {r} {row}] is not strictly"
-                t" increasing (rows must be sorted, with distinct vertices)"
+            raise DecError(
+                .value,
+                (
+                    t"simplex_array_boundary: simplex {r} {row}] is not"
+                    t" strictly increasing (rows must be sorted, with distinct"
+                    t" vertices)"
+                ),
             )
 
 
 def _boundary_by_lexsort(
     s: IntArray, parity: IntArray
-) raises -> FacesAndBoundary:
+) raises DecError -> FacesAndBoundary:
     """`simplex_array_boundary` by one lexicographic sort of every face."""
     var num_simplices = rows_of(s)
     var faces_per_simplex = cols_of(s)
@@ -730,7 +750,7 @@ comptime _NEW_FACE = 1 << 62
 
 def _boundary_by_buckets(
     s: IntArray, parity: IntArray, V: Int, pack: Bool = True
-) raises -> FacesAndBoundary:
+) raises DecError -> FacesAndBoundary:
     """`simplex_array_boundary` with the faces sorted by buckets, in parallel.
 
     Occurrence `e = (r << sh) | i` is the face of simplex `r` without its
@@ -1228,19 +1248,22 @@ def _element_signs(
 
 def _require_pseudomanifold(
     faces: IntArray, boundary: CSRMatrix, who: String
-) raises:
+) raises DecError:
     for f in range(boundary.nrows):
         var count = boundary.indptr[f + 1] - boundary.indptr[f]
         if count > 2:
-            raise Error(
-                t"{who}: not a pseudomanifold: the face {_row_string(faces, f)}"
-                t" is shared by {count} elements"
+            raise DecError(
+                .topology,
+                (
+                    t"{who}: not a pseudomanifold: the face"
+                    t" {_row_string(faces, f)} is shared by {count} elements"
+                ),
             )
 
 
 def require_coherent_orientation(
     faces: IntArray, boundary: CSRMatrix, coboundary: CSRMatrix, who: String
-) raises:
+) raises DecError:
     """Raise unless the elements form a coherently oriented pseudomanifold.
 
     Args:
@@ -1251,7 +1274,7 @@ def require_coherent_orientation(
         who: The caller, named in the error message.
 
     Raises:
-        Error: If a face is shared by three or more elements, or two elements
+        DecError: If a face is shared by three or more elements, or two elements
             induce the same orientation on their shared face (the message says
             whether the mesh is orientable at all).
     """
@@ -1296,19 +1319,27 @@ def require_coherent_orientation(
         var t = boundary.indices[lo]
         var u = boundary.indices[lo + 1]
         if not _element_signs(boundary, coboundary):
-            raise Error(
-                t"{who}: the mesh is not orientable (elements {t} and {u}"
-                t" induce the same orientation on their face"
-                t" {_row_string(faces, f)})"
+            raise DecError(
+                .topology,
+                (
+                    t"{who}: the mesh is not orientable (elements {t} and {u}"
+                    t" induce the same orientation on their face"
+                    t" {_row_string(faces, f)})"
+                ),
             )
-        raise Error(
-            t"{who}: elements {t} and {u} induce the same orientation on their"
-            t" face {_row_string(faces, f)}; orient_coherently(mesh) reorients"
-            t" the elements"
+        raise DecError(
+            .topology,
+            (
+                t"{who}: elements {t} and {u} induce the same orientation on"
+                t" their face {_row_string(faces, f)}; orient_coherently(mesh)"
+                t" reorients the elements"
+            ),
         )
 
 
-def coherent_orientation(elements: IntArray) raises -> Optional[List[Int]]:
+def coherent_orientation(
+    elements: IntArray,
+) raises DecError -> Optional[List[Int]]:
     """Signs that make a mesh's elements coherently oriented.
 
     Coherent means two elements sharing an (n-1)-face induce opposite
@@ -1331,7 +1362,7 @@ def coherent_orientation(elements: IntArray) raises -> Optional[List[Int]]:
         All ones for points (n = 0).
 
     Raises:
-        Error: If an element repeats a vertex, two elements have the same
+        DecError: If an element repeats a vertex, two elements have the same
             vertices, or a face is shared by three or more elements.
     """
     var N = rows_of(elements)

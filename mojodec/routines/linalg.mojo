@@ -53,6 +53,7 @@ from std.memory import ArcPointer
 
 from molina.diagonal import DiagonalOperator
 from molina.operator import Identity, LinearOperator, Preconditioner
+from mojodec.core.errors import DecError
 from mojodec.core.simplicial_complex import SimplicialComplex
 from molina.sparse import CSRMatrix
 from mojodec.core.typed import DiagonalOp, MatrixOp, TypedCochain, TypedSubset
@@ -99,7 +100,7 @@ def cg[
     x0: Optional[RealArray] = None,
     nullspace: Optional[NullSpace] = None,
     ritz: Bool = False,
-) raises -> SolveResult[RealArray]:
+) raises DecError -> SolveResult[RealArray]:
     """Conjugate gradients for `A x = b`: `molina.linalg.cg`, which
     documents it.
 
@@ -120,7 +121,7 @@ def cg[
         The solution with why the iteration stopped.
 
     Raises:
-        Error: As `molina.linalg.cg`.
+        DecError: As `molina.linalg.cg`.
     """
     return molina_linalg.cg(
         A,
@@ -147,7 +148,7 @@ def cg[
     x0: Optional[RealArray] = None,
     nullspace: Optional[NullSpace] = None,
     ritz: Bool = False,
-) raises -> SolveResult[RealArray]:
+) raises DecError -> SolveResult[RealArray]:
     """Preconditioned conjugate gradients: `molina.linalg.cg`, which
     documents it.
 
@@ -170,7 +171,7 @@ def cg[
         The solution with why the iteration stopped.
 
     Raises:
-        Error: As `molina.linalg.cg`.
+        DecError: As `molina.linalg.cg`.
     """
     return molina_linalg.cg(
         A,
@@ -197,7 +198,7 @@ def minres[
     x0: Optional[RealArray] = None,
     nullspace: Optional[NullSpace] = None,
     ritz: Bool = False,
-) raises -> SolveResult[RealArray]:
+) raises DecError -> SolveResult[RealArray]:
     """MINRES for symmetric `A x = b`: `molina.linalg.minres`, which
     documents it.
 
@@ -218,7 +219,7 @@ def minres[
         The solution with why the iteration stopped.
 
     Raises:
-        Error: As `molina.linalg.minres`.
+        DecError: As `molina.linalg.minres`.
     """
     return molina_linalg.minres(
         A,
@@ -245,7 +246,7 @@ def minres[
     x0: Optional[RealArray] = None,
     nullspace: Optional[NullSpace] = None,
     ritz: Bool = False,
-) raises -> SolveResult[RealArray]:
+) raises DecError -> SolveResult[RealArray]:
     """Preconditioned MINRES: `molina.linalg.minres`, which documents it.
 
     Parameters:
@@ -267,7 +268,7 @@ def minres[
         The solution with why the iteration stopped.
 
     Raises:
-        Error: As `molina.linalg.minres`.
+        DecError: As `molina.linalg.minres`.
     """
     return molina_linalg.minres(
         A,
@@ -282,7 +283,7 @@ def minres[
     )
 
 
-def jacobi(A: CSRMatrix) raises -> DiagonalOperator:
+def jacobi(A: CSRMatrix) raises DecError -> DiagonalOperator:
     """The Jacobi preconditioner of `A`: `molina.linalg.jacobi`, which
     documents it.
 
@@ -293,7 +294,7 @@ def jacobi(A: CSRMatrix) raises -> DiagonalOperator:
         The inverse of `A`'s diagonal.
 
     Raises:
-        Error: As `molina.linalg.jacobi`.
+        DecError: As `molina.linalg.jacobi`.
     """
     return molina_linalg.jacobi(A)
 
@@ -304,7 +305,7 @@ def lsqr(
     atol: Float64 = 1e-8,
     btol: Float64 = 1e-8,
     iter_lim: Optional[Int] = None,
-) raises -> SolveResult[RealArray]:
+) raises DecError -> SolveResult[RealArray]:
     """LSQR for `min ||A x - b||`: `molina.linalg.lsqr`, which documents it.
 
     Args:
@@ -318,7 +319,7 @@ def lsqr(
         The least-squares solution with why the iteration stopped.
 
     Raises:
-        Error: As `molina.linalg.lsqr`.
+        DecError: As `molina.linalg.lsqr`.
     """
     return molina_linalg.lsqr(A, b, atol, btol, iter_lim)
 
@@ -328,7 +329,7 @@ def spsolve(
     b: RealArray,
     *,
     method: DirectMethod = DirectMethod.dense_lu,
-) raises -> RealArray:
+) raises DecError -> RealArray:
     """A direct solve of `A x = b`: `molina.linalg.spsolve`, which documents
     it.
 
@@ -341,12 +342,12 @@ def spsolve(
         The solution.
 
     Raises:
-        Error: As `molina.linalg.spsolve`.
+        DecError: As `molina.linalg.spsolve`.
     """
     return molina_linalg.spsolve(A, b, method=method)
 
 
-def eigh_generalized(K: RealArray, M: RealArray) raises -> EighResult:
+def eigh_generalized(K: RealArray, M: RealArray) raises DecError -> EighResult:
     """All eigenpairs of `K x = lambda M x`, dense:
     `molina.linalg.eigh_generalized`, which documents it.
 
@@ -358,12 +359,14 @@ def eigh_generalized(K: RealArray, M: RealArray) raises -> EighResult:
         The eigenvalues ascending, and `M`-orthonormal eigenvectors.
 
     Raises:
-        Error: As `molina.linalg.eigh_generalized`.
+        DecError: As `molina.linalg.eigh_generalized`.
     """
     return molina_linalg.eigh_generalized(K, M)
 
 
-def eigh_generalized(K: RealArray, M: DiagonalOperator) raises -> EighResult:
+def eigh_generalized(
+    K: RealArray, M: DiagonalOperator
+) raises DecError -> EighResult:
     """All eigenpairs of `K x = lambda M x` with a diagonal `M`:
     `molina.linalg.eigh_generalized`, which documents it.
 
@@ -375,7 +378,7 @@ def eigh_generalized(K: RealArray, M: DiagonalOperator) raises -> EighResult:
         The eigenvalues ascending, and `M`-orthonormal eigenvectors.
 
     Raises:
-        Error: As `molina.linalg.eigh_generalized`.
+        DecError: As `molina.linalg.eigh_generalized`.
     """
     return molina_linalg.eigh_generalized(K, M)
 
@@ -409,7 +412,7 @@ struct TypedEighResult[n: Int, k: Int, primal: Bool](Movable, Sized):
 
     def __init__(
         out self, var eig: EighResult, complex: SimplicialComplex
-    ) raises:
+    ) raises DecError:
         """Type an untyped result, taking its arrays.
 
         Args:
@@ -417,7 +420,7 @@ struct TypedEighResult[n: Int, k: Int, primal: Bool](Movable, Sized):
             complex: The complex the eigenvectors live on.
 
         Raises:
-            Error: Only if allocating an empty array fails.
+            DecError: Only if allocating an empty array fails.
         """
         self.values = real_vector(0)
         self.vectors = real_vector(0)
@@ -433,7 +436,9 @@ struct TypedEighResult[n: Int, k: Int, primal: Bool](Movable, Sized):
         """
         return self.values.size
 
-    def mode(self, i: Int) raises -> TypedCochain[Self.n, Self.k, Self.primal]:
+    def mode(
+        self, i: Int
+    ) raises DecError -> TypedCochain[Self.n, Self.k, Self.primal]:
         """The `i`-th eigenvector, a copy of column `i` of `vectors`.
 
         Args:
@@ -443,11 +448,11 @@ struct TypedEighResult[n: Int, k: Int, primal: Bool](Movable, Sized):
             The k-cochain of `values[i]`.
 
         Raises:
-            Error: If `i` is out of range.
+            DecError: If `i` is out of range.
         """
         var m = self.values.size
         if i < 0 or i >= m:
-            raise Error("TypedEighResult.mode: index out of range")
+            raise DecError(.index, "TypedEighResult.mode: index out of range")
         var rows = self.vectors.size // m  # n x m: all pairs, or a few
         var v = real_vector(rows)
         # SAFETY: `vectors` is `rows x m`, and `i < m` is checked above.
@@ -461,7 +466,7 @@ struct TypedEighResult[n: Int, k: Int, primal: Bool](Movable, Sized):
         self,
         K: MatrixOp[Self.n, Self.k, Self.primal, out_k, out_primal],
         M: MatrixOp[Self.n, Self.k, Self.primal, out_k, out_primal],
-    ) raises -> RealArray:
+    ) raises DecError -> RealArray:
         """The backward error of each eigenpair, with a sparse mass matrix;
         see `EighResult.residuals`.
 
@@ -477,8 +482,8 @@ struct TypedEighResult[n: Int, k: Int, primal: Bool](Movable, Sized):
             One backward error per eigenpair.
 
         Raises:
-            Error: If `K` or `M` is on another complex than the eigenvectors, or
-                not square of the right size.
+            DecError: If `K` or `M` is on another complex than the eigenvectors,
+                or not square of the right size.
         """
         _typed_complex(K.complex, self.complex, "residuals")
         _typed_complex(M.complex, self.complex, "residuals")
@@ -490,7 +495,7 @@ struct TypedEighResult[n: Int, k: Int, primal: Bool](Movable, Sized):
         self,
         K: MatrixOp[Self.n, Self.k, Self.primal, out_k, out_primal],
         M: DiagonalOp[Self.n, Self.k, Self.primal, out_k, out_primal],
-    ) raises -> RealArray:
+    ) raises DecError -> RealArray:
         """The backward error of each eigenpair, with a diagonal mass
         matrix such as a Hodge star; see `EighResult.residuals`.
 
@@ -511,8 +516,8 @@ struct TypedEighResult[n: Int, k: Int, primal: Bool](Movable, Sized):
             One backward error per eigenpair.
 
         Raises:
-            Error: If `K` or `M` is on another complex than the eigenvectors, or
-                not square of the right size.
+            DecError: If `K` or `M` is on another complex than the eigenvectors,
+                or not square of the right size.
         """
         _typed_complex(K.complex, self.complex, "residuals")
         _typed_complex(M.complex, self.complex, "residuals")
@@ -521,11 +526,13 @@ struct TypedEighResult[n: Int, k: Int, primal: Bool](Movable, Sized):
 
 def _typed_complex(
     op: Optional[SimplicialComplex], b: SimplicialComplex, caller: String
-) raises:
+) raises DecError:
     """Raise unless an operator built on a complex is applied on it."""
     if case .some(complex) = op:
         if not complex.is_same(b):
-            raise Error(t"{caller}: operands on different complexes")
+            raise DecError(
+                .mismatch, t"{caller}: operands on different complexes"
+            )
 
 
 def _typed_result[
@@ -562,7 +569,7 @@ def cg[
     x0: Optional[TypedCochain[n, in_k, in_primal]] = None,
     nullspace: Optional[NullSpace] = None,
     ritz: Bool = False,
-) raises -> SolveResult[TypedCochain[n, in_k, in_primal]]:
+) raises DecError -> SolveResult[TypedCochain[n, in_k, in_primal]]:
     """Conjugate gradients for `A x = b` on cochains; see the untyped overload.
 
     Parameters:
@@ -587,14 +594,14 @@ def cg[
         The solution, of `A`'s input kind, with why the iteration stopped.
 
     Raises:
-        Error: If `A` and `b` are on different complexes, or as the untyped
+        DecError: If `A` and `b` are on different complexes, or as the untyped
             `cg`.
     """
     _typed_complex(A.complex, b.complex, "cg")
     var guess: Optional[RealArray] = None
     if case .some(ref start) = x0:
         if not start.complex.is_same(b.complex):
-            raise Error("cg: x0 is on a different complex")
+            raise DecError(.mismatch, "cg: x0 is on a different complex")
         guess = start.v.copy()
     return _typed_result[n, in_k, in_primal](
         cg(
@@ -624,7 +631,7 @@ def cg[
     x0: Optional[TypedCochain[n, in_k, in_primal]] = None,
     nullspace: Optional[NullSpace] = None,
     ritz: Bool = False,
-) raises -> SolveResult[TypedCochain[n, in_k, in_primal]]:
+) raises DecError -> SolveResult[TypedCochain[n, in_k, in_primal]]:
     """Preconditioned conjugate gradients on cochains; see the untyped
     overload.
 
@@ -655,7 +662,7 @@ def cg[
         The solution, of `A`'s input kind, with why the iteration stopped.
 
     Raises:
-        Error: If the operands are on different complexes, or as the untyped
+        DecError: If the operands are on different complexes, or as the untyped
             `cg`.
     """
     _typed_complex(A.complex, b.complex, "cg")
@@ -663,7 +670,7 @@ def cg[
     var guess: Optional[RealArray] = None
     if case .some(ref start) = x0:
         if not start.complex.is_same(b.complex):
-            raise Error("cg: x0 is on a different complex")
+            raise DecError(.mismatch, "cg: x0 is on a different complex")
         guess = start.v.copy()
     return _typed_result[n, in_k, in_primal](
         cg(
@@ -693,7 +700,7 @@ def minres[
     x0: Optional[TypedCochain[n, in_k, in_primal]] = None,
     nullspace: Optional[NullSpace] = None,
     ritz: Bool = False,
-) raises -> SolveResult[TypedCochain[n, in_k, in_primal]]:
+) raises DecError -> SolveResult[TypedCochain[n, in_k, in_primal]]:
     """MINRES for `A x = b` on cochains; see the untyped overload.
 
     Parameters:
@@ -717,14 +724,14 @@ def minres[
         The solution, of `A`'s input kind, with why the iteration stopped.
 
     Raises:
-        Error: If `A` and `b` are on different complexes, or as the untyped
+        DecError: If `A` and `b` are on different complexes, or as the untyped
             `minres`.
     """
     _typed_complex(A.complex, b.complex, "minres")
     var guess: Optional[RealArray] = None
     if case .some(ref start) = x0:
         if not start.complex.is_same(b.complex):
-            raise Error("minres: x0 is on a different complex")
+            raise DecError(.mismatch, "minres: x0 is on a different complex")
         guess = start.v.copy()
     return _typed_result[n, in_k, in_primal](
         minres(
@@ -754,7 +761,7 @@ def minres[
     x0: Optional[TypedCochain[n, in_k, in_primal]] = None,
     nullspace: Optional[NullSpace] = None,
     ritz: Bool = False,
-) raises -> SolveResult[TypedCochain[n, in_k, in_primal]]:
+) raises DecError -> SolveResult[TypedCochain[n, in_k, in_primal]]:
     """Preconditioned MINRES on cochains; see the untyped overload.
 
     Parameters:
@@ -780,7 +787,7 @@ def minres[
         The solution, of `A`'s input kind, with why the iteration stopped.
 
     Raises:
-        Error: If the operands are on different complexes, or as the untyped
+        DecError: If the operands are on different complexes, or as the untyped
             `minres`.
     """
     _typed_complex(A.complex, b.complex, "minres")
@@ -788,7 +795,7 @@ def minres[
     var guess: Optional[RealArray] = None
     if case .some(ref start) = x0:
         if not start.complex.is_same(b.complex):
-            raise Error("minres: x0 is on a different complex")
+            raise DecError(.mismatch, "minres: x0 is on a different complex")
         guess = start.v.copy()
     return _typed_result[n, in_k, in_primal](
         minres(
@@ -822,7 +829,7 @@ def minres[
     rtol: Float64 = 1e-5,
     atol: Float64 = 0.0,
     maxiter: Optional[Int] = None,
-) raises -> SolveResult[CochainPair[n, in1_k, in1_p, in2_k, in2_p]]:
+) raises DecError -> SolveResult[CochainPair[n, in1_k, in1_p, in2_k, in2_p]]:
     """MINRES for a block system, such as the saddle-point system of a
     mixed formulation; see the untyped overload.
 
@@ -852,7 +859,7 @@ def minres[
         The unknowns, of `A`'s input kinds, with why the iteration stopped.
 
     Raises:
-        Error: If `A` and `b` are on different complexes, or as the untyped
+        DecError: If `A` and `b` are on different complexes, or as the untyped
             `minres`.
     """
     var complex = b.first.complex
@@ -871,9 +878,9 @@ def minres[
 
 def jacobi[
     n: Int, in_k: Int, in_primal: Bool, out_k: Int, out_primal: Bool
-](A: MatrixOp[n, in_k, in_primal, out_k, out_primal]) raises -> DiagonalOp[
-    n, out_k, out_primal, in_k, in_primal
-]:
+](
+    A: MatrixOp[n, in_k, in_primal, out_k, out_primal]
+) raises DecError -> DiagonalOp[n, out_k, out_primal, in_k, in_primal]:
     """The Jacobi preconditioner of a typed operator; see the untyped
     overload.
 
@@ -892,7 +899,7 @@ def jacobi[
         `diag(1 / |a_ii|)`, from `A`'s output kind to its input kind.
 
     Raises:
-        Error: As the untyped `jacobi`.
+        DecError: As the untyped `jacobi`.
     """
     return DiagonalOp[n, out_k, out_primal, in_k, in_primal](
         jacobi(A.mat), A.complex
@@ -907,7 +914,7 @@ def lsqr[
     atol: Float64 = 1e-8,
     btol: Float64 = 1e-8,
     iter_lim: Optional[Int] = None,
-) raises -> SolveResult[TypedCochain[n, in_k, in_primal]]:
+) raises DecError -> SolveResult[TypedCochain[n, in_k, in_primal]]:
     """LSQR for `A x ~= b` on cochains; see the untyped overload.
 
     For example, the least-squares potential of a 1-cochain `w` is
@@ -931,7 +938,7 @@ def lsqr[
         The minimum-norm least-squares solution, of `A`'s input kind.
 
     Raises:
-        Error: If `A` and `b` are on different complexes, or as the untyped
+        DecError: If `A` and `b` are on different complexes, or as the untyped
             `lsqr`.
     """
     _typed_complex(A.complex, b.complex, "lsqr")
@@ -947,7 +954,7 @@ def spsolve[
     b: TypedCochain[n, out_k, out_primal],
     *,
     method: DirectMethod = DirectMethod.dense_lu,
-) raises -> TypedCochain[n, in_k, in_primal]:
+) raises DecError -> TypedCochain[n, in_k, in_primal]:
     """Solve `A x = b` on cochains directly; see the untyped overload.
 
     Parameters:
@@ -966,8 +973,8 @@ def spsolve[
         The solution, of `A`'s input kind.
 
     Raises:
-        Error: If `A` and `b` are on different complexes, `A` is not square, or
-            `A` is singular.
+        DecError: If `A` and `b` are on different complexes, `A` is not square,
+            or `A` is singular.
     """
     _typed_complex(A.complex, b.complex, "spsolve")
     return TypedCochain[n, in_k, in_primal](
@@ -980,7 +987,7 @@ def eigh_generalized[
 ](
     K: MatrixOp[n, in_k, in_primal, out_k, out_primal],
     M: MatrixOp[n, in_k, in_primal, out_k, out_primal],
-) raises -> TypedEighResult[n, in_k, in_primal]:
+) raises DecError -> TypedEighResult[n, in_k, in_primal]:
     """Eigenpairs of `K x = lambda M x` with a sparse mass matrix, such as
     a Whitney inner product; see the untyped overload.
 
@@ -1004,11 +1011,13 @@ def eigh_generalized[
         input kind.
 
     Raises:
-        Error: If either operator was built without a complex, or they are on
+        DecError: If either operator was built without a complex, or they are on
             different complexes; or as the untyped `eigh_generalized`.
     """
     guard case (.some(complex), .some(_)) = (K.complex, M.complex) else:
-        raise Error("eigh_generalized: the operators carry no complex")
+        raise DecError(
+            .mismatch, "eigh_generalized: the operators carry no complex"
+        )
     _typed_complex(M.complex, complex, "eigh_generalized")
     var eig = eigh_generalized(K.mat.todense(), M.mat.todense())
     return TypedEighResult[n, in_k, in_primal](eig^, complex)
@@ -1019,7 +1028,7 @@ def eigh_generalized[
 ](
     K: MatrixOp[n, in_k, in_primal, out_k, out_primal],
     M: DiagonalOp[n, in_k, in_primal, out_k, out_primal],
-) raises -> TypedEighResult[n, in_k, in_primal]:
+) raises DecError -> TypedEighResult[n, in_k, in_primal]:
     """Eigenpairs of `K x = lambda M x` with a diagonal mass matrix, such as
     a Hodge star; see the untyped overload.
 
@@ -1044,11 +1053,13 @@ def eigh_generalized[
         input kind.
 
     Raises:
-        Error: If either operator was built without a complex, or they are on
+        DecError: If either operator was built without a complex, or they are on
             different complexes; or as the untyped `eigh_generalized`.
     """
     guard case (.some(complex), .some(_)) = (K.complex, M.complex) else:
-        raise Error("eigh_generalized: the operators carry no complex")
+        raise DecError(
+            .mismatch, "eigh_generalized: the operators carry no complex"
+        )
     _typed_complex(M.complex, complex, "eigh_generalized")
     var eig = eigh_generalized(K.mat.todense(), M.diag)
     return TypedEighResult[n, in_k, in_primal](eig^, complex)
@@ -1056,9 +1067,9 @@ def eigh_generalized[
 
 def _split[
     n: Int, k1: Int, p1: Bool, k2: Int, p2: Bool
-](x: RealArray, n1: Int, complex: SimplicialComplex) raises -> CochainPair[
-    n, k1, p1, k2, p2
-]:
+](
+    x: RealArray, n1: Int, complex: SimplicialComplex
+) raises DecError -> CochainPair[n, k1, p1, k2, p2]:
     """A stacked vector cut back into its two cochains."""
     var first = real_vector(n1)
     var second = real_vector(x.size - n1)
@@ -1089,7 +1100,7 @@ def spsolve[
     b: CochainPair[n, out1_k, out1_p, out2_k, out2_p],
     *,
     method: DirectMethod = DirectMethod.dense_lu,
-) raises -> CochainPair[n, in1_k, in1_p, in2_k, in2_p]:
+) raises DecError -> CochainPair[n, in1_k, in1_p, in2_k, in2_p]:
     """Solve the block system `A x = b` directly; see the untyped overload.
 
     Parameters:
@@ -1113,8 +1124,8 @@ def spsolve[
         The unknowns, of `A`'s input kinds.
 
     Raises:
-        Error: If `A` and `b` are on different complexes, `A` is not square, or
-            `A` is singular.
+        DecError: If `A` and `b` are on different complexes, `A` is not square,
+            or `A` is singular.
     """
     var complex = b.first.complex
     _typed_complex(A.complex, complex, "spsolve")
@@ -1140,7 +1151,7 @@ def spsolve[
     fixed_first: TypedSubset[n, in1_k, in1_p],
     fixed_second: TypedSubset[n, in2_k, in2_p],
     method: DirectMethod = DirectMethod.dense_lu,
-) raises -> CochainPair[n, in1_k, in1_p, in2_k, in2_p]:
+) raises DecError -> CochainPair[n, in1_k, in1_p, in2_k, in2_p]:
     """Solve the block system `A x = b` with some unknowns given.
 
     The unknowns on the cells of `fixed_first` and `fixed_second` take
@@ -1185,8 +1196,8 @@ def spsolve[
         The unknowns: `values` on the fixed cells, the solution elsewhere.
 
     Raises:
-        Error: If the operands are on different complexes, or the reduced system
-            is singular.
+        DecError: If the operands are on different complexes, or the reduced
+            system is singular.
     """
     comptime assert (
         out1_k == n - in1_k

@@ -44,6 +44,7 @@ from std.base64 import b64encode
 from std.math import isfinite
 from std.sys import size_of
 
+from mojodec.core.errors import DecError
 from mojodec.core.regular_cube_complex import RegularCubeComplex
 from mojodec.core.utils import IntArray, RealArray, cols_of, int_array, rows_of
 from mojodec.routines.cube_array import cube_array_search
@@ -123,7 +124,7 @@ def write_vtu(
     point_data: List[VTKField] = [],
     cell_data: List[VTKField] = [],
     format: VTKFormat = .ASCII,
-) raises:
+) raises DecError:
     """Write a simplicial mesh, with optional data, as a VTK `.vtu` file.
 
     `vertices` is `num_vertices x E` with `E <= 3`. Each row of `cells`
@@ -139,22 +140,25 @@ def write_vtu(
         format: `ASCII`, `BINARY` (base64), or `APPENDED` (raw bytes).
 
     Raises:
-        Error: If `cells` is not 2-D, has more than 4 columns, or uses a vertex
-            index out of range; `vertices` is not 2-D with at most 3 columns; a
-            field has more than 3 columns or the wrong number of rows; a value
-            is NaN or infinite in `ASCII`; or the file cannot be written.
+        DecError: If `cells` is not 2-D, has more than 4 columns, or uses a
+            vertex index out of range; `vertices` is not 2-D with at most 3
+            columns; a field has more than 3 columns or the wrong number of
+            rows; a value is NaN or infinite in `ASCII`; or the file cannot be
+            written.
     """
     if cells.ndim != 2:
-        raise Error("write_vtu: cells must be a 2-D array")
+        raise DecError(.shape, "write_vtu: cells must be a 2-D array")
     var n = cols_of(cells)
     if n < 1 or n > 4:
-        raise Error("write_vtu: cells must be k-simplices with 0 <= k <= 3")
+        raise DecError(
+            .shape, "write_vtu: cells must be k-simplices with 0 <= k <= 3"
+        )
     var connectivity = List[Int](capacity=cells.size)
     # SAFETY: `i` is below `cells.size`.
     for i in range(cells.size):
         var v = Int(cells.unsafe_get(i))
         if v < 0 or v >= rows_of(vertices):
-            raise Error("write_vtu: cell vertex index out of range")
+            raise DecError(.index, "write_vtu: cell vertex index out of range")
         connectivity.append(v)
     var simplex_types: List[Int] = [_VERTEX, _LINE, _TRIANGLE, _TETRA]
     _write(
@@ -176,7 +180,7 @@ def write_vtu_cubes(
     point_data: List[VTKField] = [],
     cell_data: List[VTKField] = [],
     format: VTKFormat = .ASCII,
-) raises:
+) raises DecError:
     """Write the k-cubes of a regular cube complex as a VTK `.vtu` file.
 
     The points are the complex's vertices (`cmplx.vertices`, in the order of
@@ -193,14 +197,16 @@ def write_vtu_cubes(
         format: `ASCII`, `BINARY` (base64), or `APPENDED` (raw bytes).
 
     Raises:
-        Error: If `k` is out of range; the complex has dimension above 3 (its
+        DecError: If `k` is out of range; the complex has dimension above 3 (its
             vertices have too many coordinates); a field has more than 3 columns
             or the wrong number of rows; a value is NaN or infinite in `ASCII`;
             or the file cannot be written.
     """
     var N = cmplx.complex_dimension()
     if k < 0 or k > min(N, 3):
-        raise Error("write_vtu_cubes: need 0 <= k <= min(dimension, 3)")
+        raise DecError(
+            .value, "write_vtu_cubes: need 0 <= k <= min(dimension, 3)"
+        )
     ref cubes = cmplx[k].cube_array
     var num_cubes = rows_of(cubes)
     var corners = 1 << k
@@ -255,9 +261,9 @@ def _write(
     point_data: List[VTKField],
     cell_data: List[VTKField],
     format: VTKFormat,
-) raises:
+) raises DecError:
     if vertices.ndim != 2 or cols_of(vertices) > 3:
-        raise Error("write_vtu: vertices must be N x E with E <= 3")
+        raise DecError(.shape, "write_vtu: vertices must be N x E with E <= 3")
     var num_points = rows_of(vertices)
     var num_cells = len(connectivity) // verts_per_cell
     var enc = _Encoder(format)
@@ -309,7 +315,9 @@ struct _Encoder(Movable):
         self.format = format
         self.appended = List[Byte]()
 
-    def reals(mut self, name: String, values: RealArray, padded: Bool) raises:
+    def reals(
+        mut self, name: String, values: RealArray, padded: Bool
+    ) raises DecError:
         """Scalars, or rows padded to 3 components if `padded`."""
         var rows = rows_of(values)
         var cols = 1 if values.ndim == 1 else cols_of(values)
@@ -326,9 +334,13 @@ struct _Encoder(Movable):
                 if self.format == VTKFormat.ASCII:
                     if not isfinite(x):
                         var what = "field " + name if name else "a point"
-                        raise Error(
-                            t"write_vtu: {what} holds {x}, which VTK cannot"
-                            t" read as ASCII; use format=.BINARY or .APPENDED"
+                        raise DecError(
+                            .value,
+                            (
+                                t"write_vtu: {what} holds {x}, which VTK cannot"
+                                t" read as ASCII; use format=.BINARY or"
+                                t" .APPENDED"
+                            ),
                         )
                     write_float(self.xml, x)
                     self.xml.write("\n" if c == components - 1 else " ")
@@ -338,7 +350,7 @@ struct _Encoder(Movable):
 
     def ints[
         dtype: DType
-    ](mut self, name: String, values: List[Int], per_line: Int) raises:
+    ](mut self, name: String, values: List[Int], per_line: Int) raises DecError:
         """Integers as `dtype`, `per_line` to a line in ASCII."""
         comptime size = size_of[dtype]()
         self._open(_vtk_type[dtype](), name, 1)
@@ -381,21 +393,27 @@ struct _Encoder(Movable):
 
 def _write_fields(
     mut enc: _Encoder, tag: String, fields: List[VTKField], count: Int
-) raises:
+) raises DecError:
     if len(fields) == 0:
         return
     enc.xml += "<" + tag + ">\n"
     for ref field in fields:
         ref v = field.values
         if v.ndim > 2 or (v.ndim == 2 and cols_of(v) > 3):
-            raise Error(
-                t"write_vtu: field '{field.name}' must be a vector or have at"
-                t" most 3 columns"
+            raise DecError(
+                .shape,
+                (
+                    t"write_vtu: field '{field.name}' must be a vector or have"
+                    t" at most 3 columns"
+                ),
             )
         if rows_of(v) != count:
-            raise Error(
-                t"write_vtu: field '{field.name}' has {rows_of(v)} rows,"
-                t" expected {count}"
+            raise DecError(
+                .shape,
+                (
+                    t"write_vtu: field '{field.name}' has {rows_of(v)} rows,"
+                    t" expected {count}"
+                ),
             )
         enc.reals(field.name, v, padded=v.ndim == 2 and cols_of(v) > 1)
     enc.xml += "</" + tag + ">\n"

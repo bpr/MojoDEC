@@ -7,6 +7,7 @@ from std.testing import (
 )
 
 
+from mojodec.core.errors import DecError
 from mojodec.core.utils import random_real_vector
 from mojodec.core.cochain import Cochain, d
 from mojodec.core.simplicial_complex import SimplicialComplex
@@ -17,7 +18,7 @@ from mojodec.routines.mesh_generation import simplicial_grid_2d
 from mojodec.routines.wedge import wedge
 
 
-def grid() raises -> SimplicialComplex:
+def grid() raises DecError -> SimplicialComplex:
     """A 3x3 grid with one vertex moved, so the triangles are not all alike."""
     var vt = simplicial_grid_2d(3)
     var V = vt.vertices.copy()
@@ -34,7 +35,7 @@ def tets() raises -> SimplicialComplex:
 
 def random_cochain(
     sc: SimplicialComplex, k: Int, random_seed: Int
-) raises -> Cochain:
+) raises DecError -> Cochain:
     seed(random_seed)
     var c = sc.get_cochain(k)
     c.v = random_real_vector(c.v.size)
@@ -142,16 +143,16 @@ def test_errors() raises:
     var sc = grid()
     var a = random_cochain(sc, 2, 1)
     var b = random_cochain(sc, 1, 2)
-    with assert_raises(contains="exceed"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = wedge(a, b)
-    with assert_raises(contains="primal"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = wedge(sc.get_cochain(1, .DUAL), b)
-    with assert_raises(contains="different complexes"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = wedge(b, random_cochain(grid(), 0, 3))
     var short = Cochain(sc, 1, .PRIMAL, random_real_vector(2))
-    with assert_raises(contains="2 values"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = wedge(short, b)
-    with assert_raises(contains="2 values"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = wedge(b, short)
 
 

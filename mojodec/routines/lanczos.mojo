@@ -12,6 +12,7 @@ Mojo does not merge overloads of one name imported from two modules.
 """
 
 from molina.diagonal import DiagonalOperator
+from mojodec.core.errors import DecError
 from mojodec.core.simplicial_complex import SimplicialComplex
 from molina.sparse import CSRMatrix
 from mojodec.core.typed import MatrixOp
@@ -29,7 +30,7 @@ def eigsh(
     tol: Float64 = 1e-12,
     ncv: Optional[Int] = None,
     max_restarts: Int = 300,
-) raises -> EighResult:
+) raises DecError -> EighResult:
     """The `nev` eigenpairs of `K x = lambda M x` nearest `sigma`:
     `molina.lanczos.eigsh`, which documents it.
 
@@ -46,7 +47,7 @@ def eigsh(
         The eigenvalues ascending and the eigenvectors as columns.
 
     Raises:
-        Error: As `molina.lanczos.eigsh`.
+        DecError: As `molina.lanczos.eigsh`.
     """
     return molina_lanczos.eigsh(
         K, M, nev, sigma=sigma, tol=tol, ncv=ncv, max_restarts=max_restarts
@@ -63,7 +64,7 @@ def eigsh(
     tol: Float64 = 1e-12,
     ncv: Optional[Int] = None,
     max_restarts: Int = 300,
-) raises -> EighResult:
+) raises DecError -> EighResult:
     """`eigsh` with eigenvectors `M`-orthogonal to `range(deflate)`:
     `molina.lanczos.eigsh`, which documents it.
 
@@ -81,7 +82,7 @@ def eigsh(
         The eigenvalues ascending and the eigenvectors as columns.
 
     Raises:
-        Error: As `molina.lanczos.eigsh`.
+        DecError: As `molina.lanczos.eigsh`.
     """
     return molina_lanczos.eigsh(
         K,
@@ -104,7 +105,7 @@ def eigsh(
     tol: Float64 = 1e-12,
     ncv: Optional[Int] = None,
     max_restarts: Int = 300,
-) raises -> EighResult:
+) raises DecError -> EighResult:
     """`eigsh` with a diagonal mass matrix: `molina.lanczos.eigsh`, which
     documents it.
 
@@ -121,7 +122,7 @@ def eigsh(
         The eigenvalues ascending and the eigenvectors as columns.
 
     Raises:
-        Error: As `molina.lanczos.eigsh`.
+        DecError: As `molina.lanczos.eigsh`.
     """
     return molina_lanczos.eigsh(
         K, M, nev, sigma=sigma, tol=tol, ncv=ncv, max_restarts=max_restarts
@@ -139,7 +140,7 @@ def eigsh[
     tol: Float64 = 1e-12,
     ncv: Optional[Int] = None,
     max_restarts: Int = 300,
-) raises -> TypedEighResult[n, k, primal]:
+) raises DecError -> TypedEighResult[n, k, primal]:
     """`eigsh` on cochains: the eigenvectors are k-cochains of `K`'s input
     kind. For a diagonal mass, pass `star.to_matrix_op()`.
 
@@ -170,7 +171,7 @@ def eigsh[
         The eigenpairs, eigenvectors of `K`'s input kind.
 
     Raises:
-        Error: If `K` and `M` are on different complexes, or as the untyped
+        DecError: If `K` and `M` are on different complexes, or as the untyped
             `eigsh`.
     """
     comptime assert out_k == n - k and out_primal == (
@@ -209,7 +210,7 @@ def eigsh[
     tol: Float64 = 1e-12,
     ncv: Optional[Int] = None,
     max_restarts: Int = 300,
-) raises -> TypedEighResult[n, k, primal]:
+) raises DecError -> TypedEighResult[n, k, primal]:
     """`eigsh` on cochains with a deflated range, such as the gradients
     `d0` for the curl-curl operator on 1-forms; see the untyped overload.
 
@@ -243,7 +244,7 @@ def eigsh[
         The eigenpairs, eigenvectors of `K`'s input kind.
 
     Raises:
-        Error: If the operators are on different complexes, or as the untyped
+        DecError: If the operators are on different complexes, or as the untyped
             `eigsh`.
     """
     comptime assert out_k == n - k and out_primal == (
@@ -252,7 +253,7 @@ def eigsh[
     var complex = _complex_of(K.complex, M.complex)
     if case .some(other) = deflate.complex:
         if not other.is_same(complex):
-            raise Error("eigsh: operands on different complexes")
+            raise DecError(.mismatch, "eigsh: operands on different complexes")
     return TypedEighResult[n, k, primal](
         eigsh(
             K.mat,
@@ -270,13 +271,15 @@ def eigsh[
 
 def _complex_of(
     a: Optional[SimplicialComplex], b: Optional[SimplicialComplex]
-) raises -> SimplicialComplex:
+) raises DecError -> SimplicialComplex:
     """The complex both operators were built on."""
     if case .some(first) = a:
         if case .some(second) = b:
             if not first.is_same(second):
-                raise Error("eigsh: operands on different complexes")
+                raise DecError(
+                    .mismatch, "eigsh: operands on different complexes"
+                )
         return first
     if case .some(second) = b:
         return second
-    raise Error("eigsh: neither operator records its complex")
+    raise DecError(.mismatch, "eigsh: neither operator records its complex")

@@ -27,6 +27,7 @@ from std.sys import size_of
 
 from molina.real_array import RealArray
 from molina.sparse import CSRMatrix
+from mojodec.core.errors import DecError
 from mojodec.core.iarray import IArray
 from mojodec.core.utils import iarray_from_real_array, real_array_from_iarray
 from mojodec.routines.io.scan import ByteReader, append_le_array, write_float
@@ -129,7 +130,7 @@ struct SparseFormat(Equatable, ImplicitlyCopyable, Writable):
         writer.write(self.array_format())
 
 
-def read_array(path: String) raises -> RealArray:
+def read_array(path: String) raises DecError -> RealArray:
     """Read a real array written by PyDEC's `write_array`: `read_array[dtype]`
     with `Float64`, as a `RealArray` (rank 1 or 2).
 
@@ -140,12 +141,12 @@ def read_array(path: String) raises -> RealArray:
         The array, with the shape recorded in the header's `dims`.
 
     Raises:
-        Error: As `read_array[dtype]`, or if the array has rank above 2.
+        DecError: As `read_array[dtype]`, or if the array has rank above 2.
     """
     return real_array_from_iarray(read_array[.float64](path))
 
 
-def read_array[dtype: DType](path: String) raises -> IArray[dtype]:
+def read_array[dtype: DType](path: String) raises DecError -> IArray[dtype]:
     """Read a dense array written by PyDEC's `write_array`, as an
     `IArray[dtype]`; `read_array(path)`, without a `dtype`, gives a
     `RealArray`.
@@ -169,7 +170,7 @@ def read_array[dtype: DType](path: String) raises -> IArray[dtype]:
         The array, with the shape recorded in the header's `dims`.
 
     Raises:
-        Error: If the file cannot be opened, holds a sparse matrix, or is
+        DecError: If the file cannot be opened, holds a sparse matrix, or is
             malformed: a bad header, an unknown `format` or `type`, a `basic`
             array that is not 2-D, an unsupported binary `dtype`, or too little
             data for `dims`.
@@ -177,11 +178,15 @@ def read_array[dtype: DType](path: String) raises -> IArray[dtype]:
     var reader = ByteReader.open(path, "arrayio")
     var header = _read_header(reader)
     if _get(header, "type") == "sparse":
-        raise Error("read_array: file holds a sparse matrix; use read_sparse")
+        raise DecError(
+            .format, "read_array: file holds a sparse matrix; use read_sparse"
+        )
     return _read_dense[dtype](reader, header)
 
 
-def read_sparse(path: String, max_dim: Int = 1 << 31) raises -> CSRMatrix:
+def read_sparse(
+    path: String, max_dim: Int = 1 << 31
+) raises DecError -> CSRMatrix:
     """Read a sparse matrix (csr, csc, or coo) written by PyDEC's `write_array`.
 
     The row pointers take memory in proportion to the number of rows, which
@@ -197,20 +202,23 @@ def read_sparse(path: String, max_dim: Int = 1 << 31) raises -> CSRMatrix:
         The matrix, converted to CSR.
 
     Raises:
-        Error: If the file cannot be opened, its `dims` are not 2-D, negative or
-            above `max_dim`, its `sptype` is not `csr`, `csc`, or `coo`, or a
+        DecError: If the file cannot be opened, its `dims` are not 2-D, negative
+            or above `max_dim`, its `sptype` is not `csr`, `csc`, or `coo`, or a
             header or component array is malformed or truncated.
     """
     var reader = ByteReader.open(path, "arrayio")
     var header = _read_header(reader)
     var dims = _split_dims(_get(header, "dims"))
     if len(dims) != 2:
-        raise Error("arrayio: invalid sparse dims")
+        raise DecError(.format, "arrayio: invalid sparse dims")
     for x in dims:
         if x < 0 or x > max_dim:
-            raise Error(
-                t"arrayio: sparse dims {_get(header, 'dims')} outside"
-                t" 0..{max_dim} (raise max_dim to allow)"
+            raise DecError(
+                .format,
+                (
+                    t"arrayio: sparse dims {_get(header, 'dims')} outside"
+                    t" 0..{max_dim} (raise max_dim to allow)"
+                ),
             )
     var sptype = _get(header, "sptype")
     var a = _to_floats(_read_dense[.float64](reader, _read_header(reader)))
@@ -222,10 +230,12 @@ def read_sparse(path: String, max_dim: Int = 1 << 31) raises -> CSRMatrix:
         return CSRMatrix.from_csc(dims[0], dims[1], c, b, a)
     if sptype == "coo":
         return CSRMatrix.from_coo(dims[0], dims[1], b, c, a)
-    raise Error("arrayio: only csr, csc, and coo sparse formats are supported")
+    raise DecError(
+        .format, "arrayio: only csr, csc, and coo sparse formats are supported"
+    )
 
 
-def read_header(path: String) raises -> Dict[String, String]:
+def read_header(path: String) raises DecError -> Dict[String, String]:
     """The header of an array file as a dictionary.
 
     Args:
@@ -235,7 +245,7 @@ def read_header(path: String) raises -> Dict[String, String]:
         The header's `key=value` lines, keyed by `key`.
 
     Raises:
-        Error: If the file cannot be opened, ends early, or its first line is
+        DecError: If the file cannot be opened, ends early, or its first line is
             not a line count, or a header line is not `key=value`.
     """
     var reader = ByteReader.open(path, "arrayio")
@@ -244,7 +254,7 @@ def read_header(path: String) raises -> Dict[String, String]:
 
 def write_array(
     path: String, A: RealArray, format: ArrayFormat = .BINARY
-) raises:
+) raises DecError:
     """Write a real array in PyDEC's format (as `float64`); see the
     `IArray` overload.
 
@@ -255,14 +265,16 @@ def write_array(
             values).
 
     Raises:
-        Error: If the file cannot be written.
+        DecError: If the file cannot be written.
     """
     write_array(path, iarray_from_real_array(A), format)
 
 
 def write_array[
     dtype: DType
-](path: String, A: IArray[dtype], format: ArrayFormat = .BINARY) raises:
+](
+    path: String, A: IArray[dtype], format: ArrayFormat = .BINARY
+) raises DecError:
     """Write a dense array in PyDEC's format.
 
     A rank-1 array in `BASIC` format is written as a single row.
@@ -278,8 +290,8 @@ def write_array[
             (little-endian raw values).
 
     Raises:
-        Error: If `BASIC` is used for rank > 2, `dtype` has no NumPy name here,
-            or the file cannot be written.
+        DecError: If `BASIC` is used for rank > 2, `dtype` has no NumPy name
+            here, or the file cannot be written.
     """
     var out = List[Byte]()
     _write_dense(out, A, format)
@@ -288,7 +300,7 @@ def write_array[
 
 def write_sparse(
     path: String, A: CSRMatrix, format: SparseFormat = .BINARY
-) raises:
+) raises DecError:
     """Write a sparse matrix as a PyDEC `csr` array file.
 
     Values are written as `float64`, indices and row pointers as `int32`.
@@ -299,7 +311,7 @@ def write_sparse(
         format: `ASCII` or `BINARY`.
 
     Raises:
-        Error: If the file cannot be written.
+        DecError: If the file cannot be written.
     """
     var out = List[Byte]()
     var header = Dict[String, String]()
@@ -331,33 +343,39 @@ def write_sparse(
 # ===----------------------------------------------------------------------=== #
 
 
-def _read_header(mut reader: ByteReader) raises -> Dict[String, String]:
+def _read_header(
+    mut reader: ByteReader,
+) raises DecError -> Dict[String, String]:
     if reader.pos >= len(reader.data):
-        raise Error("arrayio: unexpected end of file")
+        raise DecError(.format, "arrayio: unexpected end of file")
     var first = String(reader.line().strip())
     var numlines: Int
     try:
         numlines = Int(first)
     except:
-        raise Error(t"arrayio: invalid header line count [{first}]")
+        raise DecError(.format, t"arrayio: invalid header line count [{first}]")
     var header = Dict[String, String]()
     for i in range(numlines):
         if reader.pos >= len(reader.data):
-            raise Error("arrayio: unexpected end of file")
+            raise DecError(.format, "arrayio: unexpected end of file")
         var line = String(reader.line().strip())
         var parts = line.split("=")
         if len(parts) != 2:
-            raise Error(t"arrayio: header error: line #{i} [{line}]")
+            raise DecError(
+                .format, t"arrayio: header error: line #{i} [{line}]"
+            )
         header[String(parts[0])] = String(parts[1])
     return header^
 
 
 def _read_dense[
     dtype: DType
-](mut reader: ByteReader, header: Dict[String, String]) raises -> IArray[dtype]:
+](
+    mut reader: ByteReader, header: Dict[String, String]
+) raises DecError -> IArray[dtype]:
     var format = _get(header, "format")
     if format not in ("", "basic", "ascii", "binary"):
-        raise Error(t"arrayio: unknown format [{format}]")
+        raise DecError(.format, t"arrayio: unknown format [{format}]")
     var dims = _split_dims(_get(header, "dims"))
     # a value takes at least one byte in any format: check before
     # allocating, without letting the product overflow
@@ -365,14 +383,17 @@ def _read_dense[
     var count = 1
     for x in dims:
         if x < 0:
-            raise Error(t"arrayio: negative dims {_get(header, 'dims')}")
+            raise DecError(
+                .format, t"arrayio: negative dims {_get(header, 'dims')}"
+            )
         if x == 0:
             count = 0
     if count != 0:
         for x in dims:
             if count > left // x:
-                raise Error(
-                    t"arrayio: too little data for dims {_get(header, 'dims')}"
+                raise DecError(
+                    .format,
+                    t"arrayio: too little data for dims {_get(header, 'dims')}",
                 )
             count *= x
     var shape = dims.copy()
@@ -380,14 +401,14 @@ def _read_dense[
         shape = [1]
     var out = IArray[dtype].zeros(shape^)
     if format == "basic" and len(dims) != 2:
-        raise Error("arrayio: basic format only supports 2d arrays")
+        raise DecError(.format, "arrayio: basic format only supports 2d arrays")
     if format != "basic" and _get(header, "type") != "ndarray":
-        raise Error("arrayio: unknown array type")
+        raise DecError(.format, "arrayio: unknown array type")
     if format != "binary":
         # SAFETY: `count` is the product of `dims`, so the size of `out`.
         for i in range(count):
             if not reader.more():
-                raise Error("arrayio: too few values in text array")
+                raise DecError(.format, "arrayio: too few values in text array")
             out.unsafe_set(i, reader.number[dtype]())
         # PyDEC (and write_array) end a text array with a newline only if
         # it has values
@@ -417,16 +438,16 @@ def _read_dense[
         case "uint8" | "bool":
             _read_binary[.uint8](reader, out, count)
         case _:
-            raise Error(t"arrayio: unsupported dtype [{name}]")
+            raise DecError(.format, t"arrayio: unsupported dtype [{name}]")
     return out^
 
 
 def _read_binary[
     stored: DType, dtype: DType
-](mut reader: ByteReader, mut out: IArray[dtype], count: Int) raises:
+](mut reader: ByteReader, mut out: IArray[dtype], count: Int) raises DecError:
     """Read `count` values stored as `stored` into `out`, converting."""
     if reader.pos + size_of[stored]() * count > len(reader.data):
-        raise Error("arrayio: binary data truncated")
+        raise DecError(.format, "arrayio: binary data truncated")
     comptime if stored == dtype:
         reader.binary_into(out, 0, count)
     elif (
@@ -453,12 +474,15 @@ def _get(header: Dict[String, String], key: String) -> String:
     return header.get(key, String(""))
 
 
-def _split_dims(s: String) raises -> List[Int]:
+def _split_dims(s: String) raises DecError -> List[Int]:
     var out = List[Int]()
     if s == "":
         return out^
     for p in s.split(","):
-        out.append(Int(p))
+        try:
+            out.append(Int(p))
+        except:
+            raise DecError(.format, t"arrayio: invalid dims [{s}]")
     return out^
 
 
@@ -478,7 +502,7 @@ def _to_ints(A: IArray[.int]) -> List[Int]:
     return out^
 
 
-def _numpy_dtype_name[dtype: DType]() raises -> String:
+def _numpy_dtype_name[dtype: DType]() raises DecError -> String:
     comptime match dtype:
         case .float64:
             return "float64"
@@ -493,7 +517,7 @@ def _numpy_dtype_name[dtype: DType]() raises -> String:
         case .uint8:
             return "uint8"
         case _:
-            raise Error("arrayio: unsupported dtype for writing")
+            raise DecError(.format, "arrayio: unsupported dtype for writing")
 
 
 def _write_header(mut out: List[Byte], var header: Dict[String, String]):
@@ -506,7 +530,7 @@ def _write_header(mut out: List[Byte], var header: Dict[String, String]):
 
 def _write_dense[
     dtype: DType
-](mut out: List[Byte], A: IArray[dtype], format: ArrayFormat) raises:
+](mut out: List[Byte], A: IArray[dtype], format: ArrayFormat) raises DecError:
     var header = Dict[String, String]()
     var dims = String()
     # SAFETY: `shape` has `ndim` entries.
@@ -518,8 +542,9 @@ def _write_dense[
     header["dtype"] = _numpy_dtype_name[dtype]()
     if format == ArrayFormat.BASIC:
         if A.ndim < 1 or A.ndim > 2:
-            raise Error(
-                "write_array: basic format only works for rank 1 or 2 arrays"
+            raise DecError(
+                .shape,
+                "write_array: basic format only works for rank 1 or 2 arrays",
             )
         header["format"] = "basic"
         # SAFETY: `shape` has `ndim` entries, 1 or 2 of them.
@@ -569,6 +594,6 @@ def _write_value[dtype: DType](mut s: String, x: Scalar[dtype]):
         write_float(s, Float64(x))
 
 
-def _write_file(path: String, bytes: List[Byte]) raises:
+def _write_file(path: String, bytes: List[Byte]) raises DecError:
     with open(path, "w") as f:
         f.write_bytes(Span(bytes))

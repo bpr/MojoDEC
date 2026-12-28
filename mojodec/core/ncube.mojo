@@ -11,6 +11,7 @@ that of its corner simplex: the smallest vertex followed by its neighbors along
 each axis, with parity flipped when that vertex sits at an odd corner.
 """
 
+from mojodec.core.errors import DecError
 from mojodec.core.simplex import Simplex
 from mojodec.core.utils import IntArray
 
@@ -30,21 +31,21 @@ struct NCube(Copyable, Equatable, Movable, Writable):
     var corner_simplex: Simplex
     """The oriented simplex determining the cube's orientation."""
 
-    def __init__(out self, indices: IntArray) raises:
+    def __init__(out self, indices: IntArray) raises DecError:
         """The cube with vertex array `indices`.
 
         Args:
             indices: Vertex indices, shape `(2,)*n`, or `(1,)` for a point.
 
         Raises:
-            Error: If `indices` has another shape or a repeated vertex.
+            DecError: If `indices` has another shape or a repeated vertex.
         """
         var n = indices.ndim
         # SAFETY: `shape` has one entry for each of the `ndim` axes.
         for d in range(n):
             var len_d = Int(indices.shape.unsafe_get(d))
             if not (len_d == 2 or (n == 1 and len_d == 1)):
-                raise Error("NCube: expected shape (1,) or (2,)*n")
+                raise DecError(.shape, "NCube: expected shape (1,) or (2,)*n")
         self.indices = indices.copy()
         if n < 2:
             var vs = List[Int]()
@@ -72,7 +73,7 @@ struct NCube(Copyable, Equatable, Movable, Writable):
                 coord_sum += 1
         self.corner_simplex = Simplex(vs, coord_sum % 2)
 
-    def relative_orientation(self, other: Self) raises -> Bool:
+    def relative_orientation(self, other: Self) raises DecError -> Bool:
         """Whether two cubes on the same vertices have opposite orientations.
 
         Args:
@@ -82,10 +83,12 @@ struct NCube(Copyable, Equatable, Movable, Writable):
             True if the orientations are opposite, False if they agree.
 
         Raises:
-            Error: If the cubes do not have the same vertices.
+            DecError: If the cubes do not have the same vertices.
         """
         if self.corner_simplex != other.corner_simplex:
-            raise Error("NCube: cubes do not share the same vertices")
+            raise DecError(
+                .mismatch, "NCube: cubes do not share the same vertices"
+            )
         return (self.corner_simplex.parity ^ other.corner_simplex.parity) == 1
 
     def __eq__(self, other: Self) -> Bool:

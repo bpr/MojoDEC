@@ -8,6 +8,7 @@ from std.testing import (
 )
 
 
+from mojodec.core.errors import DecError
 from mojodec.core.utils import int_array_from_string
 from mojodec.core.simplex import Simplex
 from mojodec.core.simplicial_complex import SimplicialComplex
@@ -157,16 +158,16 @@ def test_typed_flat() raises:
 
 def test_bad_shape() raises:
     var sc = obtuse()
-    with assert_raises(contains="one vector per top simplex"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = flat(sc, real_array(3, 2))
-    with assert_raises(contains="one vector per top simplex"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = flat(sc, real_array(sc[2].num_simplices, 3))
 
 
 def test_needs_geometry() raises:
     var m = read_mesh("tests/meshes/torus_tet.xml")
     var sc = SimplicialComplex(m, compute_geometry=False)
-    with assert_raises(contains="without geometry"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .geometry):
         _ = dual_edge_pieces(sc)
 
 

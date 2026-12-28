@@ -127,10 +127,13 @@ def text(item, module=False):
 
 def signature(fn):
     sig = fn["signature"]
-    # mojo doc leaves out `raises`
+    # mojo doc leaves out `raises` and the type: DecError, but for the
+    # operators' molina trait method
     if fn.get("raises") and " raises" not in sig:
         i = sig.rfind(" -> ")
-        sig = sig[:i] + " raises" + sig[i:] if i >= 0 else sig + " raises"
+        error = "LinalgError" if fn["name"] == "apply_into" else "DecError"
+        raises = f" raises {error}"
+        sig = sig[:i] + raises + sig[i:] if i >= 0 else sig + raises
     return sig
 
 

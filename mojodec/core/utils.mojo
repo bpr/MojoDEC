@@ -19,6 +19,7 @@ are `molina.utils`'s, re-exported here.
 from std.math import sqrt
 from std.random import randint, random_float64
 
+from mojodec.core.errors import DecError
 from mojodec.core.iarray import IArray, IntArray
 from molina.parallel import chunk_scratch, num_chunks, parallel_ranges
 from molina.real_array import RealArray
@@ -37,7 +38,7 @@ from molina.utils import (
 )
 
 
-def int_array(rows: Int, cols: Int) raises -> IntArray:
+def int_array(rows: Int, cols: Int) raises DecError -> IntArray:
     """A zero-filled `rows x cols` integer array.
 
     Args:
@@ -48,12 +49,12 @@ def int_array(rows: Int, cols: Int) raises -> IntArray:
         A `rows x cols` array of zeros.
 
     Raises:
-        Error: If a dimension is negative.
+        DecError: If a dimension is negative.
     """
     return IntArray.zeros(rows, cols)
 
 
-def int_vector(n: Int) raises -> IntArray:
+def int_vector(n: Int) raises DecError -> IntArray:
     """A zero-filled 1-D integer array of length `n`.
 
     Args:
@@ -63,12 +64,14 @@ def int_vector(n: Int) raises -> IntArray:
         A length-`n` array of zeros.
 
     Raises:
-        Error: If a dimension is negative.
+        DecError: If a dimension is negative.
     """
     return IntArray.zeros(n)
 
 
-def int_array_from_rows(rows: List[List[Int]], cols: Int) raises -> IntArray:
+def int_array_from_rows(
+    rows: List[List[Int]], cols: Int
+) raises DecError -> IntArray:
     """Build an `len(rows) x cols` integer array from nested lists.
 
     Args:
@@ -79,20 +82,20 @@ def int_array_from_rows(rows: List[List[Int]], cols: Int) raises -> IntArray:
         A `len(rows) x cols` integer array.
 
     Raises:
-        Error: If a row does not have `cols` entries.
+        DecError: If a row does not have `cols` entries.
     """
     # SAFETY: `a` is a fresh `len(rows) x cols` array, and each row was checked
     # to have `cols` entries.
     var a = int_array(len(rows), cols)
     for i in range(len(rows)):
         if len(rows[i]) != cols:
-            raise Error("int_array_from_rows: ragged rows")
+            raise DecError(.shape, "int_array_from_rows: ragged rows")
         for j in range(cols):
             a.unsafe_set(i * cols + j, Scalar[.int](rows[i][j]))
     return a^
 
 
-def real_array_from_string(text: String) raises -> RealArray:
+def real_array_from_string(text: String) raises DecError -> RealArray:
     """Parses a real array from NumPy-style text, `"[[0, 0], [1, 0]]"` or
     `"[1.5, 2]"`.
 
@@ -103,17 +106,19 @@ def real_array_from_string(text: String) raises -> RealArray:
         The array.
 
     Raises:
-        Error: If the text does not parse, or has rank 0 or above 2.
+        DecError: If the text does not parse, or has rank 0 or above 2.
     """
     var a = IArray[.float64].from_string(text)
     if a.ndim == 1:
         return RealArray(values=a.to_list())
     if a.ndim == 2:
         return RealArray(a.rows(), a.cols(), values=a.to_list())
-    raise Error(t"real_array_from_string: rank {a.ndim} (1 or 2 needed)")
+    raise DecError(
+        .shape, t"real_array_from_string: rank {a.ndim} (1 or 2 needed)"
+    )
 
 
-def real_array_from_iarray(a: IArray[.float64]) raises -> RealArray:
+def real_array_from_iarray(a: IArray[.float64]) raises DecError -> RealArray:
     """Copies a `Float64` array of rank 1 or 2 into a `RealArray`.
 
     Args:
@@ -123,16 +128,18 @@ def real_array_from_iarray(a: IArray[.float64]) raises -> RealArray:
         The same entries and shape.
 
     Raises:
-        Error: If `a` has rank 0 or above 2.
+        DecError: If `a` has rank 0 or above 2.
     """
     if a.ndim == 1:
         return RealArray(values=a.to_list())
     if a.ndim == 2:
         return RealArray(a.rows(), a.cols(), values=a.to_list())
-    raise Error(t"real_array_from_iarray: rank {a.ndim} (1 or 2 needed)")
+    raise DecError(
+        .shape, t"real_array_from_iarray: rank {a.ndim} (1 or 2 needed)"
+    )
 
 
-def iarray_from_real_array(a: RealArray) raises -> IArray[.float64]:
+def iarray_from_real_array(a: RealArray) raises DecError -> IArray[.float64]:
     """Copies a `RealArray` into an `IArray[.float64]`, for the array
     writers.
 
@@ -143,7 +150,7 @@ def iarray_from_real_array(a: RealArray) raises -> IArray[.float64]:
         The same entries and shape.
 
     Raises:
-        Error: Never in practice; the shape is that of `a`.
+        DecError: Never in practice; the shape is that of `a`.
     """
     var values = List[Float64](capacity=a.size)
     # SAFETY: `i` runs over `a.size`, the number of entries of `a`.
@@ -154,7 +161,7 @@ def iarray_from_real_array(a: RealArray) raises -> IArray[.float64]:
     return IArray[.float64]([a.rows(), a.cols()], values=values^)
 
 
-def random_real_vector(n: Int) raises -> RealArray:
+def random_real_vector(n: Int) raises DecError -> RealArray:
     """Returns a vector of `n` samples from the uniform distribution on
     `[0, 1)`, drawn from `std.random`'s global generator.
 
@@ -168,7 +175,7 @@ def random_real_vector(n: Int) raises -> RealArray:
         The random vector.
 
     Raises:
-        Error: If `n` is negative.
+        DecError: If `n` is negative.
     """
     var out = RealArray.zeros(n)
     # SAFETY: `out` was made with `n` entries.
@@ -177,7 +184,7 @@ def random_real_vector(n: Int) raises -> RealArray:
     return out^
 
 
-def random_real_array(rows: Int, cols: Int) raises -> RealArray:
+def random_real_array(rows: Int, cols: Int) raises DecError -> RealArray:
     """Returns a `rows x cols` matrix of samples from the uniform
     distribution on `[0, 1)`, drawn row by row from `std.random`'s global
     generator as `random_real_vector` draws them.
@@ -190,7 +197,7 @@ def random_real_array(rows: Int, cols: Int) raises -> RealArray:
         The random matrix.
 
     Raises:
-        Error: If `rows` or `cols` is negative.
+        DecError: If `rows` or `cols` is negative.
     """
     var out = RealArray.zeros(rows, cols)
     # SAFETY: `out` was made with `rows * cols` entries.
@@ -201,7 +208,7 @@ def random_real_array(rows: Int, cols: Int) raises -> RealArray:
 
 def random_int_array(
     rows: Int, cols: Int, low: Int, high: Int
-) raises -> IntArray:
+) raises DecError -> IntArray:
     """Returns a `rows x cols` matrix of integers drawn uniformly from
     `[low, high)` by `std.random`'s global generator.
 
@@ -217,10 +224,10 @@ def random_int_array(
         The random matrix.
 
     Raises:
-        Error: If `rows` or `cols` is negative, or `high <= low`.
+        DecError: If `rows` or `cols` is negative, or `high <= low`.
     """
     if high <= low:
-        raise Error(t"random_int_array: empty range [{low}, {high})")
+        raise DecError(.value, t"random_int_array: empty range [{low}, {high})")
     # SAFETY: `randint` writes all `out.size` entries, so none is read before
     # it is written.
     var out = IntArray(unsafe_uninit_shape=[rows, cols])
@@ -228,7 +235,7 @@ def random_int_array(
     return out^
 
 
-def int_array_from_string(text: String) raises -> IntArray:
+def int_array_from_string(text: String) raises DecError -> IntArray:
     """Parses an integer array from NumPy-style text, `"[[0, 1], [1, 2]]"`.
 
     Args:
@@ -238,12 +245,12 @@ def int_array_from_string(text: String) raises -> IntArray:
         The array.
 
     Raises:
-        Error: If the text does not parse.
+        DecError: If the text does not parse.
     """
     return IntArray.from_string(text)
 
 
-def int_vector_from_list(values: List[Int]) raises -> IntArray:
+def int_vector_from_list(values: List[Int]) raises DecError -> IntArray:
     """Build a 1-D integer array from a list.
 
     Args:
@@ -253,7 +260,7 @@ def int_vector_from_list(values: List[Int]) raises -> IntArray:
         A 1-D array of length `len(values)`.
 
     Raises:
-        Error: If a dimension is negative.
+        DecError: If a dimension is negative.
     """
     var a = int_vector(len(values))
     # SAFETY: `a` was made with `len(values)` entries.
@@ -392,7 +399,7 @@ def real_row_list(a: RealArray, i: Int) -> List[Float64]:
     return out^
 
 
-def take_rows(a: RealArray, rows: List[Int]) raises -> RealArray:
+def take_rows(a: RealArray, rows: List[Int]) raises DecError -> RealArray:
     """The rows of a 2-D real array selected by `rows`, in order.
 
     Args:
@@ -403,7 +410,7 @@ def take_rows(a: RealArray, rows: List[Int]) raises -> RealArray:
         A `len(rows) x cols_of(a)` array.
 
     Raises:
-        Error: If a row index is out of range.
+        DecError: If a row index is out of range.
     """
     var c = cols_of(a)
     _check_rows(rows, rows_of(a), "take_rows")
@@ -416,7 +423,7 @@ def take_rows(a: RealArray, rows: List[Int]) raises -> RealArray:
     return out^
 
 
-def take_int_rows(a: IntArray, rows: List[Int]) raises -> IntArray:
+def take_int_rows(a: IntArray, rows: List[Int]) raises DecError -> IntArray:
     """The rows of a 2-D integer array selected by `rows`, in order.
 
     Args:
@@ -427,7 +434,7 @@ def take_int_rows(a: IntArray, rows: List[Int]) raises -> IntArray:
         A `len(rows) x cols_of(a)` array.
 
     Raises:
-        Error: If a row index is out of range.
+        DecError: If a row index is out of range.
     """
     var c = cols_of(a)
     _check_rows(rows, rows_of(a), "take_int_rows")
@@ -440,11 +447,11 @@ def take_int_rows(a: IntArray, rows: List[Int]) raises -> IntArray:
     return out^
 
 
-def _check_rows(rows: List[Int], n: Int, who: String) raises:
+def _check_rows(rows: List[Int], n: Int, who: String) raises DecError:
     """Raise unless every entry of `rows` is in `0..n-1`."""
     for r in rows:
         if r < 0 or r >= n:
-            raise Error(t"{who}: row {r} is outside 0..{n - 1}")
+            raise DecError(.index, t"{who}: row {r} is outside 0..{n - 1}")
 
 
 def compare_rows(a: IntArray, i: Int, b: IntArray, j: Int) -> Int:
@@ -593,7 +600,9 @@ def sort_each_row(mut a: IntArray):
     parallel_ranges(r, 50_000, rows)
 
 
-def require_distinct_simplices(sorted_rows: IntArray, who: String) raises:
+def require_distinct_simplices(
+    sorted_rows: IntArray, who: String
+) raises DecError:
     """Raise unless every row (simplex) has distinct vertices and no two rows
     hold the same vertices.
 
@@ -602,7 +611,7 @@ def require_distinct_simplices(sorted_rows: IntArray, who: String) raises:
         who: The caller, named in the error message.
 
     Raises:
-        Error: If a simplex repeats a vertex, or two simplices have the same
+        DecError: If a simplex repeats a vertex, or two simplices have the same
             vertices (in any order).
     """
     _ = _distinct_simplices_order(sorted_rows, who)
@@ -610,7 +619,7 @@ def require_distinct_simplices(sorted_rows: IntArray, who: String) raises:
 
 def _distinct_simplices_order(
     sorted_rows: IntArray, who: String
-) raises -> List[Int]:
+) raises DecError -> List[Int]:
     """`require_distinct_simplices`, returning the rows' lexicographic order:
     empty when the rows are already in increasing order, else
     `lexsort_rows(sorted_rows)`."""
@@ -660,9 +669,12 @@ def _distinct_simplices_order(
         if i >= 0:
             for j in range(1, c):
                 if iget(sorted_rows, i, j) == iget(sorted_rows, i, j - 1):
-                    raise Error(
-                        t"{who}: simplex {i} repeats vertex"
-                        t" {iget(sorted_rows, i, j)}"
+                    raise DecError(
+                        .value,
+                        (
+                            t"{who}: simplex {i} repeats vertex"
+                            t" {iget(sorted_rows, i, j)}"
+                        ),
                     )
         if unordered[k]:
             sorted = False
@@ -700,14 +712,17 @@ def _distinct_simplices_order(
         if t >= 0:
             var a = order[t - 1]
             var b = order[t]
-            raise Error(
-                t"{who}: simplices {min(a, b)} and {max(a, b)} have the same"
-                t" vertices"
+            raise DecError(
+                .value,
+                (
+                    t"{who}: simplices {min(a, b)} and {max(a, b)} have the"
+                    t" same vertices"
+                ),
             )
     return order^
 
 
-def unique_sorted_rows(a: IntArray) raises -> IntArray:
+def unique_sorted_rows(a: IntArray) raises DecError -> IntArray:
     """Remove consecutive duplicate rows of an array whose rows are sorted.
 
     Args:
@@ -717,7 +732,7 @@ def unique_sorted_rows(a: IntArray) raises -> IntArray:
         The distinct rows of `a`, in order.
 
     Raises:
-        Error: If a dimension is negative.
+        DecError: If a dimension is negative.
     """
     var keep = List[Int]()
     for i in range(rows_of(a)):
@@ -726,7 +741,9 @@ def unique_sorted_rows(a: IntArray) raises -> IntArray:
     return take_int_rows(a, keep)
 
 
-def _copy_with_bounds(a: IntArray, mut lo: Int, mut hi: Int) raises -> IntArray:
+def _copy_with_bounds(
+    a: IntArray, mut lo: Int, mut hi: Int
+) raises DecError -> IntArray:
     """A copy of the non-empty array `a`, setting `lo` and `hi` to its
     smallest and largest entries: one pass, in SIMD, and in parallel for
     large arrays."""
@@ -739,7 +756,7 @@ def _copy_with_bounds(a: IntArray, mut lo: Int, mut hi: Int) raises -> IntArray:
     return out^
 
 
-def _bounds(a: IntArray, mut lo: Int, mut hi: Int) raises:
+def _bounds(a: IntArray, mut lo: Int, mut hi: Int) raises DecError:
     """Set `lo` and `hi` to the smallest and largest entries of the
     non-empty array `a`, in SIMD, and in parallel for large arrays."""
     _scan_bounds[False](a, _no_copy(a), lo, hi)
@@ -850,7 +867,7 @@ def min_entry(a: IntArray) -> Int:
     return m
 
 
-def vstack_int(a: IntArray, b: IntArray) raises -> IntArray:
+def vstack_int(a: IntArray, b: IntArray) raises DecError -> IntArray:
     """Stack two integer arrays with equal column counts vertically.
 
     Args:
@@ -861,10 +878,10 @@ def vstack_int(a: IntArray, b: IntArray) raises -> IntArray:
         A `(rows_of(a) + rows_of(b)) x cols_of(a)` array.
 
     Raises:
-        Error: If the column counts differ.
+        DecError: If the column counts differ.
     """
     if cols_of(a) != cols_of(b):
-        raise Error("vstack_int: column counts differ")
+        raise DecError(.shape, "vstack_int: column counts differ")
     var c = cols_of(a)
     var out = int_array(rows_of(a) + rows_of(b), c)
     # SAFETY: `out` has `(rows_of(a) + rows_of(b)) * c` entries, which is

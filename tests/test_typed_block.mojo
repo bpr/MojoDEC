@@ -19,6 +19,7 @@ from mojodec import (
     simplicial_grid_2d,
     spsolve,
 )
+from mojodec.core.errors import DecError
 from mojodec.core.utils import fget, fset
 
 
@@ -38,7 +39,7 @@ def _grid(n: Int) raises -> TypedComplex[2]:
 
 def _darcy(
     tc: TypedComplex[2],
-) raises -> BlockOp[2, 1, PRIMAL, 0, DUAL, 1, DUAL, 2, PRIMAL]:
+) raises DecError -> BlockOp[2, 1, PRIMAL, 0, DUAL, 1, DUAL, 2, PRIMAL]:
     """The mixed Darcy operator [[-star1, d1^T], [d1, 0]]."""
     var d1 = tc.d[1, PRIMAL]()
     return BlockOp(
@@ -51,7 +52,7 @@ def _darcy(
 
 def _pair(
     tc: TypedComplex[2], seed: Int
-) raises -> CochainPair[2, 1, PRIMAL, 0, DUAL]:
+) raises DecError -> CochainPair[2, 1, PRIMAL, 0, DUAL]:
     var u = tc.cochain[1, PRIMAL]()
     for i in range(len(u)):
         u[i] = Float64((i * 7 + seed) % 11) - 5.0
@@ -149,7 +150,7 @@ def test_solve_whole_system() raises:
             List[Float64](length=N2, fill=-1.0)
         ).to_matrix_op(),
     )
-    with assert_raises(contains="not symmetric"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .not_symmetric):
         _ = spsolve(B, b, method=DirectMethod.sparse_ldlt)
 
 
@@ -185,7 +186,7 @@ def test_minres_on_blocks() raises:
         d1,
         tc.zero[0, DUAL, 2, PRIMAL](),
     )
-    with assert_raises(contains="not symmetric"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .not_symmetric):
         _ = minres(N, b)
 
 
@@ -193,23 +194,23 @@ def test_errors() raises:
     var tc = _grid(3)
     var other = _grid(3)
     var d1 = tc.d[1, PRIMAL]()
-    with assert_raises(contains="different complexes"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = BlockOp(
             tc.star[1, PRIMAL]().to_matrix_op(),
             d1.T(),
             other.d[1, PRIMAL](),
             tc.zero[0, DUAL, 2, PRIMAL](),
         )
-    with assert_raises(contains="line up"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .shape):
         _ = BlockOp(
             tc.star[1, PRIMAL]().to_matrix_op(),
             d1.T(),
             MatrixOp[2, 1, PRIMAL, 2, PRIMAL](CSRMatrix(3, 3)),
             tc.zero[0, DUAL, 2, PRIMAL](),
         )
-    with assert_raises(contains="different complexes"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = CochainPair(tc.cochain[1, PRIMAL](), other.cochain[0, DUAL]())
-    with assert_raises(contains="different complexes"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = _darcy(tc) @ _pair(other, 1)
     # a block of the wrong kind, e.g. d1 (primal 1 -> primal 2) as a12,
     # does not compile; nor does the fixed-unknown solve when an equation

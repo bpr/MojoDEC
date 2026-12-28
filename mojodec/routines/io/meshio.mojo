@@ -18,12 +18,13 @@ file per mesh field, e.g.
 The array files sit next to the XML file and use `mojodec.routines.io.arrayio`.
 """
 
+from mojodec.core.errors import DecError
 from mojodec.core.mesh import SimplicialMesh
 from mojodec.core.utils import real_array_from_iarray
 from mojodec.routines.io.arrayio import ArrayFormat, read_array, write_array
 
 
-def read_mesh(path: String) raises -> SimplicialMesh:
+def read_mesh(path: String) raises DecError -> SimplicialMesh:
     """Read a simplicial mesh from a PyDEC XML mesh file.
 
     ```mojo
@@ -38,7 +39,7 @@ def read_mesh(path: String) raises -> SimplicialMesh:
         The mesh, with `float64` vertices and integer elements.
 
     Raises:
-        Error: If a file cannot be opened; the XML has no `<mesh>` node, a
+        DecError: If a file cannot be opened; the XML has no `<mesh>` node, a
             `type` other than `simplicial_mesh`, or no `<vertices>` or
             `<elements>` node with a named `<file>`; an array file is malformed
             (see `read_array`); or `SimplicialMesh` rejects the arrays.
@@ -48,10 +49,12 @@ def read_mesh(path: String) raises -> SimplicialMesh:
         xml = f.read()
     var mesh_tag = _find_tag(xml, "mesh", 0)
     if mesh_tag < 0:
-        raise Error("read_mesh: invalid XML root node")
+        raise DecError(.format, "read_mesh: invalid XML root node")
     var mesh_type = _attribute(xml, mesh_tag, "type")
     if mesh_type != "" and mesh_type != "simplicial_mesh":
-        raise Error(t"read_mesh: unsupported mesh type [{mesh_type}]")
+        raise DecError(
+            .format, t"read_mesh: unsupported mesh type [{mesh_type}]"
+        )
     var dir = _dirname(path)
     var vertices_file = _field_file(xml, "vertices")
     var elements_file = _field_file(xml, "elements")
@@ -64,7 +67,7 @@ def read_mesh(path: String) raises -> SimplicialMesh:
 
 def write_mesh(
     path: String, mesh: SimplicialMesh, format: ArrayFormat = .BINARY
-) raises:
+) raises DecError:
     """Write a simplicial mesh as an XML file plus one array file per field.
 
     The array files are named `<basename>.vertices` and `<basename>.elements`
@@ -77,7 +80,7 @@ def write_mesh(
         format: The array file format: `BASIC`, `ASCII`, or `BINARY`.
 
     Raises:
-        Error: If a file cannot be written.
+        DecError: If a file cannot be written.
     """
     var dir = _dirname(path)
     var filename = _basename(path)
@@ -143,25 +146,25 @@ def _attribute(xml: String, tag_start: Int, name: String) -> String:
     return ""
 
 
-def _field_file(xml: String, field: String) raises -> String:
+def _field_file(xml: String, field: String) raises DecError -> String:
     var tag = _find_tag(xml, field, 0)
     if tag < 0:
-        raise Error(t"read_mesh: missing <{field}> node")
+        raise DecError(.format, t"read_mesh: missing <{field}> node")
     # the <file> must be inside this node, not a later one's
     var open_end = xml.find(">", tag).or_else(-1)
     if open_end < 0:
-        raise Error(t"read_mesh: unterminated <{field}> tag")
+        raise DecError(.format, t"read_mesh: unterminated <{field}> tag")
     var close = -1
     if xml[byte=open_end - 1] != "/":
         close = xml.find("</" + field, open_end).or_else(-1)
         if close < 0:
-            raise Error(t"read_mesh: <{field}> node is not closed")
+            raise DecError(.format, t"read_mesh: <{field}> node is not closed")
     var file_tag = _find_tag(xml, "file", open_end)
     if file_tag < 0 or close < 0 or file_tag > close:
-        raise Error(t"read_mesh: missing <file> node for {field}")
+        raise DecError(.format, t"read_mesh: missing <file> node for {field}")
     var name = _attribute(xml, file_tag, "name")
     if name == "":
-        raise Error("read_mesh: <file> node without a name")
+        raise DecError(.format, "read_mesh: <file> node without a name")
     return name
 
 

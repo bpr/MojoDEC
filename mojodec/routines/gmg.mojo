@@ -27,7 +27,9 @@ every `k` and both the mass and the stiffness parts.
 
 from std.math import isfinite, sqrt
 
+from molina.errors import LinalgError
 from molina.operator import Preconditioner
+from mojodec.core.errors import DecError
 from mojodec.core.simplicial_complex import SimplicialComplex
 from molina.sparse import CSRMatrix
 from mojodec.core.utils import RealArray, real_vector
@@ -81,7 +83,7 @@ struct PatchSmoother(Equatable, ImplicitlyCopyable, Writable):
 
 def refinement_hierarchy(
     sc: SimplicialComplex, refinements: Int
-) raises -> List[Refinement]:
+) raises DecError -> List[Refinement]:
     """Refine `sc` `refinements` times; the hierarchy for
     `GeometricMultigrid`, coarse to fine.
 
@@ -99,10 +101,12 @@ def refinement_hierarchy(
         `coarse`.
 
     Raises:
-        Error: If `refinements` is not positive, or as `refine`.
+        DecError: If `refinements` is not positive, or as `refine`.
     """
     if refinements < 1:
-        raise Error("refinement_hierarchy: refinements must be positive")
+        raise DecError(
+            .value, "refinement_hierarchy: refinements must be positive"
+        )
     var out = List[Refinement]()
     out.append(refine(sc))
     for _ in range(refinements - 1):
@@ -113,7 +117,7 @@ def refinement_hierarchy(
 
 def _free_cells(
     sc: SimplicialComplex, k: Int, dirichlet: Bool
-) raises -> List[Int]:
+) raises DecError -> List[Int]:
     """The k-simplices that carry unknowns: all, or those off the
     boundary."""
     var out = List[Int]()
@@ -144,7 +148,7 @@ struct _Patches(Movable):
         k: Int,
         free: List[Int],
         A: CSRMatrix,
-    ) raises:
+    ) raises DecError:
         var nv = sc[0].num_simplices
         var nk = sc[k].num_simplices
         var local = List[Int](length=nk, fill=-1)
@@ -216,16 +220,19 @@ struct _Patches(Movable):
 
 def _cholesky_in_place(
     mut F: List[Float64], base: Int, m: Int, patch: Int
-) raises:
+) raises DecError:
     """The lower Cholesky factor of the `m x m` block at `base`, over it."""
     for j in range(m):
         var d = F[base + j * m + j]
         for t in range(j):
             d -= F[base + j * m + t] * F[base + j * m + t]
         if not (d > 0) or not isfinite(d):
-            raise Error(
-                t"GeometricMultigrid: the operator is not positive definite on"
-                t" the star of vertex {patch}"
+            raise DecError(
+                .not_definite,
+                (
+                    t"GeometricMultigrid: the operator is not positive definite"
+                    t" on the star of vertex {patch}"
+                ),
             )
         var l = sqrt(d)
         F[base + j * m + j] = l
@@ -306,7 +313,7 @@ struct GeometricMultigrid(Movable, Preconditioner):
         smoother: PatchSmoother = PatchSmoother.MULTIPLICATIVE,
         sweeps: Int = 1,
         damping: Optional[Float64] = None,
-    ) raises:
+    ) raises DecError:
         """Build the levels.
 
         Args:
@@ -322,36 +329,48 @@ struct GeometricMultigrid(Movable, Preconditioner):
                 (each k-simplex lies in `k + 1` stars).
 
         Raises:
-            Error: If the hierarchy is empty or not a chain, `k` is out of
+            DecError: If the hierarchy is empty or not a chain, `k` is out of
                 range, `A` does not have the finest level's size, or `A` is not
                 positive definite on a star or the coarsest level.
         """
         if len(hierarchy) == 0:
-            raise Error("GeometricMultigrid: the hierarchy is empty")
+            raise DecError(.value, "GeometricMultigrid: the hierarchy is empty")
         var n = hierarchy[0].coarse.complex_dimension()
         if k < 0 or k > n:
-            raise Error(t"GeometricMultigrid: k = {k} for dimension {n}")
+            raise DecError(
+                .index, t"GeometricMultigrid: k = {k} for dimension {n}"
+            )
         for l in range(1, len(hierarchy)):
             if not hierarchy[l].coarse.is_same(hierarchy[l - 1].fine):
-                raise Error(
-                    t"GeometricMultigrid: refinement {l} does not refine"
-                    t" refinement {l - 1}'s fine complex"
+                raise DecError(
+                    .mismatch,
+                    (
+                        t"GeometricMultigrid: refinement {l} does not refine"
+                        t" refinement {l - 1}'s fine complex"
+                    ),
                 )
         if sweeps < 1:
-            raise Error("GeometricMultigrid: sweeps must be positive")
+            raise DecError(
+                .value, "GeometricMultigrid: sweeps must be positive"
+            )
         var L = len(hierarchy)
         ref finest = hierarchy[L - 1].fine
         var free = _free_cells(finest, k, dirichlet)
         if A.nrows != len(free) or A.ncols != len(free):
-            raise Error(
-                t"GeometricMultigrid: A is {A.nrows} x {A.ncols}; the finest"
-                t" level has {len(free)} free {k}-simplices"
+            raise DecError(
+                .shape,
+                (
+                    t"GeometricMultigrid: A is {A.nrows} x {A.ncols}; the"
+                    t" finest level has {len(free)} free {k}-simplices"
+                ),
             )
         self.smoother = smoother
         self.sweeps = sweeps
         self.damping = damping.or_else(1.0 / Float64(k + 2))
         if not (self.damping > 0):
-            raise Error("GeometricMultigrid: damping must be positive")
+            raise DecError(
+                .value, "GeometricMultigrid: damping must be positive"
+            )
         self.levels = List[_Level]()
         var current = A.copy()
         for l in range(L - 1, -1, -1):
@@ -370,9 +389,13 @@ struct GeometricMultigrid(Movable, Preconditioner):
         try:
             self._factor = SparseCholesky(self.coarse)
         except e:
-            raise Error(
-                t"GeometricMultigrid: the coarsest operator does not factor:"
-                t" {e}"
+            var error: DecError = e.copy()
+            raise DecError(
+                error.kind,
+                (
+                    t"GeometricMultigrid: the coarsest operator does not"
+                    t" factor: {e}"
+                ),
             )
 
     def num_rows(self) -> Int:
@@ -411,7 +434,7 @@ struct GeometricMultigrid(Movable, Preconditioner):
         out.append(self.coarse.nrows)
         return out^
 
-    def apply_into(self, x: RealArray, mut y: RealArray) raises:
+    def apply_into(self, x: RealArray, mut y: RealArray) raises LinalgError:
         """`y = B x`, one V-cycle from a zero guess.
 
         Args:
@@ -419,17 +442,20 @@ struct GeometricMultigrid(Movable, Preconditioner):
             y: The correction, overwritten.
 
         Raises:
-            Error: If `x` or `y` does not have length `n`.
+            LinalgError: If `x` or `y` does not have length `n`.
         """
         var n = self.num_rows()
         if x.size != n or y.size != n:
-            raise Error(
-                t"GeometricMultigrid: vectors of length {x.size} and {y.size}"
-                t" for n = {n}"
+            raise LinalgError(
+                .shape,
+                (
+                    t"GeometricMultigrid: vectors of length {x.size} and"
+                    t" {y.size} for n = {n}"
+                ),
             )
         y = self._cycle(0, x)
 
-    def _cycle(self, l: Int, b: RealArray) raises -> RealArray:
+    def _cycle(self, l: Int, b: RealArray) raises LinalgError -> RealArray:
         if l == len(self.levels):
             return self._factor.solve(b)
         ref level = self.levels[l]
@@ -453,7 +479,7 @@ struct GeometricMultigrid(Movable, Preconditioner):
 
     def _smooth(
         self, level: _Level, b: RealArray, mut x: RealArray, forward: Bool
-    ) raises:
+    ) raises LinalgError:
         ref A = level.A
         ref patches = level.patches
         var np = len(patches.ptr) - 1

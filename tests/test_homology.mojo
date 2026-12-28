@@ -8,6 +8,7 @@ from std.testing import (
 )
 
 
+from mojodec.core.errors import DecError
 from mojodec.core.iarray import IntArray
 from mojodec.core.utils import int_array_from_string
 from mojodec.core.abstract_simplicial_complex import AbstractSimplicialComplex
@@ -178,19 +179,19 @@ def test_chain_complex_and_errors() raises:
     assert_list(betti_numbers(cc), [1, 0, 1])
     # a set of cells missing faces is not a subcomplex
     var top = CellSet.top_cells(sc)
-    with assert_raises(contains="not a subcomplex"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .topology):
         _ = sc.betti_numbers(top)
-    with assert_raises(contains="not a subcomplex"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .topology):
         _ = relative_betti_numbers(cc, top)
     # cells of another complex
     var grid = SimplicialComplex(simplicial_grid_2d(2))
-    with assert_raises(contains="count differs"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .mismatch):
         _ = sc.betti_numbers(grid.boundary_cells())
     # an empty subcomplex: relative = absolute
     assert_list(sc.relative_betti_numbers(CellSet.empty(sc)), [1, 0, 1])
     # non-integer boundary entries
     var half = CSRMatrix.from_dense(real_array_from_string("[[0.5],[-0.5]]"))
-    with assert_raises(contains="must be integers"):
+    with assert_raises(check=lambda (e: DecError): e.kind == .value):
         _ = betti_numbers(ChainComplex(2, [half^]))
 
 
