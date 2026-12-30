@@ -17,7 +17,7 @@ features added beyond PyDEC.
 
 ## Commands
 
-All tooling runs through pixi (linux-64 only):
+All tooling runs through pixi (linux-64, linux-aarch64, and osx-arm64):
 
 ```sh
 pixi install                          # Mojo 1.3.0, molina, Python, NumPy, matplotlib
@@ -90,9 +90,13 @@ there); `mojodec/prelude.mojo` is the small common subset.
   lower bound if MojoDEC needs the change. To work on both at once, set
   `molina = { path = "../molina" }` (pixi 0.84 or newer, `pixi
   self-update`) and don't commit it.
-- `.github/workflows/test.yml` runs the tests on GitHub, for each push to
-  `master` and each pull request; the job `nightly` runs them every Monday
-  with the newest Mojo nightly. It splits the files over four jobs.
+- `.github/workflows/test.yml` runs the tests on GitHub, on Linux x86-64,
+  Linux ARM, and macOS, for each push to `master` and each pull request; the
+  job `nightly` runs them every Monday with the newest Mojo nightly. It
+  splits the files over four jobs for each system.
+- **One source for every platform**: no system calls of one system, no CPU
+  intrinsics, no branches for a platform. If one source can't do it, use MAX
+  before platform-specific code.
 - `-D ASSERT=none` removes `debug_assert` bounds checks. `mojo run`/`build`
   accept it (the `*-release` tasks pass it via `MOJO_FLAGS`); `mojo
   precompile` does not, so it applies only to code compiled from source.
