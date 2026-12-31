@@ -9,10 +9,11 @@ Largely inspired by `pydec.fem.innerproduct`: mass matrices of Whitney k-forms
 on a simplicial complex, and of the analogous tensor-product elements on a
 regular cube complex. `whitney_innerproduct[k](tc)` gives the Whitney mass
 matrix as a typed operator from primal k-cochains to dual (n-k)-cochains.
+Both take a coefficient per top simplex, for materials.
 """
 
 
-from std.math import sqrt
+from std.math import isfinite, sqrt
 from std.memory import stack_allocation
 
 from molina.parallel import chunk_scratch, num_chunks, parallel_ranges
@@ -159,6 +160,37 @@ def whitney_innerproduct[
     )
 
 
+def whitney_innerproduct[
+    n: Int, //, k: Int
+](tc: TypedComplex[n], coefficients: List[Float64]) raises DecError -> MatrixOp[
+    n, k, PRIMAL, n - k, DUAL
+]:
+    """The Whitney mass matrix with a coefficient per top simplex, as a typed
+    operator; see the untyped overload.
+
+    Parameters:
+        n: The complex dimension (inferred).
+        k: The form degree, `0..n`.
+
+    Args:
+        tc: The complex, with geometry.
+        coefficients: One finite value per top simplex, in the order of
+            `tc.sc[n].simplices`.
+
+    Returns:
+        The symmetric mass matrix, on `tc`'s complex.
+
+    Raises:
+        DecError: As the untyped overload.
+    """
+    comptime assert (
+        0 <= k and k <= n
+    ), "whitney_innerproduct: degree out of range"
+    return MatrixOp[n, k, PRIMAL, n - k, DUAL](
+        whitney_innerproduct(tc.sc, k, coefficients), tc.sc
+    )
+
+
 def whitney_innerproduct(
     sc: SimplicialComplex, k: Int
 ) raises DecError -> CSRMatrix:
@@ -179,6 +211,71 @@ def whitney_innerproduct(
         DecError: If `k` is out of range, `sc` was built without geometry, or a
             top simplex is degenerate.
     """
+    return _whitney_innerproduct(sc, k, List[Float64]())
+
+
+def whitney_innerproduct(
+    sc: SimplicialComplex, k: Int, coefficients: List[Float64]
+) raises DecError -> CSRMatrix:
+    """The mass matrix of Whitney k-forms weighted by a coefficient that is
+    constant on each top simplex, such as a material's.
+
+    Entry `(i, j)` is the integral of `c <W_i, W_j>`, where `c` is the
+    coefficient and `W_i` the Whitney form of k-simplex `i`. The matrix is
+    linear in `c`, and its sparsity does not depend on `c`: zeros are stored.
+
+    ```mojo
+    # nu = 1 / mu, with a relative permeability of 2000 in the iron
+    var nu = List[Float64](length=sc[3].num_simplices, fill=1.0)
+    for e in msh.subset(sc, "iron", 3).indices():
+        nu[e] = 1.0 / 2000
+    var d1 = sc[1].d.copy()
+    var M = whitney_innerproduct(sc, 1, sigma)
+    var A = M + d1.transpose() @ whitney_innerproduct(sc, 2, nu) @ d1
+    ```
+
+    Args:
+        sc: A simplicial complex with geometry.
+        k: The form degree.
+        coefficients: One finite value per top simplex, in the order of
+            `sc[n].simplices`, which is that of the mesh's elements. The
+            matrix is positive definite if they are all positive, and
+            semidefinite if some are zero.
+
+    Returns:
+        The symmetric `N_k x N_k` mass matrix.
+
+    Raises:
+        DecError: If `k` is out of range, `sc` was built without geometry, a
+            top simplex is degenerate, or `coefficients` has the wrong length
+            or a value that is not finite.
+    """
+    var num_top = sc[sc.complex_dimension()].num_simplices
+    if len(coefficients) != num_top:
+        raise DecError(
+            .shape,
+            (
+                t"whitney_innerproduct: {len(coefficients)} coefficients for"
+                t" {num_top} top simplices"
+            ),
+        )
+    for i in range(num_top):
+        if not isfinite(coefficients[i]):
+            raise DecError(
+                .value,
+                (
+                    t"whitney_innerproduct: the coefficient of top simplex {i}"
+                    t" is {coefficients[i]}"
+                ),
+            )
+    return _whitney_innerproduct(sc, k, coefficients)
+
+
+def _whitney_innerproduct(
+    sc: SimplicialComplex, k: Int, coefficients: List[Float64]
+) raises DecError -> CSRMatrix:
+    """`whitney_innerproduct`, with a coefficient per top simplex, or an empty
+    list if they are all 1."""
     var p = sc.complex_dimension()
     if k < 0 or k > p:
         raise DecError(.index, "whitney_innerproduct: invalid form degree")
@@ -251,6 +348,14 @@ def whitney_innerproduct(
 
     ref top = sc[p]
     var num_top = top.num_simplices
+    # what each top simplex's local matrix is multiplied by
+    var weights = List[Float64](capacity=num_top)
+    # SAFETY: `has_geometry` means that each top simplex has a volume.
+    for i in range(num_top):
+        weights.append(abs(top.primal_volume.unsafe_get(i)))
+    if coefficients:
+        for i in range(num_top):
+            weights[i] *= coefficients[i]
     # the parallel loops below write every entry of these (a degenerate
     # simplex raises before any is read), and so touch their pages first
     # SAFETY: The loop below writes the `nfp` entries of every top simplex. A
@@ -303,12 +408,11 @@ def whitney_innerproduct(
     var facesp = faces.unsafe_ptr()
     # SAFETY: `Xp` is read at `v * dim + c` for vertex ids `v` of the complex,
     # which the mesh checked against its vertices, `Sp` at the `p + 1` ids of a
-    # top simplex, and `volp` at a top simplex: `has_geometry` means that each
-    # has a volume. `badp` has one entry per chunk of the loop, and each chunk
+    # top simplex, and `wp` at a top simplex, each of which has a weight. `badp` has one entry per chunk of the loop, and each chunk
     # writes only its own.
     var Xp = sc.vertices().unsafe_ptr()
     var Sp = top.simplices.unsafe_ptr()
-    var volp = top.primal_volume.unsafe_ptr()
+    var wp = weights.unsafe_ptr()
     # top simplices in parallel chunks (meshes of a few thousand run
     # serially), each with its own scratch; a chunk records its first
     # degenerate simplex, raised after the loop
@@ -338,7 +442,7 @@ def whitney_innerproduct(
         datap,
         Xp,
         Sp,
-        volp,
+        wp,
         badp,
         w,
         size,
@@ -377,7 +481,7 @@ def whitney_innerproduct(
             var args = _ElementArgs(
                 Xp.unsafe_origin_cast[MutUnsafeUntrackedOrigin](),
                 Sp.unsafe_origin_cast[MutUnsafeUntrackedOrigin](),
-                volp.unsafe_origin_cast[MutUnsafeUntrackedOrigin](),
+                wp.unsafe_origin_cast[MutUnsafeUntrackedOrigin](),
                 scale_integration,
                 facesp.unsafe_origin_cast[MutUnsafeUntrackedOrigin](),
                 datap.unsafe_origin_cast[MutUnsafeUntrackedOrigin](),
@@ -449,7 +553,7 @@ def whitney_innerproduct(
                             )
                         dp.unsafe_offset(a * num_forms + b)[] = det
                         dp.unsafe_offset(b * num_forms + a)[] = det
-            var weight = abs(volp.unsafe_offset(i)[]) * scale_integration
+            var weight = wp.unsafe_offset(i)[] * scale_integration
             for t in range(nfp):
                 var s: Float64 = 0
                 for q in range(
@@ -512,8 +616,8 @@ struct _ElementArgs(Copyable, Movable):
     """Vertex coordinates."""
     var S: _SPtr
     """Top simplices' vertex rows."""
-    var vol: _FPtr
-    """Top simplices' primal volumes."""
+    var weights: _FPtr
+    """Top simplices' unsigned volumes times their coefficients."""
     var scale: Float64
     """`k!^2 / ((p + 2)(p + 1))`."""
     var faces: _NPtr
@@ -761,12 +865,11 @@ def _whitney_element[
                     )
                 _st[W](dets, a * nforms + b, det)
                 _st[W](dets, b * nforms + a, det)
-    # SAFETY: `vol` has an entry for each top simplex, and `i + W` is at most
-    # their number.
-    var vol = V()
-    comptime for l in range(W):
-        vol[l] = args.vol.unsafe_offset(i + l)[]
-    var weight = abs(vol) * args.scale
+    # SAFETY: `weights` has an entry for each top simplex, and `i + W` is at
+    # most their number.
+    var weight = (
+        args.weights.unsafe_offset(i).unsafe_load[width=W]() * args.scale
+    )
 
     @inline(.always)
     def entry[t: Int]() {dets, weight} -> SIMD[.float64, W]:

@@ -364,7 +364,8 @@ the published mathematics:
 
   `whitney_innerproduct[k](tc)` is the Whitney mass matrix as an operator
   from primal k-cochains to dual (n−k)-cochains, the slot of
-  `tc.star[k, PRIMAL]()`. `cg`, `lsqr`, `spsolve`, and `eigh_generalized`
+  `tc.star[k, PRIMAL]()`, and `whitney_innerproduct[k](tc, c)` weights it by a
+  coefficient per top simplex. `cg`, `lsqr`, `spsolve`, and `eigh_generalized`
   have typed overloads: an operator from one kind of cochain to another
   takes a right-hand side of the output kind and gives a solution (or
   eigenvectors, `TypedEighResult.mode(i)`) of the input kind, so a

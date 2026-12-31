@@ -30,8 +30,8 @@ how to use it, and what can go wrong.
 - **[The de Rham map and Whitney forms](derham-and-whitney.md)**: forms
   as component lists, integrating a form into a cochain (`derham_map`),
   evaluating a cochain's Whitney form (`whitney_form`), the L²
-  projection (`l2_projection`, `whitney_load`, `l2_error`), orientation,
-  and why `R d = d R`, `R W = id`, and `d W = W d`.
+  projection (`l2_projection`, `whitney_load`, `l2_error`), mass matrices
+  with material coefficients, orientation, and why `R d = d R`, `R W = id`, and `d W = W d`.
 - **[Uniform refinement and prolongation](refinement.md)**: Freudenthal
   subdivision into 2^n children in any dimension, why the vertex
   numbering keeps the shapes bounded, the exact prolongation

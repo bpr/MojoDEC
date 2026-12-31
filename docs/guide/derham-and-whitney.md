@@ -210,6 +210,40 @@ Whitney forms. In the typed layer, `whitney_load[k](tc, ...)` is a
 `TypedCochain[n, n - k, DUAL]`, the kind `whitney_innerproduct[k](tc)`
 produces, so it pairs with the typed mass and stiffness operators.
 
+## Coefficients
+
+A material enters a mass matrix as a coefficient $c$, constant on each element:
+
+$$
+M^c_{\sigma\tau} = \int c \, \langle W_\sigma, W_\tau \rangle .
+$$
+
+`whitney_innerproduct(sc, k, c)` takes `c` as a `List[Float64]` with a value per
+top simplex, in the order of the mesh's elements. In the typed layer it is
+`whitney_innerproduct[k](tc, c)`. For the curl-curl operator of magnetostatics,
+$\nu = 1/\mu$ weights the 2-forms:
+
+```mojo
+var msh = read_gmsh("motor.msh").reorder_vertices()
+var sc = SimplicialComplex(msh.mesh())
+var nu = List[Float64](length=sc[3].num_simplices, fill=1.0)
+for e in msh.subset(sc, "iron", 3).indices():     # a physical volume
+    nu[e] = 1.0 / 2000
+var K = sc[1].d.transpose() @ whitney_innerproduct(sc, 2, nu) @ sc[1].d
+```
+
+- **Sign.** With positive coefficients the matrix is positive definite. Zeros,
+  such as the conductivity of air, leave it semidefinite; they are stored, so
+  the sparsity depends only on the mesh.
+- **Other meshes.** `reorder_vertices` reorders the elements too, so set the
+  coefficients after it. On `r = refine(sc)`, each element has its parent's:
+  `[c[p] for p in r.parent]`.
+- **Limits.** A coefficient that varies within an element must be replaced by
+  a value for it, such as the mean. Anisotropic materials, whose coefficient is
+  a matrix, are not supported.
+- **Solving.** Large jumps defeat simple preconditioners; see
+  [Jumping coefficients](auxiliary-space.md#jumping-coefficients).
+
 ## Using them
 
 **Putting a field on a mesh.** Two examples:
@@ -276,3 +310,8 @@ from the approximation limit; see [Convergence](convergence.md).
 - `test_load_projection_and_error`: for constant forms, the load vector is
   $M R\omega$, the projection is $R\omega$, and both errors vanish.
 - `test_typed_and_errors`.
+
+`tests/test_innerproduct.mojo`:
+- `test_coefficients_weight_each_simplex`: against the matrices of the
+  elements one by one, in 1 to 4 dimensions and on a surface.
+- `test_coefficients_of_one_and_zero`.

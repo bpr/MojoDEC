@@ -81,8 +81,8 @@ right shape for that is opt-in.
 
 - **Building the pattern:** `whitney_pattern(sc, k)` would return a
   value holding the pattern and the scatter map.
-- **Using it:** `whitney_innerproduct(sc, k, pattern)` and a weighted
-  variant would take that value.
+- **Using it:** an overload of `whitney_innerproduct(sc, k)`, and one of
+  `whitney_innerproduct(sc, k, coefficients)`, would take that value.
 - **Paying for it:** only callers that reassemble would pay the memory,
   and they would choose how long to keep it. A pattern built from one
   complex could also be used on another complex with the same elements

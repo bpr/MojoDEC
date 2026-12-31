@@ -169,6 +169,52 @@ to the sizes below, one thread, one run each:
 | 3D $H(\mathrm{curl})$ | 102,024 | 10 it, 271 + 192 ms | 10 it, 137 + 145 ms |
 | 3D $H(\mathrm{div})$ | 169,344 | 7 it, 402 + 409 ms | 9 it, 207 + 296 ms |
 
+## Jumping coefficients
+
+With materials, the operator is $A = M_k^b + d^T M_{k+1}^a d$, where the mass
+matrices are weighted by coefficients $a$ and $b$ that are constant on each
+element (see [Coefficients](derham-and-whitney.md#coefficients)):
+
+```mojo
+var M = whitney_innerproduct(sc, 1, b)            # b, a: a value per element
+var A = M + sc[1].d.transpose() @ whitney_innerproduct(sc, 2, a) @ sc[1].d
+var P = auxiliary_space(A, sc, 1, mass=M)
+```
+
+The corrections are formed from `A` and `mass`, so they see the coefficients.
+
+CG iterations to $10^{-8}$ on an unstructured cube, with coefficients 1 but in a
+ball, where one or both have the factor given; on a mesh and its refinement:
+
+| in the ball | edges: 10,997, 81,832 | faces: 17,244, 133,824 |
+|---|---|---|
+| no jump | 10, 11 | 9, 9 |
+| $a \times 10^4$ | 14, 18 | 11, 13 |
+| $a \times 10^{-4}$ | 21, 23 | 21, 23 |
+| $a \times 10^{-8}$ | 23, 30 | 23, 29 |
+| $b \times 10^4$ | 12, 12 | 13, 17 |
+| $b \times 10^{-4}$ | 10, 11 | 14, 19 |
+| $b \times 10^{-8}$ | 14, 13 | 15, 19 |
+| $a, b \times 10^4$ | 14, 18 | 14, 18 |
+
+Refined once more, to 629,984 edges, the first three rows take 14, 20, and 21.
+On the coarser mesh, Jacobi takes from 600 to over 20,000. Many materials are
+no harder: with a random one of nine in each block of a $4 \times 4 \times 4$
+division of a cube, and $a$ from 1 to $10^4$, it is 16 iterations from 4,184
+edges to 238,688.
+
+**The mesh must resolve the materials.** With $a$ random in every single
+element, the nodal functions can't follow it, and the counts grow with the
+contrast: 19 iterations on the 10,997 edges for $a$ from 1 to $10^2$, 88 to
+$10^4$, and over 2,000 to $10^8$ (faces: 24, 157, over 2,000). Changes in $b$ from
+element to element matter less: 9, 11, and 17 (faces: 19, 63, 83).
+
+**The ratio $a / b$ within a material** is limited by double precision, with any
+solver: `A` holds their sum, in which $b$ drowns. Where the ratio is $10^8$, the
+solution was within $10^{-5}$ of a direct one in the energy norm. At $10^{12}$
+the two differed by 3 to 29%, though CG reported convergence, and beyond that
+CG or the factorization broke down.
+
 ## The mixed Hodge Laplacian
 
 In the block preconditioner for mixed problems (see
@@ -194,9 +240,9 @@ shows it twice over. Exact blocks take 7.
   for $k = n$, where $A$ is a mass matrix.
 - **`mass` must be the mass term in `A`,** factor included. With another one
   the result is still a valid preconditioner, but a worse one.
-- **Coefficients.** The corrections are formed from `A` and `mass`, so they
-  see coefficients that vary in space. How well they cope with large jumps has
-  not been measured.
+- **Coefficients that change from element to element** by large factors, and
+  very large ratios of the two coefficients: see
+  [Jumping coefficients](#jumping-coefficients).
 - **Numbering.** The V-cycles aggregate vertices in order; call
   `reorder_vertices` on a mesh numbered at random.
 - **Serial setup.** Forming the products and the hierarchies runs on one
@@ -229,6 +275,7 @@ var Pi = nodal_interpolation(sc, k)       # List[CSRMatrix], one per dx^I
     - `test_small_mass_and_zero_trace`: $\alpha$ from $10^{-9}$ to $10^3$, with
       nothing, one side, or the whole boundary fixed;
     - `test_harmonic_forms_of_a_tunnel`: the one small eigenvalue;
+    - `test_jumping_coefficients`: a ball of another material;
     - `test_without_a_mass_term`;
     - `test_symmetric_positive_definite`;
     - `test_mixed_hodge_laplacian_block_preconditioner`;

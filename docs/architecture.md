@@ -134,7 +134,8 @@ cores. Topology is 28 and 19 ms of that.
 ## Whitney inner products
 
 `whitney_innerproduct(sc, k)` returns a new `CSRMatrix` each call, in
-three steps:
+three steps. With a coefficient per top simplex as a third argument, the second
+step multiplies each local matrix's volume by it; nothing else differs.
 
 1. **Incidence:** each top simplex's k-faces, from the rows of `d`.
 2. **Element loop:** each top simplex's local matrix, `fps × fps`

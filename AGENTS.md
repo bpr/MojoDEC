@@ -531,7 +531,8 @@ faces take `_assemble`: `_incidence` (a stable counting sort, parallel
 by blocks of faces, 32-bit entries), then two passes, one counting each
 row's columns (each slot marked with the row, no branch) and one
 writing them straight into the result through a per-chunk slot array. `whitney_innerproduct`'s element loop for
-triangles in 2D and 3D and tetrahedra in 3D is `_whitney_element`,
+triangles in 2D and 3D and tetrahedra in 3D is `_whitney_element`
+(which takes a weight per top simplex: volume times coefficient),
 unrolled at compile time with the general loop's arithmetic and its
 fused multiply-adds explicit, four top simplices to a SIMD vector
 (`_whitney_range`; the remainder, and a batch with a degenerate

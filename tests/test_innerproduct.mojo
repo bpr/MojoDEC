@@ -3,6 +3,7 @@ from std.testing import (
     assert_almost_equal,
     assert_equal,
     assert_raises,
+    assert_true,
 )
 
 
@@ -13,13 +14,23 @@ from mojodec.core.mesh import RegularCubeMesh
 from mojodec.core.regular_cube_complex import RegularCubeComplex
 from mojodec.core.simplex import Simplex
 from mojodec.core.simplicial_complex import SimplicialComplex
-from mojodec.core.utils import RealArray, fget, real_array_from_rows, rows_of
+from mojodec.core.typed import TypedComplex
+from mojodec.core.utils import (
+    RealArray,
+    cols_of,
+    fget,
+    fset,
+    int_array_from_rows,
+    real_array_from_rows,
+    rows_of,
+)
 from mojodec.routines.geometry import barycentric_gradients
 from mojodec.routines.innerproduct import (
     massmatrix_rowcols,
     regular_cube_innerproduct,
     whitney_innerproduct,
 )
+from mojodec.routines.mesh_generation import icosphere, kuhn_grid
 from mojodec.core.utils import real_array, real_array_from_string
 
 
@@ -349,6 +360,121 @@ def test_whitney_on_thin_simplices() raises:
     var M3 = whitney_innerproduct(st, 3).todense().unsafe_get(0)
     var vol = abs(st[3].primal_volume.unsafe_get(0))
     assert_almost_equal(M3 * vol, 1.0, atol=1e-14, rtol=0)
+
+
+def _meshes() raises -> List[SimplicialComplex]:
+    """An interval, triangles in 2D and 3D, tetrahedra, and pentatopes: the
+    unrolled shapes and the general loop. The grids' vertices are moved."""
+    var out = List[SimplicialComplex]()
+    var grids: List[List[Int]] = [[5], [3, 2], [2, 2, 1], [1, 1, 1, 1]]
+    for ref dims in grids:
+        var mesh = kuhn_grid(dims)
+        for i in range(rows_of(mesh.vertices)):
+            for c in range(len(dims)):
+                var move = Float64((i * 7 + c * 3) % 11 - 5) / 100
+                fset(mesh.vertices, i, c, fget(mesh.vertices, i, c) + move)
+        out.append(SimplicialComplex(mesh))
+    out.append(SimplicialComplex(icosphere(1)))
+    return out^
+
+
+def _uneven(count: Int) -> List[Float64]:
+    """Positive values from 1e-3 to 1e3, different from element to element."""
+    return [
+        Float64(1 + i % 7) * 10.0 ** Float64(i * 5 % 7 - 3)
+        for i in range(count)
+    ]
+
+
+def test_coefficients_weight_each_simplex() raises:
+    # against the matrices of the top simplices one by one, each a mesh of its
+    # own, times their coefficients
+    for ref sc in _meshes():
+        var n = sc.complex_dimension()
+        var dim = cols_of(sc.vertices())
+        var c = _uneven(sc[n].num_simplices)
+        for k in range(n + 1):
+            var M = whitney_innerproduct(sc, k, c).todense()
+            var expected = real_array(sc[k].num_simplices, sc[k].num_simplices)
+            for e in range(sc[n].num_simplices):
+                var points = List[List[Float64]]()
+                var ids = List[Int]()
+                for t in range(n + 1):
+                    var v = Int(sc[n].simplices[e, t])
+                    ids.append(v)
+                    points.append(
+                        [fget(sc.vertices(), v, x) for x in range(dim)]
+                    )
+                var local = SimplicialComplex(
+                    real_array_from_rows(points),
+                    int_array_from_rows([[t for t in range(n + 1)]], n + 1),
+                )
+                var L = whitney_innerproduct(local, k)
+                var to = List[Int]()
+                for f in range(local[k].num_simplices):
+                    var face = [
+                        ids[Int(local[k].simplices[f, t])] for t in range(k + 1)
+                    ]
+                    to.append(sc[k].find_vertices(face))
+                for i in range(len(to)):
+                    for j in range(len(to)):
+                        fset(
+                            expected,
+                            to[i],
+                            to[j],
+                            fget(expected, to[i], to[j]) + c[e] * L[i, j],
+                        )
+            for i in range(rows_of(expected)):
+                for j in range(rows_of(expected)):
+                    var scale = (
+                        fget(expected, i, i) * fget(expected, j, j)
+                    ) ** 0.5
+                    assert_almost_equal(
+                        fget(M, i, j),
+                        fget(expected, i, j),
+                        atol=1e-13 * scale,
+                        rtol=0,
+                    )
+
+
+def test_coefficients_of_one_and_zero() raises:
+    for ref sc in _meshes():
+        var n = sc.complex_dimension()
+        var ones = List[Float64](length=sc[n].num_simplices, fill=1)
+        var zeros = List[Float64](length=sc[n].num_simplices, fill=0)
+        for k in range(n + 1):
+            var M = whitney_innerproduct(sc, k)
+            var same = whitney_innerproduct(sc, k, ones)
+            assert_equal(same.indptr, M.indptr)
+            assert_equal(same.indices, M.indices)
+            assert_equal(same.data, M.data)  # bit for bit
+            # zeros are stored: the pattern is that of the mesh
+            var none = whitney_innerproduct(sc, k, zeros)
+            assert_equal(none.indices, M.indices)
+            assert_equal(none.max_abs(), 0)
+
+
+def test_typed_coefficients() raises:
+    var sc = SimplicialComplex(kuhn_grid([3, 2]))
+    var c = _uneven(sc[2].num_simplices)
+    var typed = whitney_innerproduct[1](TypedComplex[2](sc), c)
+    assert_equal(typed.mat.data, whitney_innerproduct(sc, 1, c).data)
+
+
+def test_coefficient_errors() raises:
+    var sc = SimplicialComplex(kuhn_grid([3, 2]))
+    for count in [0, 11, 13]:  # of 12 triangles
+        var c = List[Float64](length=count, fill=1)
+        with assert_raises(check=lambda (e: DecError): e.kind == .shape):
+            _ = whitney_innerproduct(sc, 1, c)
+    for bad in [Float64.max * 10, Float64(0) / Float64(0)]:
+        var c = List[Float64](length=12, fill=1)
+        c[5] = bad
+        with assert_raises(check=lambda (e: DecError): e.kind == .value):
+            _ = whitney_innerproduct(sc, 1, c)
+    var c = List[Float64](length=12, fill=1)
+    with assert_raises(check=lambda (e: DecError): e.kind == .index):
+        _ = whitney_innerproduct(sc, 3, c)
 
 
 def main() raises:

@@ -21,6 +21,7 @@ from mojodec import (
     whitney_innerproduct,
 )
 from mojodec.core.utils import (
+    RealArray,
     _lexsort_rows,
     _merge_sort_rows,
     compare_rows,
@@ -514,6 +515,22 @@ def test_large_whitney() raises:
     for t in range(vol.size):
         one += vol.unsafe_get(t) * Mv.unsafe_get(t)
     assert_almost_equal(one, 1.0, atol=1e-12, rtol=0)  # integral of 1
+    # and with a coefficient per triangle, integrals of c, c |dx|^2, and c
+    var c = List[Float64](capacity=vol.size)
+    var weighted: Float64 = 0
+    for t in range(vol.size):
+        c.append(Float64(1 + t * 7919 % 101))
+        weighted += c[t] * abs(vol.unsafe_get(t))
+    var constant = real_vector(sc[0].num_simplices)
+    for i in range(constant.size):
+        constant.unsafe_set(i, 1)
+    var forms: List[RealArray] = [constant^, dx^, vol^]
+    for k in range(3):
+        var Mc = whitney_innerproduct(sc, k, c) @ forms[k]
+        var q: Float64 = 0
+        for i in range(Mc.size):
+            q += forms[k].unsafe_get(i) * Mc.unsafe_get(i)
+        assert_almost_equal(q, weighted, atol=0, rtol=1e-12)
 
 
 def main() raises:

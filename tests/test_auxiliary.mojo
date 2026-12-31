@@ -240,6 +240,37 @@ def test_harmonic_forms_of_a_tunnel() raises:
     assert_true(ritz[1] > 0.5)
 
 
+def test_jumping_coefficients() raises:
+    # a ball of another material in the unstructured cube, in either term
+    var sc = refine(_gmsh_cube()).fine.copy()
+    var inside = List[Bool]()
+    for e in range(sc[3].num_simplices):
+        var distance2 = 0.0
+        for c in range(3):
+            var x = 0.0
+            for t in range(4):
+                x += sc.vertices()[Int(sc[3].simplices[e, t]), c] / 4
+            distance2 += (x - 0.45) ** 2
+        inside.append(distance2 < 0.09)
+    for k in [1, 2]:
+        for jump in [1e4, 1e-4]:
+            for in_mass in [False, True]:
+                var ones = List[Float64](length=len(inside), fill=1)
+                var ball = [jump if b else 1.0 for b in inside]
+                ref a = ones if in_mass else ball
+                ref b = ball if in_mass else ones
+                var mass = whitney_innerproduct(sc, k, b)
+                var S = whitney_innerproduct(sc, k + 1, a)
+                var A = mass + sc[k].d.transpose() @ S @ sc[k].d
+                var M = auxiliary_space(A, sc, k, mass=mass)
+                var res = cg(A, probe_vector(A.nrows, 3), M=M, rtol=1e-8)
+                assert_true(res.converged())
+                assert_true(
+                    res.iterations <= 25,
+                    String(t"k {k} jump {jump}: {res.iterations}"),
+                )
+
+
 def test_without_a_mass_term() raises:
     # d^T M d alone, singular: a consistent system converges, and to a
     # solution
