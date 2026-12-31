@@ -381,7 +381,7 @@ plan). Key design points that span several files:
   ones made with `d` take `mass`, not `A`, whose stiffness would cancel to
   noise there; an empty `mass` drops them. With `fixed`, the components of
   `Pi_k` keep the boundary's vertices (16 to 9 iterations: only the trace is
-  zero), but those under `d` must not. Needs molina 0.2.3 or newer.
+  zero), but those under `d` must not. Needs molina 0.2.4 or newer.
 - **Kuhn grids and flat tori** (`routines/mesh_generation.mojo`):
   `kuhn_grid(dims[, lengths])` cuts each cell into d! simplices (one per
   axis permutation, odd ones with the last two vertices swapped);

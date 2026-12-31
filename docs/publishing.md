@@ -5,7 +5,7 @@ MojoDEC is published to [Mojo Forge](https://prefix.dev/channels/mojo-forge)
 `.mojo` sources, built by `pixi-build-mojo` from the `[package]` tables of
 `pixi.toml`. The user's Mojo compiles them, so one package serves Mojo 1.3 and
 1.4. It runs on Linux (x86-64 and ARM) and macOS (Apple silicon), with molina
-0.2.3 or newer.
+0.2.4 or newer.
 
 `python`, `numpy` and `matplotlib-base` are there for `mojodec.vis`; code that
 doesn't plot never loads Python.

@@ -184,7 +184,7 @@ environments:
       - conda: https://conda.modular.com/max/linux-64/mojo-compiler-1.3.0-release.conda
       - conda: https://conda.modular.com/max/noarch/mblack-26.8.0-release.conda
       - conda: https://conda.modular.com/max/noarch/mojo-python-1.3.0-libpython_release.conda
-      - conda: https://forge.mojolang.org/noarch/molina-0.2.3-h4616a5c_0.conda
+      - conda: https://forge.mojolang.org/noarch/molina-0.2.4-h4616a5c_0.conda
       linux-aarch64:
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/_openmp_mutex-4.5-20_gnu.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/alsa-lib-1.2.16.1-h5bc82ec_1.conda
@@ -345,7 +345,7 @@ environments:
       - conda: https://conda.modular.com/max/linux-aarch64/mojo-compiler-1.3.0-release.conda
       - conda: https://conda.modular.com/max/noarch/mblack-26.8.0-release.conda
       - conda: https://conda.modular.com/max/noarch/mojo-python-1.3.0-libpython_release.conda
-      - conda: https://forge.mojolang.org/noarch/molina-0.2.3-h4616a5c_0.conda
+      - conda: https://forge.mojolang.org/noarch/molina-0.2.4-h4616a5c_0.conda
       osx-arm64:
       - conda: https://conda.anaconda.org/conda-forge/noarch/_python_abi3_support-1.0-hd8ed1ab_3.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/ca-certificates-2026.11.20-hbd8a1cb_0.conda
@@ -453,7 +453,7 @@ environments:
       - conda: https://conda.modular.com/max/osx-arm64/max-core-26.8.0-release.conda
       - conda: https://conda.modular.com/max/osx-arm64/mojo-1.3.0-release.conda
       - conda: https://conda.modular.com/max/osx-arm64/mojo-compiler-1.3.0-release.conda
-      - conda: https://forge.mojolang.org/noarch/molina-0.2.3-h4616a5c_0.conda
+      - conda: https://forge.mojolang.org/noarch/molina-0.2.4-h4616a5c_0.conda
   default:
     channels:
     - url: https://conda.modular.com/max/
@@ -618,7 +618,7 @@ environments:
       - conda: https://conda.modular.com/max/linux-64/mojo-compiler-1.3.0-release.conda
       - conda: https://conda.modular.com/max/noarch/mblack-26.8.0-release.conda
       - conda: https://conda.modular.com/max/noarch/mojo-python-1.3.0-libpython_release.conda
-      - conda: https://forge.mojolang.org/noarch/molina-0.2.3-h4616a5c_0.conda
+      - conda: https://forge.mojolang.org/noarch/molina-0.2.4-h4616a5c_0.conda
       linux-aarch64:
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/_openmp_mutex-4.5-20_gnu.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/alsa-lib-1.2.16.1-h5bc82ec_1.conda
@@ -777,7 +777,7 @@ environments:
       - conda: https://conda.modular.com/max/linux-aarch64/mojo-compiler-1.3.0-release.conda
       - conda: https://conda.modular.com/max/noarch/mblack-26.8.0-release.conda
       - conda: https://conda.modular.com/max/noarch/mojo-python-1.3.0-libpython_release.conda
-      - conda: https://forge.mojolang.org/noarch/molina-0.2.3-h4616a5c_0.conda
+      - conda: https://forge.mojolang.org/noarch/molina-0.2.4-h4616a5c_0.conda
       osx-arm64:
       - conda: https://conda.anaconda.org/conda-forge/noarch/_python_abi3_support-1.0-hd8ed1ab_3.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/ca-certificates-2026.11.20-hbd8a1cb_0.conda
@@ -883,7 +883,7 @@ environments:
       - conda: https://conda.modular.com/max/noarch/mojo-python-1.3.0-libpython_release.conda
       - conda: https://conda.modular.com/max/osx-arm64/mojo-1.3.0-release.conda
       - conda: https://conda.modular.com/max/osx-arm64/mojo-compiler-1.3.0-release.conda
-      - conda: https://forge.mojolang.org/noarch/molina-0.2.3-h4616a5c_0.conda
+      - conda: https://forge.mojolang.org/noarch/molina-0.2.4-h4616a5c_0.conda
   docs:
     channels:
     - url: https://conda.modular.com/max/
@@ -1072,7 +1072,7 @@ environments:
       - conda: https://conda.modular.com/max/linux-64/mojo-compiler-1.3.0-release.conda
       - conda: https://conda.modular.com/max/noarch/mblack-26.8.0-release.conda
       - conda: https://conda.modular.com/max/noarch/mojo-python-1.3.0-libpython_release.conda
-      - conda: https://forge.mojolang.org/noarch/molina-0.2.3-h4616a5c_0.conda
+      - conda: https://forge.mojolang.org/noarch/molina-0.2.4-h4616a5c_0.conda
       linux-aarch64:
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/_openmp_mutex-4.5-20_gnu.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/alsa-lib-1.2.16.1-h5bc82ec_1.conda
@@ -1255,7 +1255,7 @@ environments:
       - conda: https://conda.modular.com/max/linux-aarch64/mojo-compiler-1.3.0-release.conda
       - conda: https://conda.modular.com/max/noarch/mblack-26.8.0-release.conda
       - conda: https://conda.modular.com/max/noarch/mojo-python-1.3.0-libpython_release.conda
-      - conda: https://forge.mojolang.org/noarch/molina-0.2.3-h4616a5c_0.conda
+      - conda: https://forge.mojolang.org/noarch/molina-0.2.4-h4616a5c_0.conda
       osx-arm64:
       - conda: https://conda.anaconda.org/conda-forge/noarch/_python_abi3_support-1.0-hd8ed1ab_3.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/babel-2.19.0-pyh5ded981_0.conda
@@ -1385,7 +1385,7 @@ environments:
       - conda: https://conda.modular.com/max/noarch/mojo-python-1.3.0-libpython_release.conda
       - conda: https://conda.modular.com/max/osx-arm64/mojo-1.3.0-release.conda
       - conda: https://conda.modular.com/max/osx-arm64/mojo-compiler-1.3.0-release.conda
-      - conda: https://forge.mojolang.org/noarch/molina-0.2.3-h4616a5c_0.conda
+      - conda: https://forge.mojolang.org/noarch/molina-0.2.4-h4616a5c_0.conda
 packages:
 - conda: https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda
   build_number: 20
@@ -7163,13 +7163,13 @@ packages:
   run_exports: {}
   size: 59349113
   timestamp: 1797487020135
-- conda: https://forge.mojolang.org/noarch/molina-0.2.3-h4616a5c_0.conda
-  sha256: 78ecf8d738f72ba3a828399afcc7cff9327b06a3e32f43861a04f2f9dfe3d838
-  md5: 4771f8887c7d88675226574a1e9d0e1f
-  attestations_sha256: 98f6853fc3a16a14e2e7e4d1bccddefce92079b3981fbc3ad2cb0f590d253948
+- conda: https://forge.mojolang.org/noarch/molina-0.2.4-h4616a5c_0.conda
+  sha256: 226ce43f8e318d2775a944d87b871228f8f78875e7f6a7af81eba92ea9ba98f1
+  md5: faf27a714d405a6998a8e02dbe70270e
+  attestations_sha256: 3e5081a6859098847b6cfd4e658f0028759c24feae4a137c2148fc001125fda3
   depends:
   - mojo >=1.3.0,<1.5
   license: MIT
   run_exports: {}
-  size: 85092
-  timestamp: 1798686960910
+  size: 85204
+  timestamp: 1798727042889
