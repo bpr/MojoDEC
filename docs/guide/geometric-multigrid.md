@@ -132,7 +132,8 @@ at a factorization's cost.
 
 - **Refined meshes only.** The levels come from `refine`. A mesh from a
   generator such as Gmsh has no hierarchy; refine a coarse version of it,
-  or use `SmoothedAggregation` for $k = 0$.
+  or use `SmoothedAggregation` for $k = 0$ and
+  [`auxiliary_space`](auxiliary-space.md) for the rest.
 - **Pass the whole hierarchy.** The finest level is `h[-1].fine`; `A`
   must have its size (its interior size with `dirichlet`).
 - **Positive definite.** The constructor factors every patch and the

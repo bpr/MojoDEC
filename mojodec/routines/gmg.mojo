@@ -32,7 +32,7 @@ from molina.operator import Preconditioner
 from mojodec.core.errors import DecError
 from mojodec.core.simplicial_complex import SimplicialComplex
 from molina.sparse import CSRMatrix
-from mojodec.core.utils import RealArray, real_vector
+from mojodec.core.utils import RealArray, real_vector, rows_of
 from mojodec.routines.refinement import Refinement, refine
 from mojodec.routines.sparse_ldlt import SparseCholesky
 
@@ -149,7 +149,8 @@ struct _Patches(Movable):
         free: List[Int],
         A: CSRMatrix,
     ) raises DecError:
-        var nv = sc[0].num_simplices
+        # by vertex id: some may belong to no simplex
+        var nv = rows_of(sc.vertices())
         var nk = sc[k].num_simplices
         var local = List[Int](length=nk, fill=-1)
         for i in range(len(free)):

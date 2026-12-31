@@ -345,7 +345,9 @@ and $H(\mathrm{div})$ blocks means multigrid with smoothers that respect
 the kernel of $d$ (Hiptmair; Arnold, Falk, and Winther). On refined
 meshes, `GeometricMultigrid` is that (see
 [Geometric multigrid](geometric-multigrid.md)): with a V-cycle per block,
-MINRES takes 26 to 30 iterations from 289 to 66,049 unknowns.
+MINRES takes 26 to 30 iterations from 289 to 66,049 unknowns. On other
+meshes, use `SmoothedAggregation` for the $H(\mathrm{grad})$ block and
+[`auxiliary_space`](auxiliary-space.md) for the others.
 
 Diagonal approximations do not help. They miss the $d^T M d$ part, which
 dominates as $h \to 0$. An inner iterative solve is no substitute for the

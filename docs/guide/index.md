@@ -58,6 +58,11 @@ how to use it, and what can go wrong.
   smoother, for $H(\mathrm{grad})$, $H(\mathrm{curl})$, and
   $H(\mathrm{div})$ operators of every degree, and as the scalable block
   of the mixed Hodge Laplacian's preconditioner.
+- **[Auxiliary-space preconditioning](auxiliary-space.md)**:
+  `auxiliary_space`, for $H(\mathrm{curl})$ and $H(\mathrm{div})$ operators
+  on meshes that no `refine` hierarchy goes with (AMS and ADS, for every
+  degree): the splitting it rests on, boundary conditions, small and absent
+  mass terms, and domains with holes.
 - **[Eigenproblems](eigenproblems.md)**: the symmetric-definite problem
   `K x = lambda M x`, how `eigh_generalized` reduces it, a few eigenpairs
   of large problems by shift-invert Lanczos (`eigsh`, with locking for

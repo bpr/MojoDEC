@@ -27,6 +27,7 @@ from proptest import (
     lists,
 )
 
+from mojodec.core.cell_set import CellSet
 from mojodec.core.iarray import IArray
 from mojodec.core.kd_tree import KDTree
 from molina.sparse import CSRMatrix
@@ -70,6 +71,7 @@ from mojodec.routines.time import (
     _Guess,
 )
 from molina.amg import Relaxation, SmoothedAggregation
+from mojodec.routines.auxiliary import auxiliary_space
 from mojodec.routines.gmg import (
     GeometricMultigrid,
     PatchSmoother,
@@ -1275,6 +1277,106 @@ def test_geometric_multigrid_is_a_valid_preconditioner() raises:
         booleans(),
         prop,
         Settings(max_examples=40, deadline=None),
+    )
+
+
+def test_auxiliary_space_is_a_valid_preconditioner() raises:
+    """On small random grids in 2D and 3D with the vertices moved about, for
+    either degree, any mass weight, any fixed part of the boundary, and either
+    smoother, the preconditioner is symmetric and positive definite, and
+    CG with it solves the system."""
+
+    def prop(
+        three: Bool,
+        cells: List[Int],
+        moves: List[Int],
+        choice: Int,
+        fixed_cells: List[Int],
+    ) raises:
+        var n = 3 if three else 2
+        var dims = List[Int]()
+        for i in range(n):
+            dims.append(1 + cells[i % len(cells)] % (3 if three else 6))
+        var mesh = kuhn_grid(dims)
+        # by less than a tenth of a cell, so that no element turns over
+        for i in range(rows_of(mesh.vertices)):
+            for c in range(n):
+                var move = Float64(moves[(i * n + c) % len(moves)]) / 100
+                var h = 1.0 / Float64(dims[c])
+                fset(mesh.vertices, i, c, fget(mesh.vertices, i, c) + move * h)
+        var sc = SimplicialComplex(mesh)
+        var k = 1 + choice % (n - 1)
+        var weight = choice // 2 % 4
+        var gauss_seidel = choice >= 8
+        # fix some boundary (n-1)-simplices and their faces
+        var boundary = sc.boundary_cells()[n - 1].indices()
+        var picked = List[List[Int]](length=n + 1, fill=List[Int]())
+        for c in fixed_cells:
+            var face = boundary[c % len(boundary)]
+            if face not in picked[n - 1]:
+                picked[n - 1].append(face)
+        var fixed = sc.closure(CellSet.from_lists(sc, picked))
+        var free = List[Int]()
+        for i in range(sc[k].num_simplices):
+            if i not in fixed[k]:
+                free.append(i)
+        assume(len(free) > 0)
+        var alpha = [1e-6, 0.01, 1.0, 1e4][weight]
+        var mass = (whitney_innerproduct(sc, k) * alpha).select(free, free)
+        var S = whitney_innerproduct(sc, k + 1)
+        var stiffness = sc[k].d.transpose() @ S @ sc[k].d
+        var A = mass + stiffness.select(free, free)
+        var M = auxiliary_space(
+            A,
+            sc,
+            k,
+            mass=mass,
+            fixed=fixed^,
+            relaxation=(
+                Relaxation.gauss_seidel if gauss_seidel else Relaxation.chebyshev
+            ),
+        )
+        var m = A.nrows
+        var x = real_vector(m)
+        var y = real_vector(m)
+        # SAFETY: `x` and `y` have `m` entries.
+        for i in range(m):
+            x.unsafe_set(i, Float64((i * 7) % 5) - 1.5)
+            y.unsafe_set(i, Float64((i * 3) % 7) - 2.5)
+        var Mx = real_vector(m)
+        var My = real_vector(m)
+        M.apply_into(x, Mx)
+        M.apply_into(y, My)
+        # the corrections on the kernel of d are as large as 1 / alpha, and A
+        # times them cancels: hence the second term
+        var scale = sqrt(_dot(y, y) * _dot(Mx, Mx)) + A.max_abs() * sqrt(
+            _dot(Mx, Mx) * _dot(My, My)
+        )
+        if abs(_dot(y, Mx) - _dot(x, My)) > 1e-13 * scale:
+            fail(String(t"not symmetric: {_dot(y, Mx)} {_dot(x, My)}"))
+        if not (_dot(x, Mx) > 0 and _dot(y, My) > 0):
+            fail(String(t"not positive: {_dot(x, Mx)} {_dot(y, My)}"))
+        var b = A @ y
+        var res = cg(A, b, M=M, rtol=1e-12, maxiter=200)
+        if not res.converged():
+            fail(String(t"cg stopped: {res.stop} (k {k})"))
+        # by the residual: a small mass makes the solution ill-conditioned
+        var r = A @ res.x
+        var worst: Float64 = 0
+        # SAFETY: `r` and `b` have `m` entries.
+        for i in range(m):
+            worst = max(worst, abs(r.unsafe_get(i) - b.unsafe_get(i)))
+        if worst > 1e-11 * sqrt(_dot(b, b)):
+            fail(String(t"residual {worst}"))
+
+    given(
+        booleans(),
+        lists(integers(0, 5), min_size=1, max_size=3),
+        lists(integers(-9, 9), min_size=1, max_size=12),
+        integers(0, 15),
+        lists(integers(0, 1000), min_size=0, max_size=12),
+        prop,
+        Settings(max_examples=60, deadline=None),
     )
 
 

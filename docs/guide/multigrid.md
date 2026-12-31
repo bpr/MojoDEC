@@ -154,8 +154,9 @@ var res = cg(K, b, M=SmoothedAggregation(K), nullspace=NullSpace.constants(n))
   $k \ge 1$, whose near-kernel is the large range of $d$, plain SA
   degrades: 134 to 975 iterations on $M_1 + d^T M_2 d$ from 800 to
   49,408 unknowns. On refined meshes use `GeometricMultigrid` (see
-  [Geometric multigrid](geometric-multigrid.md)); otherwise that needs
-  auxiliary-space methods (AMS/ADS).
+  [Geometric multigrid](geometric-multigrid.md)), and on others
+  `auxiliary_space` (see [Auxiliary spaces](auxiliary-space.md)), which
+  builds on SA.
 - **Numbering.** Aggregation follows the row order. A random numbering
   gives scattered aggregates and a worse hierarchy; `reorder_vertices`.
 - **Small matrices.** At or below `coarse_size` the "hierarchy" is one

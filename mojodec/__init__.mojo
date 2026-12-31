@@ -141,6 +141,8 @@ from molina.dense import (
     EighResult,
 )
 from molina.amg import Relaxation, SmoothedAggregation
+from molina.subspace import Subspace, SubspaceCorrection, SubspaceSolver
+from mojodec.routines.auxiliary import auxiliary_space, nodal_interpolation
 from mojodec.routines.gmg import (
     GeometricMultigrid,
     PatchSmoother,

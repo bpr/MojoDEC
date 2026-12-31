@@ -148,7 +148,7 @@ than PyDEC's `pydec/pydec/<subpackage>` nesting.
 | `mojodec/routines/combinatorial.mojo` | `math/combinatorial.py`, `math/parity.py` |
 | `mojodec/routines/innerproduct.mojo` | `fem/innerproduct.py` |
 | `mojodec/routines/mesh_generation.mojo` | `mesh/generation.py`, `mesh/subdivision.py` |
-| `molina.linalg` — `cg`, `minres`, `jacobi`, `lsqr`, `spsolve`, `eigh_generalized`; `NullSpace`, `eigenvalue_range`; `molina.sparse_ldlt`, `molina.supernodal`, `molina.ordering` — `SparseLDLT`, `SparseCholesky`, `FactorLayout`, `amd_ordering`; `molina.lanczos` — `eigsh`; `molina.amg` — `SmoothedAggregation`; typed overloads in `mojodec/routines/linalg.mojo`, `sparse_ldlt.mojo`, `lanczos.mojo`; `mojodec/routines/gmg.mojo` — `GeometricMultigrid`, `refinement_hierarchy` | `scipy.sparse.linalg`, `scipy.linalg.eig` (called by PyDEC) |
+| `molina.linalg` — `cg`, `minres`, `jacobi`, `lsqr`, `spsolve`, `eigh_generalized`; `NullSpace`, `eigenvalue_range`; `molina.sparse_ldlt`, `molina.supernodal`, `molina.ordering` — `SparseLDLT`, `SparseCholesky`, `FactorLayout`, `amd_ordering`; `molina.lanczos` — `eigsh`; `molina.amg` — `SmoothedAggregation`; typed overloads in `mojodec/routines/linalg.mojo`, `sparse_ldlt.mojo`, `lanczos.mojo`; `mojodec/routines/gmg.mojo` — `GeometricMultigrid`, `refinement_hierarchy`; `mojodec/routines/auxiliary.mojo` — `auxiliary_space`, `nodal_interpolation`, on `molina.subspace` | `scipy.sparse.linalg`, `scipy.linalg.eig` (called by PyDEC) |
 | `molina.dense` — pivoted LU, `det`, `inv`, `cholesky`, `eigh`, `EighResult.residuals` | `numpy.linalg` (called by PyDEC) |
 | `mojodec/routines/io/` — `read_array`, `write_array`, `read_mesh`, `write_mesh`, `loadtxt` | `io/arrayio.py`, `io/meshio.py` |
 | `mojodec/routines/io/vtk.mojo` — `write_vtu`, `write_vtu_cubes`, `VTKField` | (new) |
@@ -529,6 +529,14 @@ the published mathematics:
   (2D H(curl), 49,408 unknowns: 9 iterations, 86 ms, against 2766 and
   517 ms); as the blocks of the mixed Hodge Laplacian's preconditioner,
   MINRES stays at 26–30 iterations up to 66k unknowns.
+- **Auxiliary-space preconditioning for k-forms** (`auxiliary_space(A, sc,
+  k, mass=M)`): the same operators on any mesh, without a hierarchy (AMS for
+  edges and ADS for faces, as one method for every degree and dimension).
+  The errors a smoother leaves are corrected in spaces of vertex values by
+  algebraic multigrid. CG takes 9–14 iterations on graded Gmsh meshes; 3D
+  H(curl) with 112,510 unknowns takes 0.42 s on one thread, against 4.0 s
+  for Jacobi-CG and 6.0 s for a sparse Cholesky. Harmonic forms keep the
+  count low on domains with holes when the mass term is small.
 - **Sparse eigensolver** (`eigsh(K, M, nev, sigma=s)`): the `nev`
   eigenpairs of `K x = lambda M x` nearest `s` by shift-invert Lanczos in
   the `M` inner product, thick restarts, `K - s M` factored once by

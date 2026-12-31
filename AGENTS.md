@@ -373,6 +373,15 @@ plan). Key design points that span several files:
   visits vertices forward before the coarse correction and backward
   after (symmetric cycle); additive sums all patches from one residual,
   damped by `1/(k+2)`. Serial.
+- **Auxiliary spaces** (`routines/auxiliary.mojo`, Hiptmair-Xu for any
+  `0 < k < n`): `auxiliary_space` lists the subspaces of molina's
+  `SubspaceCorrection`: `d` of (k-1)-cochains (smoother, `k > 1`), the
+  `harmonic` forms, `nodal_interpolation(k)` per component, then
+  `d @ nodal_interpolation(k - 1)` per component (for `k = 1`, `d0`). The
+  ones made with `d` take `mass`, not `A`, whose stiffness would cancel to
+  noise there; an empty `mass` drops them. With `fixed`, the components of
+  `Pi_k` keep the boundary's vertices (16 to 9 iterations: only the trace is
+  zero), but those under `d` must not. Needs molina 0.2.3 or newer.
 - **Kuhn grids and flat tori** (`routines/mesh_generation.mojo`):
   `kuhn_grid(dims[, lengths])` cuts each cell into d! simplices (one per
   axis permutation, odd ones with the last two vertices swapped);

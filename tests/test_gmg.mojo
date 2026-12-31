@@ -11,6 +11,7 @@ from mojodec import (
     GeometricMultigrid,
     PatchSmoother,
     SimplicialComplex,
+    SimplicialMesh,
     cg,
     jacobi,
     kuhn_grid,
@@ -21,7 +22,14 @@ from mojodec import (
 from molina.errors import LinalgError
 from molina.sparse import CSRMatrix
 from mojodec.core.errors import DecError
-from mojodec.core.utils import dot, probe_vector, real_vector
+from mojodec.core.utils import (
+    dot,
+    int_array_from_rows,
+    probe_vector,
+    real_array_from_rows,
+    real_vector,
+    rows_of,
+)
 from mojodec.routines.refinement import Refinement
 
 
@@ -170,6 +178,25 @@ def test_mixed_hodge_laplacian_block_preconditioner() raises:
         its.append(res.iterations)
     assert_true(its[1] <= 35, String(its[1]))
     assert_true(its[1] <= its[0] + 6, String(t"{its[0]} {its[1]}"))
+
+
+def test_vertices_without_elements() raises:
+    # vertex 0 belongs to no triangle, so vertex ids run past the 0-simplices
+    var x = real_array_from_rows(
+        [[9.0, 9.0], [0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]]
+    )
+    var t = int_array_from_rows([[1, 2, 3], [2, 4, 3]], 3)
+    var h = refinement_hierarchy(SimplicialComplex(SimplicialMesh(x, t)), 4)
+    ref sc = h[len(h) - 1].fine
+    assert_true(rows_of(sc.vertices()) > sc[0].num_simplices)
+    for smoother in [PatchSmoother.MULTIPLICATIVE, PatchSmoother.ADDITIVE]:
+        for k in range(3):
+            var A = _riesz(sc, k, 1.0)
+            var M = GeometricMultigrid(A, h, k, smoother=smoother)
+            var b = probe_vector(A.nrows, 3)
+            var res = cg(A, b, M=M, rtol=1e-8)
+            assert_true(res.converged())
+            assert_true(res.iterations <= 20, String(res.iterations))
 
 
 def test_errors() raises:
